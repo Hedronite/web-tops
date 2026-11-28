@@ -52,63 +52,75 @@ const PATH: Record<string, readonly string[]> = {
 };
 
 const NO_CSS = "class";
-/** Layers a class leaves off in M1: "class" = the class does not map it; Mn = built in milestone n. */
-const DISABLED: Record<Class, Record<string, string>> = {
+/** Why `init` leaves a layer off: "class" = the class does not map it; the others are in `WHY`. */
+type Why = "class" | "setup" | "held" | "deferred" | "unbuilt";
+
+/** The layers each class leaves off, with the kind of why. */
+const DISABLED: Record<Class, Record<string, Why>> = {
   "ts-library": {
     stylelint: NO_CSS,
-    crap: "M2",
-    mutation: "M2",
-    size_limit: "M4",
+    crap: "held",
+    mutation: "setup",
+    size_limit: "setup",
     html_validate: "class",
     axe: "class",
     rendered: "class",
     themes: "class",
-    laws: "M3",
+    laws: "held",
   },
   "ui-components": {
-    crap: "M2",
-    mutation: "M2",
-    size_limit: "M4",
-    html_validate: "M4",
-    axe: "M4",
+    crap: "held",
+    mutation: "setup",
+    size_limit: "setup",
+    html_validate: "deferred",
+    axe: "deferred",
     rendered: "class",
     themes: "class",
-    laws: "M3",
+    laws: "held",
   },
   "astro-site": {
-    crap: "M2",
-    mutation: "M2",
+    crap: "held",
+    mutation: "setup",
     package_exports: "class",
     size_limit: "class",
-    html_validate: "M4",
-    axe: "M4",
-    rendered: "M4",
-    themes: "M4",
-    laws: "M3",
+    html_validate: "setup",
+    axe: "setup",
+    rendered: "unbuilt",
+    themes: "unbuilt",
+    laws: "held",
   },
   "web-app": {
-    crap: "M2",
-    mutation: "M2",
+    crap: "held",
+    mutation: "setup",
     package_exports: "class",
     size_limit: "class",
-    html_validate: "M4",
-    axe: "M4",
-    rendered: "M4",
-    themes: "M4",
-    laws: "M3",
+    html_validate: "setup",
+    axe: "setup",
+    rendered: "unbuilt",
+    themes: "unbuilt",
+    laws: "held",
   },
   "node-service": {
     stylelint: NO_CSS,
-    crap: "M2",
-    mutation: "M2",
+    crap: "held",
+    mutation: "setup",
     package_exports: "class",
     size_limit: "class",
     html_validate: "class",
     axe: "class",
     rendered: "class",
     themes: "class",
-    laws: "M3",
+    laws: "held",
   },
+};
+
+/** What a disabled layer's reason says, by kind of why. */
+const WHY: Readonly<Record<Why, RegExp>> = {
+  class: /^not mapped for class: \S/,
+  setup: /^not set up by `webtops init`: \S/,
+  held: /^not turned on by `webtops init` yet; the kit has this layer$/,
+  deferred: /^ui-components fixture pages are deferred/,
+  unbuilt: /^not built yet: \S/,
 };
 
 const FILES = [
@@ -256,9 +268,7 @@ describe.each(CLASSES)("webtops init --class %s", (className) => {
         continue;
       }
       expect(at(node, "enabled"), layer).toBe(false);
-      expect(at(node, "reason"), layer).toMatch(
-        why === "class" ? /^not mapped for class: \S/ : new RegExp(`^milestone ${why}: \\S`),
-      );
+      expect(at(node, "reason"), layer).toMatch(WHY[why]);
     }
   });
 
