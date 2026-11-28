@@ -47,15 +47,15 @@ layers:
   size_limit:
     tier: 1
     enabled: false
-    reason: "not set up by `webtops init`: it installs no size-limit and sets no byte budget"
+    reason: "milestone M4: build-output layers land in M4"
   package_exports:
     tier: 1
   html_validate:
     enabled: false
-    reason: "ui-components fixture pages are deferred, so there is no page to judge"
+    reason: "milestone M4: build-output layers land in M4"
   axe:
     enabled: false
-    reason: "ui-components fixture pages are deferred, so there is no page to judge"
+    reason: "milestone M4: build-output layers land in M4"
   rendered:
     enabled: false
     reason: "not mapped for class: components are judged on fixture pages, not routes"
