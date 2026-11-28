@@ -36,7 +36,7 @@ gates:
     complexity:
       nullish_discount: true
     enabled: false
-    reason: "milestone M2: native CRAP lands in M2"
+    reason: "not turned on by `webtops init` yet; the kit has this layer"
   mutation:
     engine: stryker
     scope: diff
@@ -44,12 +44,12 @@ gates:
     unexplained_survivors_max: 0
     ledger: .web-tops/survivors.yaml
     enabled: false
-    reason: "milestone M2: mutation testing lands in M2"
+    reason: "not set up by `webtops init`: it installs no Stryker"
 layers:
   size_limit:
     tier: 1
     enabled: false
-    reason: "milestone M4: build-output layers land in M4"
+    reason: "not set up by `webtops init`: it installs no size-limit and sets no byte budget"
   package_exports:
     tier: 1
   html_validate:
@@ -69,6 +69,6 @@ laws:
   select: default
   ack_ledger: .web-tops/acks.yaml
   enabled: false
-  reason: "milestone M3: the laws layer lands in M3"
+  reason: "not turned on by `webtops init` yet; the kit has this layer"
 report:
   path: .web-tops/report.json
