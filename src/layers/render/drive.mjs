@@ -66,6 +66,37 @@ function track(page) {
   return state;
 }
 
+/** The elements that reach past the viewport, widest first, each with the exempt selector that covers it. */
+const overflowOf = async (page, exempt) =>
+  page.evaluate(
+    (selectors) => {
+      const pathOf = (element) => {
+        const id = element.id === "" ? "" : `#${element.id}`;
+        const classes =
+          element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+        return `${element.tagName.toLowerCase()}${id}${classes}`;
+      };
+      const exemptFor = (element) => {
+        const found = selectors.find((selector) => element.closest(selector) !== null);
+        return found === undefined ? null : found;
+      };
+      const width = document.documentElement.clientWidth;
+      const rows = [];
+      for (const element of document.querySelectorAll("body *")) {
+        const rect = element.getBoundingClientRect();
+        if (rect.width === 0 || rect.right <= width + 1) continue;
+        rows.push({
+          selector: pathOf(element),
+          right: Math.round(rect.right),
+          width: Math.round(rect.width),
+          exempt: exemptFor(element),
+        });
+      }
+      return rows.sort((left, right) => right.right - left.right).slice(0, 8);
+    },
+    exempt.map((entry) => entry.selector),
+  );
+
 const sameLayout = (left, right) => SHARED.every(([key]) => left[key] === right[key]);
 /** How many samples in a row the layout has held: 0 when it moved, else one more than before. */
 const nextStable = (previous, sample, stable) =>
@@ -123,7 +154,7 @@ const colorScheme = (theme) =>
   theme !== null && theme.mechanism === "media" ? { colorScheme: theme.scheme } : {};
 
 /** One render of one cell: a fresh context, the window and media state, the theme, and the settle rule. */
-async function renderOnce(browser, cell) {
+async function renderOnce(browser, cell, exempt) {
   const started = Date.now();
   const context = await browser.newContext({
     viewport: { width: cell.width, height: cell.height },
@@ -142,6 +173,7 @@ async function renderOnce(browser, cell) {
         elapsedMs: Date.now() - started,
         inFlight: outcome.inFlight,
         ...outcome.sample,
+        overflow: await overflowOf(page, exempt),
       },
     };
   } catch (error) {
@@ -180,8 +212,8 @@ function disagreement(facts) {
 
 /** One cell: two renders, whether they agree, and the full facts either way. */
 async function renderCell(browser, cell, origin) {
-  const first = await renderOnce(browser, cell);
-  const second = await renderOnce(browser, cell);
+  const first = await renderOnce(browser, cell, request.exempt);
+  const second = await renderOnce(browser, cell, request.exempt);
   const facts = [first.facts, second.facts];
   const agreed = agreedFacts(facts);
   const row = {
@@ -216,7 +248,7 @@ try {
   mkdirSync(dirname(request.report), { recursive: true });
   writeFileSync(
     request.report,
-    `${JSON.stringify({ version: 1, origin, settle: SETTLE, cells }, null, 2)}\n`,
+    `${JSON.stringify({ version: 1, origin, settle: SETTLE, exempt: request.exempt, cells }, null, 2)}\n`,
   );
   process.stdout.write(
     JSON.stringify({

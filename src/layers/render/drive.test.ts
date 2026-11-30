@@ -44,11 +44,19 @@ const movingPage = (): string =>
 const flipPage = (requests: number): string =>
   `${NARROW}<div style="width: ${String(120 + requests * 40)}px; height: 20px"></div></body></html>`;
 /** Four pages: one settles, one never stops moving, one answers a different width per request, and one reads its theme in script. */
+/** Two pages wider than a 320 px viewport: a plain block, and a table that may scroll sideways by law. */
+const WIDE_PAGE = `${NARROW}<div class="gallery" style="width: 400px; height: 20px"></div></body></html>`;
+const TABLE_PAGE = `${NARROW}<table style="width: 400px"><tr><td>prices</td></tr></table></body></html>`;
+const FIXED_PAGES: Readonly<Record<string, string>> = {
+  "/wide": WIDE_PAGE,
+  "/table": TABLE_PAGE,
+  "/prescript": prescriptPage(),
+};
 function pageFor(path: string, requests: number): string {
   if (path === "/never") return movingPage();
-  if (path === "/flip") return flipPage(requests);
-  if (path === "/prescript") return prescriptPage();
-  return PAGE('<div class="box"></div>');
+  const fixed = FIXED_PAGES[path];
+  if (fixed !== undefined) return fixed;
+  return path === "/flip" ? flipPage(requests) : PAGE('<div class="box"></div>');
 }
 function serve(): Promise<string> {
   let requests = 0;

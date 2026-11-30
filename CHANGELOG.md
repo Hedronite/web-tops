@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+- The render rig records the 320 CSS px overflow (M5 G2, first piece): every rendered cell now carries
+  the elements that reach past the viewport, each with the selector that exempts it when one does, which
+  is what W-46 reads. `layers.rendered.exempt` takes `{selector, reason}` entries over the protocol's
+  defaults (`table`, `pre`, `code`), a rendered layer whose `widths` leave out 320 is refused by `check`
+  with its pointer, and the guard that reads git's porcelain answer treats a blank reply as the
+  equivalence it is, with the proof in the ledger.
 
 Milestone M5 opens (G0). The theme contract and the WebGPU proof are ruled: theme custom properties are optional, and `tokens` selects W-42's sentinel trace where their absence gives a per-theme render, with the mode named in the report; there is no self-hosted runner, so the W-43 canvas leg runs on the adapter CI gets and records it, and no adapter, a canvas that never painted, or a clear-only frame is `not-evaluated`, never a pass.
 - Section 16 records both rulings (Q7, Q11) and closes O5 and O8; section 7 states them where the layers are described.

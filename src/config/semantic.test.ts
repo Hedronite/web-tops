@@ -166,6 +166,35 @@ describe("under hard, a mapped gate or step cannot be switched off", () => {
     expect(pointers(ts(patch))).toEqual([]);
   });
 
+  it("refuses a rendered layer whose widths leave out 320: W-46 is judged there", () => {
+    const rendered = { layers: { rendered: { widths: [1440, 768] } } } as const;
+    expect(pointers({ ...hard, class: "astro-site", ...rendered })).toEqual([
+      "/layers/rendered/widths",
+    ]);
+    expect(
+      runSemanticChecks(
+        { ...hard, class: "astro-site", ...rendered },
+        { cwd: scratch(), today: "2026-11-16" },
+      ),
+    ).toEqual([
+      {
+        pointer: "/layers/rendered/widths",
+        message:
+          "layers.rendered.widths must include 320: W-46 is judged at 320 CSS px (section 7)",
+      },
+    ]);
+    expect(
+      pointers({ ...hard, class: "astro-site", layers: { rendered: { widths: [1440, 320] } } }),
+    ).toEqual([]);
+    expect(pointers({ ...hard, class: "astro-site", layers: { rendered: {} } })).toEqual([]);
+    expect(
+      pointers({
+        ...hard,
+        class: "astro-site",
+        layers: { rendered: { ...rendered.layers.rendered, enabled: false } },
+      }),
+    ).toEqual([]);
+  });
   it("refuses a step on the classes that map it, and allows it elsewhere", () => {
     const stylelint = { gates: { hygiene: { stylelint: off } } } as const;
     expect(pointers({ ...hard, class: "astro-site", ...stylelint })).toEqual([

@@ -747,7 +747,8 @@ settled page disagree with itself, and two renders that disagree leave the cell 
 passed to a reader. A theme is applied before the page's own scripts run: for `attribute`, the named
 attribute is set to the scheme; for `class`, the class `<name>-<scheme>` is added to `<html>`; for
 `media`, the scheme is emulated as `prefers-color-scheme`. The rig judges no law itself: it writes the
-matrix, the settle rule and every cell's renders, and W-43 to W-46 read that report.
+matrix, the settle rule and every cell's renders, including the elements that reach past the viewport
+and the exempt selector that covers each, and W-43 to W-46 read that report.
 
 **Canvas and WebGL pages under Playwright.** Headless Chromium on CI has no GPU. Pages that
 draw with WebGL need `--use-angle=swiftshader --enable-unsafe-swiftshader`, and their first
@@ -1016,11 +1017,14 @@ chooses which laws run and `enabled: false` turns the layer off.
   `web-tops.yaml` says `"private": true`, the layer is `skip` with that reason, and `hard` does not
   refuse it. Any other package cannot set it: `check` exits 2 at that key. It is for adopters whose
   package is never published; this kit keeps both checks live.
-- `layers.rendered` and `layers.themes` have reserved shapes, validated now and read from M5 (§7).
-  `rendered` takes `routes` (paths starting `/`), `widths` (CSS px, each at least 320) and
-  `reduced_motion` (boolean). `themes` takes `switch` (`mechanism`: `attribute`, `class` or `media`,
-  and its `name`), `schemes` and `tokens` (custom properties starting `--`). Each is optional, and
-  an unknown key under either is refused.
+- `layers.rendered` and `layers.themes` are read by the render rig and the M5 readers (§7).
+  `rendered` takes `routes` (paths starting `/`), `widths` (CSS px, each at least 320, and 320 among
+  them when any are declared: W-46 is judged there), `reduced_motion` (boolean) and `exempt`
+  (`{selector, reason}` pairs naming content that may scroll sideways at 320 px, over the protocol's
+  defaults `table`, `pre` and `code`; `check` refuses a blank selector or a reason that says nothing).
+  `themes` takes `switch` (`mechanism`: `attribute`, `class` or `media`, and its `name`), `schemes` and
+  `tokens` (custom properties starting `--`). Each is optional, and an unknown key under either is
+  refused.
 - `format.tool` is `prettier` or `biome`. Without the key, the gate reads the one formatter config
   in the repo; none or both is `refuse`.
 - `audit.fail_on`: `low`, `moderate`, `high` or `critical`. `tests.runner`: `vitest`.
