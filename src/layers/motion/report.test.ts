@@ -26,6 +26,24 @@ const without = (key: string): unknown =>
 const media = facts.media[0];
 const withMedia = (over: Record<string, unknown>): unknown =>
   cell({ ...facts, media: [{ ...media, ...over }] });
+describe("the record guards: what is not an object is refused, not skipped", () => {
+  it("refuses a report, a cell, an animation or a media element that is not an object", () => {
+    expect(isReport("nope")).toBe(false);
+    expect(isReport({ version: 1, cells: "nope" })).toBe(false);
+    expect(isReport({ version: 1, cells: [7] })).toBe(false);
+    expect(isReport(cell({ ...facts, animations: [7] }))).toBe(false);
+    expect(isReport(withMedia({ adapter: null }))).toBe(true);
+    expect(isReport(withMedia({ adapter: "none" }))).toBe(false);
+  });
+  it("refuses a backend that is neither text nor null, and an acknowledgement without its reason", () => {
+    expect(isReport(withMedia({ backend: 7 }))).toBe(false);
+    expect(
+      isReport(
+        cell({ ...facts, animations: [{ name: "a", target: "b", allow: { source: "s" } }] }),
+      ),
+    ).toBe(false);
+  });
+});
 describe("the motion report guard", () => {
   it("accepts a report the driver wrote, and one with a cell it did not watch", () => {
     expect(isReport(cell(facts))).toBe(true);

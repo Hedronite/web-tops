@@ -116,6 +116,26 @@ describe("the motion judge", () => {
     });
     expect(both.verdict === "pass" ? both.note : "").toContain("; ");
   });
+  it("joins two notes with a semicolon when a cell both stayed still and was acknowledged", () => {
+    const both = judgeMotion({
+      version: 1,
+      cells: [
+        cell(
+          facts({
+            media: [still],
+            animations: [
+              {
+                name: "pulse",
+                target: "div.status",
+                allow: { source: "layers.rendered.motion_allow", reason: "a live status" },
+              },
+            ],
+          }),
+        ),
+      ],
+    });
+    expect(both.verdict === "pass" ? both.note : "").toContain("; ");
+  });
   it("is not evaluated when no cell carried motion facts", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(undefined)] });
     expect(judged.verdict).toBe("not-evaluated");
