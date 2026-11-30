@@ -1,0 +1,56 @@
+import { isRecord } from "../hygiene/tooling.ts";
+import type { FocusCell, FocusElement, FocusFacts, FocusReport } from "./types.ts";
+const strings = (value: unknown, keys: readonly string[]): boolean =>
+  isRecord(value) && keys.every((key) => typeof Reflect.get(value, key) === "string");
+const numbers = (value: unknown, keys: readonly string[]): boolean =>
+  isRecord(value) && keys.every((key) => typeof Reflect.get(value, key) === "number");
+const booleans = (value: unknown, keys: readonly string[]): boolean =>
+  isRecord(value) && keys.every((key) => typeof Reflect.get(value, key) === "boolean");
+const items = (value: unknown, key: string): readonly unknown[] | undefined => {
+  if (!isRecord(value)) return undefined;
+  const found: unknown = Reflect.get(value, key);
+  return Array.isArray(found) ? found : undefined;
+};
+const everyOf = (value: unknown, key: string, guard: (item: unknown) => boolean): boolean => {
+  const list = items(value, key);
+  return list !== undefined && list.every(guard);
+};
+function isElement(value: unknown): value is FocusElement {
+  return strings(value, ["selector", "outline", "boxShadow"]) && numbers(value, ["pixels"]);
+}
+const field = (value: unknown, key: string): unknown =>
+  isRecord(value) ? Reflect.get(value, key) : undefined;
+/** `first` is the element the walk started from, or null when it reached none. */
+const startsOk = (value: unknown): boolean => {
+  const first = field(value, "first");
+  return first === null || typeof first === "string";
+};
+/** `trapAt` is there only when the walk trapped, and names the element it holds. */
+const trapOk = (value: unknown): boolean => {
+  const trapAt = field(value, "trapAt");
+  return trapAt === undefined || typeof trapAt === "string";
+};
+const factsShape = (value: unknown): boolean =>
+  booleans(value, ["returned", "trap"]) && numbers(value, ["tabs"]);
+function isFacts(value: unknown): value is FocusFacts {
+  return (
+    factsShape(value) && startsOk(value) && trapOk(value) && everyOf(value, "elements", isElement)
+  );
+}
+/** A cell either carries a focus block the walk wrote, or carries none at all. */
+const walkedOf = (value: unknown): boolean => {
+  const focus: unknown = isRecord(value) ? Reflect.get(value, "focus") : undefined;
+  return focus === undefined || isFacts(focus);
+};
+function isCell(value: unknown): value is FocusCell {
+  return (
+    strings(value, ["route"]) &&
+    numbers(value, ["width", "status"]) &&
+    booleans(value, ["agreed"]) &&
+    walkedOf(value)
+  );
+}
+/** The rig's report, read strictly: what W-45 reads must be there, and a cell the walk wrote must be its shape. */
+export function isReport(value: unknown): value is FocusReport {
+  return isRecord(value) && Reflect.get(value, "version") === 1 && everyOf(value, "cells", isCell);
+}

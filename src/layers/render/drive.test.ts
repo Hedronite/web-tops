@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { realExec } from "../../gate/exec.ts";
 import { cfg, tempProject } from "../../gate/testkit.ts";
 import type { LayerContext } from "../../gate/types.ts";
+import { FOCUS_DIFF_MIN, judgeFocus } from "../focus/judge.ts";
+import { isReport as isFocusReport } from "../focus/report.ts";
+import type { FocusFacts } from "../focus/types.ts";
 import { driverRequest, writeRequest } from "./request.ts";
 import type { Cell, CellTheme, SettleSettings } from "./types.ts";
 const KIT = resolve(import.meta.dirname, "../../..");
@@ -44,11 +47,26 @@ const movingPage = (): string =>
 const flipPage = (requests: number): string =>
   `${NARROW}<div style="width: ${String(120 + requests * 40)}px; height: 20px"></div></body></html>`;
 /** Four pages: one settles, one never stops moving, one answers a different width per request, and one reads its theme in script. */
+/** Two tabbables with no focus indicator of any kind: outline off, and nothing else drawn on focus. */
+const NO_RING =
+  '<!doctype html><html><head><style>a,button { outline: none; }</style></head><body><a id="one" href="#one">one</a><button>two</button></body></html>';
+/** The same page, whose focus indicator is a box shadow alone (no outline at all). */
+const BOX_SHADOW_RING =
+  '<!doctype html><html><head><style>a,button { outline: none; } button:focus-visible { box-shadow: 0 0 0 3px #000; } a:focus-visible { box-shadow: 0 0 0 3px #000; }</style></head><body><a id="one" href="#one">one</a><button>two</button></body></html>';
+/** A tab order that cannot leave its second element: focus is pulled straight back, a trap. */
+const TRAPPED =
+  '<!doctype html><html><body><button id="first">first</button><button id="held">held</button><script>const held = document.getElementById("held"); held.addEventListener("blur", () => held.focus());</script></body></html>';
+const STATIC_PAGES: Readonly<Record<string, string>> = {
+  "/never": movingPage(),
+  "/prescript": prescriptPage(),
+  "/no-ring": NO_RING,
+  "/box-shadow-ring": BOX_SHADOW_RING,
+  "/trapped": TRAPPED,
+};
 function pageFor(path: string, requests: number): string {
-  if (path === "/never") return movingPage();
-  if (path === "/flip") return flipPage(requests);
-  if (path === "/prescript") return prescriptPage();
-  return PAGE('<div class="box"></div>');
+  return path === "/flip"
+    ? flipPage(requests)
+    : (STATIC_PAGES[path] ?? PAGE('<div class="box"></div>'));
 }
 function serve(): Promise<string> {
   let requests = 0;
@@ -133,6 +151,18 @@ async function drive(cells: readonly Cell[]): Promise<Run> {
   );
   return { report, code: result.code, stdout: result.stdout, stderr: result.stderr };
 }
+/** The focus blocks of the cells the rig walked, in the order the request named them. */
+function walkedBlocks(run: Run): readonly FocusFacts[] {
+  const parsed: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+  if (!isFocusReport(parsed)) throw new Error("the report is not the rig's");
+  return parsed.cells.flatMap((cell) => (cell.focus === undefined ? [] : [cell.focus]));
+}
+/** The block at `index`, or a failure that names the cell the walk did not reach. */
+function at(blocks: readonly FocusFacts[], index: number): FocusFacts {
+  const found = blocks[index];
+  if (found === undefined) throw new Error(`no focus block ${String(index)}`);
+  return found;
+}
 const attribute: CellTheme = { mechanism: "attribute", name: "data-theme", scheme: "dark" };
 describe.skipIf(insideStryker)("G1 the render driver", () => {
   it("settles a page, refuses one that never stops moving, and catches two renders that differ", async () => {
@@ -216,6 +246,38 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(baseline).toBeDefined();
     for (const hash of hashes.slice(1)) expect(hash).not.toBe(baseline);
     expect(new Set(hashes).size).toBe(6);
+  }, 180_000);
+  it("walks the tab order: no indicator fails, a box-shadow-only ring passes, and a trap is not evaluated", async () => {
+    const run = await drive([
+      { route: "/no-ring", width: 640, height: 480, reducedMotion: false },
+      { route: "/box-shadow-ring", width: 640, height: 480, reducedMotion: false },
+      { route: "/trapped", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const blocks = walkedBlocks(run);
+    const noRing = at(blocks, 0);
+    const ring = at(blocks, 1);
+    const trapped = at(blocks, 2);
+    // The walk reached both tabbables and came back to the start.
+    expect(noRing.returned).toBe(true);
+    expect(noRing.elements.map((element) => element.selector)).toEqual(["a#one", "button"]);
+    expect(ring.returned).toBe(true);
+    // Nothing changes on focus without an indicator; a box-shadow ring changes a good many pixels.
+    expect(noRing.elements.every((element) => element.pixels < FOCUS_DIFF_MIN)).toBe(true);
+    expect(ring.elements.every((element) => element.pixels >= FOCUS_DIFF_MIN)).toBe(true);
+    // The planted trap ends the walk on the element that holds it, and decides nothing.
+    expect(trapped.trap).toBe(true);
+    expect(trapped.returned).toBe(false);
+    expect(trapped.trapAt).toBe("button#held");
+    // The reader's verdict over the same report: refuse, pass, not-evaluated.
+    const judged = [noRing, ring, trapped].map((one) =>
+      judgeFocus({
+        version: 1,
+        cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: one }],
+      }),
+    );
+    expect(judged.map((one) => one.verdict)).toEqual(["refuse", "pass", "not-evaluated"]);
+    expect(judged[0]?.findings[0]?.message).toContain("a#one shows no visible focus indicator");
   }, 180_000);
   it("applies an attribute theme before the page loads, so its layout differs from the same page without one", async () => {
     const run = await drive([

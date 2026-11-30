@@ -1,0 +1,39 @@
+/** One element the keyboard reaches, and what focus does to it (WEB_TOPS.md section 7, W-45). */
+export interface FocusElement {
+  /** A stable path to the element, as a finding names it. */
+  readonly selector: string;
+  /** How many pixels of the element's region change between blurred and focused. Zero means nothing showed. */
+  readonly pixels: number;
+  /** The computed outline, recorded as an explanation of a finding and never as its cause. */
+  readonly outline: string;
+  /** The computed box shadow, recorded the same way. */
+  readonly boxShadow: string;
+}
+/** What a Tab traversal of one rendered cell saw. */
+export interface FocusFacts {
+  /** True when focus came back to the element it started from: the whole tab order was walked. */
+  readonly returned: boolean;
+  /** True when focus stayed on one element across two Tabs: a trap, so nothing about the cell is judged. */
+  readonly trap: boolean;
+  /** How many Tabs the traversal took. */
+  readonly tabs: number;
+  /** The element the traversal started from, or null when the page reached none. */
+  readonly first: string | null;
+  /** The element a trap holds, when there is one. */
+  readonly trapAt?: string;
+  /** Every element reached, in the order the keyboard reached them. */
+  readonly elements: readonly FocusElement[];
+}
+/** The report the rig writes, as this reader takes it: the cells, and the focus block of the ones it walked. */
+export interface FocusCell {
+  readonly route: string;
+  readonly width: number;
+  readonly status: number;
+  readonly agreed: boolean;
+  readonly focus?: FocusFacts;
+}
+/** The rig's report, narrowed to what W-45 reads: the cells, and the focus block of the ones it walked. */
+export interface FocusReport {
+  readonly version: 1;
+  readonly cells: readonly FocusCell[];
+}

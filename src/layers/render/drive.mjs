@@ -7,11 +7,17 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { URL } from "node:url";
+import pixelmatch from "pixelmatch";
+import { PNG } from "pngjs";
 
 const request = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const load = createRequire(join(request.cwd, "package.json"));
 const { chromium } = load(request.tools.playwright);
 const SETTLE = request.settle;
+/** Pixels a keyboard-reachable element's region is padded by, so a ring drawn outside its box is compared too. */
+const FOCUS_PAD = 4;
+/** A walk that has not come back to its start after this many Tabs is a trap, not a pass (W-45). */
+const FOCUS_MAX_TABS = 200;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The facts two renders must share, with the label a finding gives them. */
 const SHARED = [
@@ -122,6 +128,134 @@ async function applyTheme(context, theme) {
 const colorScheme = (theme) =>
   theme !== null && theme.mechanism === "media" ? { colorScheme: theme.scheme } : {};
 
+/** The focused element: its path and box, and the computed outline and box shadow, which only ever explain a finding. */
+const focusedNow = async (page) =>
+  page.evaluate(() => {
+    const pathOf = (element) => {
+      const id = element.id === "" ? "" : `#${element.id}`;
+      const classes =
+        element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+      return `${element.tagName.toLowerCase()}${id}${classes}`;
+    };
+    const active = document.activeElement;
+    if (active === null || active === document.body) return null;
+    const rect = active.getBoundingClientRect();
+    const style = getComputedStyle(active);
+    return {
+      path: pathOf(active),
+      box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      outline: `${style.outlineStyle} ${style.outlineWidth}`,
+      boxShadow: style.boxShadow,
+    };
+  });
+
+/** The region to compare: the element's box grown by the padding, clamped to the viewport it is painted in. */
+function clipOf(box, viewport) {
+  const left = Math.max(0, Math.floor(box.x - FOCUS_PAD));
+  const top = Math.max(0, Math.floor(box.y - FOCUS_PAD));
+  const right = Math.min(viewport.width, Math.ceil(box.x + box.width + FOCUS_PAD));
+  const bottom = Math.min(viewport.height, Math.ceil(box.y + box.height + FOCUS_PAD));
+  return { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
+}
+
+const shotOf = async (page, clip) =>
+  PNG.sync.read(await page.screenshot({ clip, timeout: SETTLE.timeoutMs }));
+
+/** Hold the element the keyboard just focused and blur it, so the same region can be compared unfocused. */
+const blurHeld = (page) =>
+  page.evaluate(() => {
+    const active = document.activeElement;
+    if (active === null) return false;
+    globalThis.__webtopsFocus = active;
+    active.blur();
+    return true;
+  });
+
+/** Put focus back where the walk had it, so the next Tab continues from the same place in the tab order. */
+const refocusHeld = (page) =>
+  page.evaluate(() => {
+    const held = globalThis.__webtopsFocus;
+    if (typeof held?.focus !== "function") return false;
+    held.focus();
+    return true;
+  });
+
+/** How many pixels of the element's region change when it takes focus: the indicator, measured, never inferred. */
+async function focusPixels(page, clip) {
+  const focused = await shotOf(page, clip);
+  if (!(await blurHeld(page))) return 0;
+  const blurred = await shotOf(page, clip);
+  await refocusHeld(page);
+  return pixelmatch(focused.data, blurred.data, null, focused.width, focused.height);
+}
+
+/** True when the keyboard has come back to the element the walk started from: the whole tab order was walked. */
+const backAtStart = (now, state) => state.first !== null && now.path === state.first;
+/**
+ * What one Tab did: a step on the document itself is not an element, so the walk keeps going (the browser puts focus on
+ * the document between the last element and the first); a return or a trap ends it, and anything else continues.
+ */
+const stepOf = (now, state) => {
+  if (now === null) return "continue";
+  if (backAtStart(now, state)) return "returned";
+  return now.path === state.previous ? "trap" : "continue";
+};
+/** One measured element joins the walk: the first one becomes the start the return is looked for. */
+function record(state, element) {
+  state.elements.push(element);
+  if (state.first === null) state.first = element.selector;
+  state.previous = element.selector;
+  state.tabs += 1;
+}
+const viewportOf = (page) => page.viewportSize() ?? { width: 0, height: 0 };
+/** Where a step ended: on this element, or nowhere when the keyboard left the page. */
+const whereOf = (now) => (now === null ? null : now.path);
+/** A walk that ended early, with the element it ended on when there is one. */
+const endedAt = (state, step, where) => ({ state, step, ...(where === null ? {} : { where }) });
+
+/** Walk the tab order once, measuring each element's focus indicator, and stop on a return, a trap, or the cap. */
+async function walkFocus(page) {
+  const viewport = viewportOf(page);
+  const state = { first: null, previous: null, elements: [], tabs: 0 };
+  for (let tab = 0; tab < FOCUS_MAX_TABS; tab += 1) {
+    await page.keyboard.press("Tab");
+    const now = await focusedNow(page);
+    const step = stepOf(now, state);
+    if (step !== "continue") return endedAt(state, step, whereOf(now));
+    if (now === null) continue;
+    record(state, {
+      selector: now.path,
+      pixels: await focusPixels(page, clipOf(now.box, viewport)),
+      outline: now.outline,
+      boxShadow: now.boxShadow,
+    });
+  }
+  return { state, step: "capped" };
+}
+
+/** The focus block a cell carries: a walk, or the reasons it could not be walked. */
+async function focusFacts(page) {
+  // A text caret is not a focus indicator, so it is painted clear for the comparison.
+  await page.addStyleTag({ content: "* { caret-color: transparent !important; }" });
+  const walked = await walkFocus(page);
+  const { state } = walked;
+  return {
+    returned: walked.step === "returned",
+    trap: walked.step === "trap",
+    tabs: state.tabs,
+    first: state.first,
+    ...(walked.step === "trap" && walked.where !== undefined ? { trapAt: walked.where } : {}),
+    elements: state.elements,
+  };
+}
+
+const walksFocus = (cell) =>
+  cell.reducedMotion === false && (cell.theme === null || cell.theme === undefined);
+/** The focus block a render's cell carries: the walk runs for the plain cell only (no reduce, no theme). */
+const focusOf = async (page, cell) => (walksFocus(cell) ? { focus: await focusFacts(page) } : {});
+/** The status the server answered with, or 0 when the load failed outright. */
+const statusOf = (response) => (response === null ? 0 : response.status());
+
 /** One render of one cell: a fresh context, the window and media state, the theme, and the settle rule. */
 async function renderOnce(browser, cell) {
   const started = Date.now();
@@ -135,15 +269,13 @@ async function renderOnce(browser, cell) {
     const page = await context.newPage();
     const response = await page.goto(cell.url, { waitUntil: "load", timeout: SETTLE.timeoutMs });
     const outcome = await settleTo(page, started);
-    return {
-      status: response === null ? 0 : response.status(),
-      facts: {
-        settled: outcome.settled,
-        elapsedMs: Date.now() - started,
-        inFlight: outcome.inFlight,
-        ...outcome.sample,
-      },
+    const facts = {
+      settled: outcome.settled,
+      elapsedMs: Date.now() - started,
+      inFlight: outcome.inFlight,
+      ...outcome.sample,
     };
+    return { status: statusOf(response), facts, ...(await focusOf(page, cell)) };
   } catch (error) {
     return {
       status: 0,
@@ -193,6 +325,8 @@ async function renderCell(browser, cell, origin) {
     status: first.status,
     agreed,
     renders: facts,
+    // The walk is a fact about the cell, not about one render: it is written once, beside the renders.
+    ...(first.focus === undefined ? {} : { focus: first.focus }),
   };
   return agreed ? row : { ...row, reason: disagreement(facts) };
 }
