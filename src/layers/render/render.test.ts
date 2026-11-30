@@ -343,8 +343,24 @@ describe("G1 the rendered layer", () => {
     const exec: Exec = () => Promise.reject(new Error("the driver must not run"));
     const result = await renderLayer().run(contextFor(target, exec));
     expect(result.verdict).toBe("fail");
-    expect(result.findings[0]?.rule).toBe("tool-missing");
-    expect(result.findings[0]?.message).toContain("@playwright/test is not installed");
+    expect(result.reason).toBe("@playwright/test is not installed in node_modules");
+    expect(result.findings[0]).toEqual({
+      tool: "webtops",
+      rule: "tool-missing",
+      verdict: "fail",
+      message: "@playwright/test is not installed in node_modules",
+    });
+  });
+  it("treats a Playwright directory with no package.json as not installed", async () => {
+    const target = site(["/"]);
+    mkdirSync(join(target.dir, "node_modules", "@playwright", "test"), { recursive: true });
+    const result = await renderLayer().run(
+      contextFor(target, () => Promise.reject(new Error("the driver must not run"))),
+    );
+    expect(result).toMatchObject({
+      verdict: "fail",
+      reason: "@playwright/test is not installed in node_modules",
+    });
   });
   it("is not-evaluated with no built page, and not-run for an app that declares no route", async () => {
     const empty = site([]);

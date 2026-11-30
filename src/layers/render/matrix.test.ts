@@ -78,6 +78,16 @@ describe("G1 the render matrix", () => {
     expect(cells.every((cell) => cell.theme?.mechanism === "attribute")).toBe(true);
     expect(themesOf(context)).toHaveLength(2);
   });
+  it("keeps the project's routes when the rendered layer declares an empty list of its own", () => {
+    const own = contextFor({
+      class: "web-app",
+      routes: ["/about/"],
+      rendered: { reducedMotion: false, routes: [] },
+    });
+    expect(routesOf(own, inventory)).toEqual(["/about/"]);
+    const none = contextFor({ class: "astro-site", routes: [] });
+    expect(routesOf(none, inventory)).toEqual(["/", "/docs/"]);
+  });
   it("falls through an empty declared list to the built pages, and treats no scheme as no theme", () => {
     const empty = contextFor({
       class: "astro-site",
