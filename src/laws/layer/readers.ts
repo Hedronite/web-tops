@@ -10,6 +10,7 @@ import { htmlValidateReader } from "../../laws/readers/html-validate.ts";
 import { knipReader } from "../../laws/readers/knip.ts";
 import { lockReader } from "../../laws/readers/lock.ts";
 import { publintReader } from "../../laws/readers/publint.ts";
+import { reflowReader } from "../../laws/readers/reflow.ts";
 import { secretsReader } from "../../laws/readers/secrets.ts";
 import { stylelintReader } from "../../laws/readers/stylelint.ts";
 import { tscReader } from "../../laws/readers/tsc.ts";
@@ -33,6 +34,7 @@ export function defaultReaders(): ReadonlyMap<string, LawReader> {
     ["knip", knipReader],
     ["lock", lockReader],
     ["publint", publintReader],
+    ["reflow", reflowReader],
     ["route-bytes", routeBytesReader],
     ["secretlint", secretsReader],
     ["stylelint", stylelintReader],
@@ -63,6 +65,7 @@ function gate6Artifacts(): ReadonlyMap<string, string> {
     ["axe", "axe-report"],
     ["bytes", "bytes-json"],
     ["focus", "render-report"],
+    ["reflow", "render-report"],
   ]);
 }
 
