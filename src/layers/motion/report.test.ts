@@ -43,6 +43,29 @@ describe("the motion report guard", () => {
     expect(isReport(cell({ ...facts, pageChanged: "yes" }))).toBe(false);
     expect(isReport(cell("nope"))).toBe(false);
   });
+  it("refuses a cell that is missing any field the reader reads, and a version that is not 1", () => {
+    const base = { route: "/", width: 1280, status: 200, agreed: true, reducedMotion: true };
+    const cells: readonly unknown[] = [
+      { ...base, route: 7 },
+      { width: 1280, status: 200, agreed: true, reducedMotion: true },
+      { route: "/", status: 200, agreed: true, reducedMotion: true },
+      { route: "/", width: 1280, agreed: true, reducedMotion: true },
+      { route: "/", width: 1280, status: 200, reducedMotion: true },
+      { route: "/", width: 1280, status: 200, agreed: true },
+      { ...base, width: "1280" },
+      { ...base, status: "200" },
+    ];
+    for (const one of cells) expect(isReport({ version: 1, cells: [one] })).toBe(false);
+    expect(isReport({ version: 2, cells: [base] })).toBe(false);
+    expect(isReport({ cells: [base] })).toBe(false);
+  });
+  it("refuses a media element missing its text or its two flags, and an animation missing its name", () => {
+    for (const key of ["selector", "kind", "painted", "changed"]) {
+      expect(isReport(withMedia({ [key]: undefined })), key).toBe(false);
+    }
+    expect(isReport(cell({ ...facts, animations: [{ target: "b" }] }))).toBe(false);
+    expect(isReport(cell({ ...facts, animations: [{ name: "a" }] }))).toBe(false);
+  });
   it("refuses an acknowledgement without a reason, an adapter that is not strings, and a backend that is not text", () => {
     expect(
       isReport(
