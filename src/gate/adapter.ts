@@ -2,7 +2,7 @@ import { mapsStep, profileFor } from "../config/profiles.ts";
 import { requiredLayers } from "../config/required.ts";
 import { LAYER_IDS } from "../config/report.ts";
 import type { LayerKey, Profile, Project } from "../config/profiles.ts";
-import type { SizeLimitLayer, Switch, WebTopsConfig } from "../config/types.ts";
+import type { SizeLimitLayer, Switch, ThemesLayer, WebTopsConfig } from "../config/types.ts";
 import {
   HYGIENE_STEPS,
   type AuditLevel,
@@ -14,7 +14,9 @@ import {
   type HygieneSettings,
   type HygieneStep,
   type MutationSettings,
+  type RenderedSettings,
   type SizeLimitSettings,
+  type ThemesSettings,
   type TestsSettings,
   type Toggle,
 } from "./types.ts";
@@ -372,6 +374,39 @@ function sizeLimitSettings(config: WebTopsConfig): { readonly sizeLimit?: SizeLi
   return assembleSizeLimit(config.layers?.size_limit, mergeEntryBudgets(config));
 }
 
+type Layers = NonNullable<WebTopsConfig["layers"]>;
+const renderedOf = (config: WebTopsConfig): Layers["rendered"] => config.layers?.rendered;
+const reducedOf = (raw: Layers["rendered"]): boolean => raw?.reduced_motion === true;
+function renderedSettings(config: WebTopsConfig): { readonly rendered?: RenderedSettings } {
+  const raw = renderedOf(config);
+  if (raw === undefined) return {};
+  return {
+    rendered: {
+      reducedMotion: reducedOf(raw),
+      ...(raw.routes === undefined ? {} : { routes: raw.routes }),
+      ...(raw.widths === undefined ? {} : { widths: raw.widths }),
+    },
+  };
+}
+/** The theme axis: `layers.themes` when it declares both a switch and its schemes; otherwise cells carry no theme. */
+const themesOf = (config: WebTopsConfig): Layers["themes"] => config.layers?.themes;
+/** The theme axis of a layer that declares both a switch and its schemes; nothing without either. */
+function declaredThemes(layers: ThemesLayer): ThemesSettings | undefined {
+  const declared = layers.switch;
+  const schemes = layers.schemes;
+  if (declared === undefined || schemes === undefined) return undefined;
+  return {
+    mechanism: declared.mechanism,
+    name: declared.name,
+    schemes,
+    ...(layers.tokens === undefined ? {} : { tokens: layers.tokens }),
+  };
+}
+function themesSettings(config: WebTopsConfig): { readonly themes?: ThemesSettings } {
+  const layers = themesOf(config);
+  const declared = layers === undefined ? undefined : declaredThemes(layers);
+  return declared === undefined ? {} : { themes: declared };
+}
 function customOf(config: WebTopsConfig): GateConfig["custom"] {
   return (config.layers?.custom ?? []).map(({ id, tier, command }) => ({ id, tier, command }));
 }
@@ -401,5 +436,7 @@ export function toGateConfig(config: WebTopsConfig, project: Project): GateConfi
     ...routesSettings(config),
     ...budgetsSettings(config),
     ...sizeLimitSettings(config),
+    ...renderedSettings(config),
+    ...themesSettings(config),
   };
 }

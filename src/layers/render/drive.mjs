@@ -1,0 +1,223 @@
+// Renders each cell of the matrix twice and reports what settled (WEB_TOPS.md section 7): fonts loaded, network quiet
+// and layout stable. Playwright is the project's own copy, named by the request: it is a tool the project installs, not
+// a dependency of the kit. The layout signature is offsetLeft/offsetTop/offsetWidth/offsetHeight of every element, so a
+// transform or opacity animation does not make a settled page disagree with itself.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import process from "node:process";
+import { URL } from "node:url";
+
+const request = JSON.parse(readFileSync(process.argv[2], "utf8"));
+const load = createRequire(join(request.cwd, "package.json"));
+const { chromium } = load(request.tools.playwright);
+const SETTLE = request.settle;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The facts two renders must share, with the label a finding gives them. */
+const SHARED = [
+  ["hash", "layout"],
+  ["elements", "elements"],
+  ["scrollWidth", "scrollWidth"],
+  ["scrollHeight", "scrollHeight"],
+];
+
+/** The layout signature of the page, and whether its fonts are loaded. */
+const snapshot = async (page) => ({
+  ...(await page.evaluate(() => {
+    let hash = 2166136261;
+    const mix = (value) => {
+      hash = Math.imul(hash ^ (value | 0), 16777619) >>> 0;
+    };
+    const all = document.querySelectorAll("*");
+    for (const element of all) {
+      if (element instanceof HTMLElement) {
+        mix(element.offsetLeft);
+        mix(element.offsetTop);
+        mix(element.offsetWidth);
+        mix(element.offsetHeight);
+      }
+    }
+    const root = document.documentElement;
+    return {
+      hash,
+      elements: all.length,
+      scrollWidth: root.scrollWidth,
+      scrollHeight: root.scrollHeight,
+      clientWidth: root.clientWidth,
+      clientHeight: root.clientHeight,
+    };
+  })),
+  fonts: await page.evaluate(() => document.fonts.status),
+});
+
+/** Requests in flight, and when the last one landed: what "the network is quiet" is read from. */
+function track(page) {
+  const state = { inFlight: 0, last: Date.now() };
+  const landed = () => {
+    state.inFlight = Math.max(0, state.inFlight - 1);
+    state.last = Date.now();
+  };
+  page.on("request", () => {
+    state.inFlight += 1;
+    state.last = Date.now();
+  });
+  page.on("requestfinished", landed);
+  page.on("requestfailed", landed);
+  return state;
+}
+
+const sameLayout = (left, right) => SHARED.every(([key]) => left[key] === right[key]);
+/** How many samples in a row the layout has held: 0 when it moved, else one more than before. */
+const nextStable = (previous, sample, stable) =>
+  previous !== null && sameLayout(previous, sample) ? stable + 1 : 0;
+const quiet = (state) => state.inFlight === 0 && Date.now() - state.last >= SETTLE.quietMs;
+const ready = (sample, stable, state) =>
+  sample.fonts === "loaded" && quiet(state) && stable >= SETTLE.stableSamples;
+
+/** Samples the page until it settles, or reports what was there when the time ran out. */
+async function settleTo(page, started) {
+  const state = track(page);
+  let previous = null;
+  let stable = 0;
+  while (Date.now() - started < SETTLE.timeoutMs) {
+    const sample = await snapshot(page);
+    stable = nextStable(previous, sample, stable);
+    if (ready(sample, stable, state)) return { sample, settled: true, inFlight: state.inFlight };
+    previous = sample;
+    await sleep(SETTLE.sampleMs);
+  }
+  return { sample: await snapshot(page), settled: false, inFlight: state.inFlight };
+}
+
+/** The theme, applied before the page's own scripts run: an attribute or a class on `<html>`, never for `media`. */
+async function applyTheme(context, theme) {
+  if (theme === null || theme.mechanism === "media") return;
+  await context.addInitScript(
+    ({ mechanism, name, scheme }) => {
+      const apply = () => {
+        const root = document.documentElement;
+        if (root === null) return;
+        if (mechanism === "attribute") root.setAttribute(name, scheme);
+        else root.classList.add(`${name}-${scheme}`);
+      };
+      apply();
+      document.addEventListener("readystatechange", apply);
+    },
+    { mechanism: theme.mechanism, name: theme.name, scheme: theme.scheme },
+  );
+}
+
+const colorScheme = (theme) =>
+  theme !== null && theme.mechanism === "media" ? { colorScheme: theme.scheme } : {};
+
+/** One render of one cell: a fresh context, the window and media state, the theme, and the settle rule. */
+async function renderOnce(browser, cell) {
+  const started = Date.now();
+  const context = await browser.newContext({
+    viewport: { width: cell.width, height: cell.height },
+    reducedMotion: cell.reducedMotion ? "reduce" : "no-preference",
+    ...colorScheme(cell.theme),
+  });
+  try {
+    await applyTheme(context, cell.theme);
+    const page = await context.newPage();
+    const response = await page.goto(cell.url, { waitUntil: "load", timeout: SETTLE.timeoutMs });
+    const outcome = await settleTo(page, started);
+    return {
+      status: response === null ? 0 : response.status(),
+      facts: {
+        settled: outcome.settled,
+        elapsedMs: Date.now() - started,
+        inFlight: outcome.inFlight,
+        ...outcome.sample,
+      },
+    };
+  } catch (error) {
+    return {
+      status: 0,
+      facts: {
+        settled: false,
+        elapsedMs: Date.now() - started,
+        error: String(error).slice(0, 300),
+      },
+    };
+  } finally {
+    await context.close();
+  }
+}
+
+const agreedFacts = (facts) =>
+  facts.length === 2 && facts.every((one) => one.settled) && sameLayout(facts[0], facts[1]);
+
+/** Which of the two renders' shared facts differ, named for the finding. */
+function signatureDiffs([first, second]) {
+  return SHARED.flatMap(([key, label]) =>
+    first[key] === second[key] ? [] : [`${label} ${String(first[key])} vs ${String(second[key])}`],
+  );
+}
+
+/** Why two renders of one cell disagree: which did not settle, or what differs between them. */
+function disagreement(facts) {
+  const unsettled = facts.filter((one) => !one.settled).length;
+  if (unsettled > 0) {
+    return `${String(unsettled)} of ${String(facts.length)} renders did not settle within ${String(SETTLE.timeoutMs)} ms`;
+  }
+  const diffs = signatureDiffs(facts);
+  return `its two renders disagree (${diffs.length === 0 ? "fonts or network differed" : diffs.join(", ")})`;
+}
+
+/** One cell: two renders, whether they agree, and the full facts either way. */
+async function renderCell(browser, cell, origin) {
+  const first = await renderOnce(browser, cell);
+  const second = await renderOnce(browser, cell);
+  const facts = [first.facts, second.facts];
+  const agreed = agreedFacts(facts);
+  const row = {
+    route: cell.url.slice(origin.length),
+    width: cell.width,
+    height: cell.height,
+    reducedMotion: cell.reducedMotion,
+    theme: cell.theme === null ? null : cell.theme.scheme,
+    status: first.status,
+    agreed,
+    renders: facts,
+  };
+  return agreed ? row : { ...row, reason: disagreement(facts) };
+}
+
+async function renderAll() {
+  const origin = new URL(request.cells[0]?.url ?? "http://127.0.0.1/").origin;
+  const browser = await chromium.launch();
+  try {
+    const cells = [];
+    for (const cell of request.cells) {
+      cells.push(await renderCell(browser, cell, origin));
+    }
+    return { cells, origin };
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  const { cells, origin } = await renderAll();
+  mkdirSync(dirname(request.report), { recursive: true });
+  writeFileSync(
+    request.report,
+    `${JSON.stringify({ version: 1, origin, settle: SETTLE, cells }, null, 2)}\n`,
+  );
+  process.stdout.write(
+    JSON.stringify({
+      cells: cells.map((cell) => ({
+        status: cell.status,
+        agreed: cell.agreed,
+        ...(cell.reason === undefined ? {} : { reason: cell.reason }),
+      })),
+    }),
+  );
+} catch (error) {
+  process.stderr.write(
+    `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+  );
+  process.exit(1);
+}

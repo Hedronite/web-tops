@@ -92,6 +92,13 @@ export default defineConfig(
     extends: [tseslint.configs.disableTypeChecked],
   },
   {
+    // The render driver reads layout inside `page.evaluate`, so its bodies run in the browser, not in Node.
+    files: ["src/layers/render/drive.mjs"],
+    languageOptions: {
+      globals: { document: "readonly", HTMLElement: "readonly", setTimeout: "readonly" },
+    },
+  },
+  {
     // CommonJS config files, such as .dependency-cruiser.cjs.
     files: ["**/*.cjs"],
     languageOptions: {

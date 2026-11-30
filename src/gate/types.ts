@@ -139,6 +139,23 @@ export interface BuildSettings {
   readonly dir: string;
 }
 
+/** Gate 6's render rig (WEB_TOPS.md sections 7 and 9): what `layers.rendered` declares. */
+export interface RenderedSettings {
+  /** `layers.rendered.routes`, else the project's `routes`; empty means every built page of a site. */
+  readonly routes?: readonly string[];
+  /** `layers.rendered.widths`, else the desktop width and 320 CSS px of section 7. */
+  readonly widths?: readonly number[];
+  /** `layers.rendered.reduced_motion`: render each cell again with reduce emulated. */
+  readonly reducedMotion: boolean;
+}
+/** Gate 6's theme axis (WEB_TOPS.md sections 7 and 9): `layers.themes`, when it declares a switch and schemes. */
+export interface ThemesSettings {
+  readonly mechanism: "attribute" | "class" | "media";
+  readonly name: string;
+  readonly schemes: readonly string[];
+  /** `layers.themes.tokens`: the custom properties a sentinel render traces (W-42), when the project declares them. */
+  readonly tokens?: readonly string[];
+}
 export interface SizeLimitSettings {
   readonly skipPrivate?: string;
   readonly defaultBytes?: number;
@@ -259,6 +276,8 @@ export interface GateConfig {
   readonly routes?: readonly string[];
   readonly budgets?: BudgetsSettings;
   readonly sizeLimit?: SizeLimitSettings;
+  readonly rendered?: RenderedSettings;
+  readonly themes?: ThemesSettings;
 }
 
 export interface ShardSpec {

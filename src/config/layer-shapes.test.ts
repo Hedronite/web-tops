@@ -23,18 +23,43 @@ describe("G3c: layers.rendered and layers.themes have reserved shapes", () => {
     );
   });
 
-  it("changes nothing the gate runs: the shapes are validated and unused until M5", () => {
+  it("reaches the gate as the render matrix and the theme axis, and leaves both out when undeclared", () => {
     const head = 'protocol: "0.3.0"\nversion: "1"\npackage: p\nclass: astro-site\nenforce: hard\n';
     const bare = parseConfig(head);
     const shaped = loadConfig(fixture("valid/rendered-themes.yaml"));
     expect(bare.ok && shaped.ok).toBe(true);
     if (!bare.ok || !shaped.ok) return;
-    expect(toGateConfig(shaped.value, { dependsOnAstro: true })).toEqual(
-      toGateConfig(
-        { ...bare.value, package: shaped.value.package, version: shaped.value.version },
-        { dependsOnAstro: true },
-      ),
+    const undeclared = toGateConfig(bare.value, { dependsOnAstro: true });
+    expect(undeclared.rendered).toBeUndefined();
+    expect(undeclared.themes).toBeUndefined();
+    const declared = toGateConfig(shaped.value, { dependsOnAstro: true });
+    expect(declared.rendered).toStrictEqual({
+      routes: ["/", "/docs/"],
+      widths: [1280, 768, 320],
+      reducedMotion: true,
+    });
+    expect(declared.themes).toStrictEqual({
+      mechanism: "attribute",
+      name: "data-theme",
+      schemes: ["light", "dark"],
+      tokens: ["--color-bg", "--color-fg"],
+    });
+  });
+
+  it("carries no axis a project did not declare: no routes, widths, reduced pass or tokens of its own", () => {
+    const head = 'protocol: "0.3.0"\nversion: "1"\npackage: p\nclass: web-app\nenforce: hard\n';
+    const loaded = parseConfig(
+      `${head}layers:\n  rendered: { enabled: true }\n  themes: { switch: { mechanism: media, name: color-scheme }, schemes: [light, dark] }\n`,
     );
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const config = toGateConfig(loaded.value, { dependsOnAstro: false });
+    expect(config.rendered).toStrictEqual({ reducedMotion: false });
+    expect(config.themes).toStrictEqual({
+      mechanism: "media",
+      name: "color-scheme",
+      schemes: ["light", "dark"],
+    });
   });
 
   it.each(["skip_private", "routes", "widths", "reduced_motion", "mechanism", "schemes", "tokens"])(
