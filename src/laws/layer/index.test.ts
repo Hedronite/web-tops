@@ -115,6 +115,7 @@ describe("G4a the laws layer is registered as the last gate, reading what hygien
       "axe-report",
       "bytes-json",
       "html-report",
+      "render-report",
       "route-bytes-json",
     ]);
     expect(layer.classes).toEqual([
