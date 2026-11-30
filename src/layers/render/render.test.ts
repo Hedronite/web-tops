@@ -258,7 +258,12 @@ describe("G1 the rendered layer", () => {
       ),
     );
     expect(unstartable.verdict).toBe("fail");
-    expect(unstartable.findings[0]?.rule).toBe("tool-missing");
+    expect(unstartable.findings[0]).toEqual({
+      tool: "webtops",
+      rule: "tool-missing",
+      verdict: "fail",
+      message: "rendered is not installed or not on PATH",
+    });
   });
   it("fails an answer that is not a cell per request: a missing list, and a cell with no verdict", async () => {
     const target = site(["/"]);
