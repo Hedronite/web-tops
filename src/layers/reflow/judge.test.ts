@@ -89,8 +89,10 @@ describe("G2 W-46 reflow", () => {
       wide(400, "table", "table#three"),
       wide(390, "table", "table#four"),
     ];
-    expect(noteOf(judgeReflow(report([broken("/", four)])))).toContain("table#one as table");
-    expect(noteOf(judgeReflow(report([broken("/", four)])))).toContain(", and 1 more");
+    const reason = "(a data table may scroll sideways)";
+    expect(noteOf(judgeReflow(report([broken("/", four)])))).toBe(
+      `exempt at 320 CSS px: /: table#one as table ${reason}, table#two as table ${reason}, table#three as table ${reason}, and 1 more`,
+    );
     const three = [
       wide(420, "table", "table#one"),
       wide(410, "table", "table#two"),
@@ -101,6 +103,12 @@ describe("G2 W-46 reflow", () => {
     const unexplained = [wide(420, ".map", "div.map")];
     expect(noteOf(judgeReflow(report([broken("/", unexplained)], [])))).toBe(
       "exempt at 320 CSS px: /: div.map as .map (exempt)",
+    );
+  });
+  it("names an element once, however many rows it overflows in", () => {
+    const rows = [wide(420, "table", "table#prices"), wide(419, "table", "table#prices")];
+    expect(noteOf(judgeReflow(report([broken("/", rows)])))).toBe(
+      "exempt at 320 CSS px: /: table#prices as table (a data table may scroll sideways)",
     );
   });
   it("joins the exemptions of two cells with a semicolon", () => {
