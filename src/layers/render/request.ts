@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LayerContext } from "../../gate/types.ts";
+import type { ExemptSelector } from "../../config/types.ts";
 import type { Cell, CellTheme, SettleSettings } from "./types.ts";
 /** The packages the driver loads from the project: its own Playwright, as axe and route-bytes do. */
 export const toolPackages = (): { readonly playwright: string } => ({
@@ -14,12 +15,13 @@ export interface DriverCell {
   readonly reducedMotion: boolean;
   readonly theme: CellTheme | null;
 }
-/** What the driver reads: where the project is, what it may load, the settle rule, where to write, and the matrix. */
+/** What the driver reads: the project, its Playwright, the settle rule, where to write, the matrix and the exemptions. */
 export interface DriverRequest {
   readonly cwd: string;
   readonly tools: Readonly<Record<string, string>>;
   readonly settle: SettleSettings;
   readonly report: string;
+  readonly exempt: readonly ExemptSelector[];
   readonly cells: readonly DriverCell[];
 }
 function driverCell(origin: string, cell: Cell): DriverCell {
@@ -44,6 +46,7 @@ export function driverRequest(
     tools: toolPackages(),
     settle,
     report,
+    exempt: context.config.rendered?.exempt ?? [],
     cells: cells.map((cell) => driverCell(origin, cell)),
   };
 }

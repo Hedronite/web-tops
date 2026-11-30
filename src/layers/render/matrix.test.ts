@@ -49,7 +49,7 @@ describe("G1 the render matrix", () => {
     const cells = matrixOf(
       contextFor({
         routes: ["/"],
-        rendered: { reducedMotion: true, widths: [320] },
+        rendered: { reducedMotion: true, exempt: [], widths: [320] },
       }),
       inventory,
     );
@@ -59,7 +59,7 @@ describe("G1 the render matrix", () => {
   it("prefers layers.rendered.routes over the project's routes", () => {
     const context = contextFor({
       routes: ["/", "/about/"],
-      rendered: { reducedMotion: false, routes: ["/only/"] },
+      rendered: { reducedMotion: false, exempt: [], routes: ["/only/"] },
     });
     expect(routesOf(context, inventory)).toEqual(["/only/"]);
   });
@@ -70,7 +70,7 @@ describe("G1 the render matrix", () => {
   it("adds one cell per declared scheme when the theme contract declares a switch and its schemes", () => {
     const context = contextFor({
       routes: ["/"],
-      rendered: { reducedMotion: false, widths: [320] },
+      rendered: { reducedMotion: false, exempt: [], widths: [320] },
       themes: { mechanism: "attribute", name: "data-theme", schemes: ["light", "dark"] },
     });
     const cells = matrixOf(context, inventory);
@@ -82,10 +82,9 @@ describe("G1 the render matrix", () => {
     const context = contextFor({ routes: ["/"] });
     expect(themesOf(context)).toEqual([undefined]);
     expect(motionsOf(context)).toEqual([false]);
-    expect(motionsOf(contextFor({ routes: ["/"], rendered: { reducedMotion: true } }))).toEqual([
-      false,
-      true,
-    ]);
+    expect(
+      motionsOf(contextFor({ routes: ["/"], rendered: { reducedMotion: true, exempt: [] } })),
+    ).toEqual([false, true]);
   });
   it("is the product of route, width, motion and theme, in that order", () => {
     const cells = cellsOf(

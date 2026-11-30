@@ -83,6 +83,7 @@ describe("G4 a law whose tool artifact is missing is not-evaluated", () => {
       { artifact: "axe-report", from: "build-output", optional: true },
       { artifact: "bytes-json", from: "build-output", optional: true },
       { artifact: "html-report", from: "build-output", optional: true },
+      { artifact: "render-report", from: "build-output", optional: true },
       { artifact: "route-bytes-json", from: "build-output", optional: true },
     ]);
   });

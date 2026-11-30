@@ -1,4 +1,5 @@
 import { mapsStep, profileFor } from "../config/profiles.ts";
+import { exemptSelectors } from "../config/rendered.ts";
 import { requiredLayers } from "../config/required.ts";
 import { LAYER_IDS } from "../config/report.ts";
 import type { LayerKey, Profile, Project } from "../config/profiles.ts";
@@ -383,6 +384,7 @@ function renderedSettings(config: WebTopsConfig): { readonly rendered?: Rendered
   return {
     rendered: {
       reducedMotion: reducedOf(raw),
+      exempt: exemptSelectors(raw.exempt),
       ...(raw.routes === undefined ? {} : { routes: raw.routes }),
       ...(raw.widths === undefined ? {} : { widths: raw.widths }),
     },
