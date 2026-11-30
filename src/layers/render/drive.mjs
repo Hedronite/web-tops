@@ -89,19 +89,31 @@ async function settleTo(page, started) {
   return { sample: await snapshot(page), settled: false, inFlight: state.inFlight };
 }
 
-/** The theme, applied before the page's own scripts run: an attribute or a class on `<html>`, never for `media`. */
+/**
+ * The theme, applied before the page's own scripts run: an attribute or a class on `<html>`, never for `media`, which the
+ * context's `colorScheme` carries. An init script runs before the document has an element, so the attribute or class
+ * cannot be set outright: the parser inserts `<html>`, runs a microtask checkpoint, and only then runs the page's first
+ * script, so a child-list observer fires in time. The `readystatechange` path is the backstop.
+ */
 async function applyTheme(context, theme) {
   if (theme === null || theme.mechanism === "media") return;
   await context.addInitScript(
     ({ mechanism, name, scheme }) => {
       const apply = () => {
         const root = document.documentElement;
-        if (root === null) return;
+        if (root === null) return false;
         if (mechanism === "attribute") root.setAttribute(name, scheme);
         else root.classList.add(`${name}-${scheme}`);
+        return true;
       };
-      apply();
-      document.addEventListener("readystatechange", apply);
+      if (apply()) return;
+      const observer = new MutationObserver(() => {
+        if (apply()) observer.disconnect();
+      });
+      observer.observe(document, { childList: true, subtree: true });
+      document.addEventListener("readystatechange", () => {
+        if (apply()) observer.disconnect();
+      });
     },
     { mechanism: theme.mechanism, name: theme.name, scheme: theme.scheme },
   );
