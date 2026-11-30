@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+- The render rig records the 320 CSS px overflow (M5 G2, first piece): every rendered cell now carries
+  the elements that reach past the viewport, each with the selector that exempts it when one does, which
+  is what W-46 reads. `layers.rendered.exempt` takes `{selector, reason}` entries over the protocol's
+  defaults (`table`, `pre`, `code`), a rendered layer whose `widths` leave out 320 is refused by `check`
+  with its pointer, and the guard that reads git's porcelain answer treats a blank reply as the
+  equivalence it is, with the proof in the ledger.
 - W-45 has a reader (M5 G3): the render rig walks the tab order of each rendered cell once (the plain
   cell, no reduce, no theme), screenshots the region of every element it reaches focused and blurred,
   and measures the difference with pixelmatch. Under 8 px the element shows no focus indicator and the

@@ -2,12 +2,12 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { realExec } from "../../gate/exec.ts";
-import { cfg, tempProject } from "../../gate/testkit.ts";
-import type { LayerContext } from "../../gate/types.ts";
 import { FOCUS_DIFF_MIN, judgeFocus } from "../focus/judge.ts";
 import { isReport as isFocusReport } from "../focus/report.ts";
 import type { FocusFacts } from "../focus/types.ts";
+import { realExec } from "../../gate/exec.ts";
+import { cfg, tempProject } from "../../gate/testkit.ts";
+import type { LayerContext } from "../../gate/types.ts";
 import { driverRequest, writeRequest } from "./request.ts";
 import type { Cell, CellTheme, SettleSettings } from "./types.ts";
 const KIT = resolve(import.meta.dirname, "../../..");
@@ -47,6 +47,9 @@ const movingPage = (): string =>
 const flipPage = (requests: number): string =>
   `${NARROW}<div style="width: ${String(120 + requests * 40)}px; height: 20px"></div></body></html>`;
 /** Four pages: one settles, one never stops moving, one answers a different width per request, and one reads its theme in script. */
+/** Two pages wider than a 320 px viewport: a plain block, and a table that may scroll sideways by law. */
+const WIDE_PAGE = `${NARROW}<div class="gallery" style="width: 400px; height: 20px"></div></body></html>`;
+const TABLE_PAGE = `${NARROW}<table style="width: 400px"><tr><td>prices</td></tr></table></body></html>`;
 /** Two tabbables with no focus indicator of any kind: outline off, and nothing else drawn on focus. */
 const NO_RING =
   '<!doctype html><html><head><style>a,button { outline: none; }</style></head><body><a id="one" href="#one">one</a><button>two</button></body></html>';
@@ -56,17 +59,19 @@ const BOX_SHADOW_RING =
 /** A tab order that cannot leave its second element: focus is pulled straight back, a trap. */
 const TRAPPED =
   '<!doctype html><html><body><button id="first">first</button><button id="held">held</button><script>const held = document.getElementById("held"); held.addEventListener("blur", () => held.focus());</script></body></html>';
-const STATIC_PAGES: Readonly<Record<string, string>> = {
-  "/never": movingPage(),
+const FIXED_PAGES: Readonly<Record<string, string>> = {
+  "/wide": WIDE_PAGE,
+  "/table": TABLE_PAGE,
   "/prescript": prescriptPage(),
   "/no-ring": NO_RING,
   "/box-shadow-ring": BOX_SHADOW_RING,
   "/trapped": TRAPPED,
 };
 function pageFor(path: string, requests: number): string {
-  return path === "/flip"
-    ? flipPage(requests)
-    : (STATIC_PAGES[path] ?? PAGE('<div class="box"></div>'));
+  if (path === "/never") return movingPage();
+  const fixed = FIXED_PAGES[path];
+  if (fixed !== undefined) return fixed;
+  return path === "/flip" ? flipPage(requests) : PAGE('<div class="box"></div>');
 }
 function serve(): Promise<string> {
   let requests = 0;
@@ -151,7 +156,6 @@ async function drive(cells: readonly Cell[]): Promise<Run> {
   );
   return { report, code: result.code, stdout: result.stdout, stderr: result.stderr };
 }
-/** The focus blocks of the cells the rig walked, in the order the request named them. */
 function walkedBlocks(run: Run): readonly FocusFacts[] {
   const parsed: unknown = JSON.parse(readFileSync(run.report, "utf8"));
   if (!isFocusReport(parsed)) throw new Error("the report is not the rig's");
