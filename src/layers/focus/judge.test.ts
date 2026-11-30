@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FOCUS_DIFF_MIN, judgeFocus } from "./judge.ts";
+import type { FocusReading } from "./judge.ts";
 import type { FocusCell, FocusElement, FocusFacts, FocusReport } from "./types.ts";
 const element = (selector: string, over: Partial<FocusElement> = {}): FocusElement => ({
   selector,
@@ -33,11 +34,24 @@ const unwalked = (over: Partial<FocusCell> = {}): FocusCell => ({
   agreed: true,
   ...over,
 });
+const reasonOf = (reading: FocusReading): string =>
+  reading.verdict === "not-evaluated" ? reading.reason : "";
+const noteOf = (reading: FocusReading): string => (reading.verdict === "pass" ? reading.note : "");
 describe("G3 W-45 focus", () => {
   it("passes a page whose every keyboard-reachable element changes visibly, and says how little it measured", () => {
     const judged = judgeFocus(report([cell()]));
     expect(judged.verdict).toBe("pass");
-    expect(judged.note).toBe("2 keyboard-reachable element(s), the least indicator 120 px");
+    expect(noteOf(judged)).toBe("2 keyboard-reachable element(s), the least indicator 120 px");
+  });
+  it("says the least of the indicators, not the most, when they differ", () => {
+    const judged = judgeFocus(
+      report([
+        cell({
+          focus: facts({ elements: [element("a", { pixels: 400 }), element("b", { pixels: 40 })] }),
+        }),
+      ]),
+    );
+    expect(noteOf(judged)).toBe("2 keyboard-reachable element(s), the least indicator 40 px");
   });
   it("refuses an element with no visible change, at its selector, and keeps the computed style as explanation only", () => {
     const bare = element("button#go", { pixels: 0, outline: "none 0px", boxShadow: "none" });
@@ -56,37 +70,66 @@ describe("G3 W-45 focus", () => {
     ]);
   });
   it("counts a change under the threshold as none, and one at the threshold as an indicator", () => {
-    const faint = element("button#go", { pixels: FOCUS_DIFF_MIN - 1 });
-    const enough = element("button#go", { pixels: FOCUS_DIFF_MIN });
-    const one = (only: FocusElement): FocusCell => cell({ focus: facts({ elements: [only] }) });
-    expect(judgeFocus(report([one(faint)])).verdict).toBe("refuse");
-    expect(judgeFocus(report([one(enough)])).verdict).toBe("pass");
+    const one = (pixels: number): FocusCell =>
+      cell({ focus: facts({ elements: [element("button#go", { pixels })] }) });
+    expect(judgeFocus(report([one(FOCUS_DIFF_MIN - 1)])).verdict).toBe("refuse");
+    expect(judgeFocus(report([one(FOCUS_DIFF_MIN)])).verdict).toBe("pass");
   });
   it("does not evaluate a trap, a page the keyboard reached nothing on, or a walk that did not return", () => {
+    // A trap the walk could not name: the reason says one element, not nothing.
+    const unnamed = facts({ returned: false, trap: true });
+    const untrapped = judgeFocus(
+      report([cell({ focus: { ...unnamed, elements: unnamed.elements } })]),
+    );
+    expect(reasonOf(untrapped)).toBe(
+      "/ at 1280 CSS px: focus stayed on one element across two tabs, so the tab order was not walked",
+    );
     const trapped = judgeFocus(
       report([cell({ focus: facts({ returned: false, trap: true, trapAt: "button#go" }) })]),
     );
-    expect(trapped).toMatchObject({ verdict: "not-evaluated" });
-    expect(trapped.reason).toContain("focus stayed on button#go across two tabs");
+    expect(reasonOf(trapped)).toBe(
+      "/ at 1280 CSS px: focus stayed on button#go across two tabs, so the tab order was not walked",
+    );
     const empty = judgeFocus(
       report([cell({ focus: facts({ returned: false, first: null, elements: [], tabs: 0 }) })]),
     );
-    expect(empty.reason).toContain("the keyboard reached no element");
+    expect(reasonOf(empty)).toBe("/ at 1280 CSS px: the keyboard reached no element");
     const wandered = judgeFocus(
       report([cell({ focus: facts({ returned: false, first: "a#home", tabs: 3 }) })]),
     );
-    expect(wandered.reason).toContain("did not return to a#home in 3 tabs");
+    expect(reasonOf(wandered)).toBe(
+      "/ at 1280 CSS px: the walk did not return to a#home in 3 tabs",
+    );
+  });
+  it("joins the reasons of every cell it could not judge, one after the other", () => {
+    const judged = judgeFocus(
+      report([
+        cell({
+          route: "/",
+          width: 320,
+          focus: facts({ returned: false, first: null, elements: [] }),
+        }),
+        cell({
+          route: "/about/",
+          width: 320,
+          focus: facts({ returned: false, trap: true, trapAt: "a" }),
+        }),
+      ]),
+    );
+    expect(reasonOf(judged)).toBe(
+      "/ at 320 CSS px: the keyboard reached no element; /about/ at 320 CSS px: focus stayed on a across two tabs, so the tab order was not walked",
+    );
   });
   it("judges every walked cell and skips one the walk did not cover (a reduce or themed render)", () => {
     const judged = judgeFocus(
       report([
         cell({ route: "/", width: 320 }),
         cell({ route: "/about/", width: 320 }),
-        unwalked({ route: "/", width: 1280 }),
+        unwalked(),
       ]),
     );
     expect(judged.verdict).toBe("pass");
-    expect(judged.note).toContain("4 keyboard-reachable element(s)");
+    expect(noteOf(judged)).toBe("4 keyboard-reachable element(s), the least indicator 120 px");
     const oneBad = judgeFocus(
       report([
         cell({ route: "/", width: 320 }),
@@ -101,7 +144,8 @@ describe("G3 W-45 focus", () => {
     expect(oneBad.findings[0]?.message).toContain("/about/ at 320 CSS px: button#go");
   });
   it("is not evaluated when no cell was walked at all", () => {
-    expect(judgeFocus(report([unwalked()]))).toEqual({
+    const judged = judgeFocus(report([unwalked()]));
+    expect(judged).toEqual({
       verdict: "not-evaluated",
       findings: [],
       reason: "no cell was walked with the keyboard",

@@ -1,67 +1,86 @@
 import { describe, expect, it } from "vitest";
 import { isReport } from "./report.ts";
 const element = { selector: "a#home", pixels: 120, outline: "auto 1px", boxShadow: "none" };
-const wellFormed = {
-  version: 1,
-  exempt: [{ selector: "table", reason: "a data table may scroll sideways" }],
-  cells: [
-    {
-      route: "/",
-      width: 1280,
-      height: 900,
-      reducedMotion: false,
-      theme: null,
-      status: 200,
-      agreed: true,
-      focus: {
-        returned: true,
-        trap: false,
-        tabs: 1,
-        first: "a#home",
-        elements: [element],
-      },
-      renders: [
-        { settled: true, scrollWidth: 1280, clientWidth: 1280, overflow: [] },
-        { settled: true, scrollWidth: 1280, clientWidth: 1280, overflow: [] },
-      ],
-    },
-  ],
+const focus = {
+  returned: true,
+  trap: false,
+  tabs: 1,
+  first: "a#home",
+  elements: [element],
 };
-const withFocus = (focus: unknown): unknown => ({
-  ...wellFormed,
-  cells: [{ ...wellFormed.cells[0], focus }],
-});
+const render = { settled: true, scrollWidth: 1280, clientWidth: 1280, overflow: [] };
+const validCell = {
+  route: "/",
+  width: 1280,
+  height: 900,
+  reducedMotion: false,
+  theme: null,
+  status: 200,
+  agreed: true,
+  focus,
+  renders: [render, render],
+};
+const wellFormed = { version: 1, exempt: [], cells: [validCell] };
+/** The same object without one key, built without a delete. */
+const omit = (target: Record<string, unknown>, key: string): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(target).filter(([name]) => name !== key));
+const reportWith = (cell: unknown): unknown => ({ ...wellFormed, cells: [cell] });
+const cellWith = (patch: Record<string, unknown>): unknown =>
+  reportWith({ ...validCell, ...patch });
+const focusWith = (patch: Record<string, unknown>): unknown =>
+  cellWith({ focus: { ...focus, ...patch } });
+const focusWithout = (key: string): unknown => cellWith({ focus: omit(focus, key) });
+const elementWith = (patch: Record<string, unknown>): unknown =>
+  focusWith({ elements: [{ ...element, ...patch }] });
+const elementWithout = (key: string): unknown => focusWith({ elements: [omit(element, key)] });
 describe("G3 the render report is read strictly for focus", () => {
-  it("accepts a walk with a start, a return and its elements, and a cell whose walk did not run", () => {
+  it("accepts a walk with a start, a return and its elements, a trap that names its element, a page that reached nothing, and a cell the walk did not cover", () => {
     expect(isReport(wellFormed)).toBe(true);
-    expect(isReport({ ...wellFormed, cells: [{ ...wellFormed.cells[0], focus: undefined }] })).toBe(
-      true,
-    );
+    expect(isReport(focusWith({ returned: false, trap: true, trapAt: "button#go" }))).toBe(true);
+    expect(isReport(focusWith({ returned: false, first: null, elements: [], tabs: 0 }))).toBe(true);
+    expect(isReport(cellWith({ focus: undefined }))).toBe(true);
   });
-  it("accepts a trap, which names the element it holds, and a page that reached nothing", () => {
-    expect(
-      isReport(
-        withFocus({
-          ...wellFormed.cells[0]?.focus,
-          returned: false,
-          trap: true,
-          trapAt: "button#go",
-        }),
-      ),
-    ).toBe(true);
-    expect(
-      isReport(withFocus({ returned: false, trap: false, tabs: 0, first: null, elements: [] })),
-    ).toBe(true);
+  it.each([
+    ["another version", { ...wellFormed, version: 2 }],
+    ["a version as text", { ...wellFormed, version: "1" }],
+    ["no version", { cells: [validCell] }],
+    ["no cells", { version: 1 }],
+    ["a report that is not an object", "not a report"],
+    ["a cell that is not an object", { ...wellFormed, cells: ["cell"] }],
+  ])("rejects %s", (_label, value) => {
+    expect(isReport(value)).toBe(false);
   });
-  it("rejects a walk with no return flag, a tab count that is not a number, and an element with no pixels", () => {
-    expect(isReport(withFocus({ ...wellFormed.cells[0]?.focus, returned: undefined }))).toBe(false);
-    expect(isReport(withFocus({ ...wellFormed.cells[0]?.focus, tabs: "1" }))).toBe(false);
-    expect(
-      isReport(withFocus({ ...wellFormed.cells[0]?.focus, elements: [{ selector: "a" }] })),
-    ).toBe(false);
+  it.each([
+    ["no route", reportWith(omit(validCell, "route"))],
+    ["a route as a number", cellWith({ route: 1 })],
+    ["no width", reportWith(omit(validCell, "width"))],
+    ["a width as text", cellWith({ width: "1280" })],
+    ["no status", reportWith(omit(validCell, "status"))],
+    ["no agreed", reportWith(omit(validCell, "agreed"))],
+    ["agreed as text", cellWith({ agreed: "yes" })],
+  ])("rejects a cell with %s", (_label, value) => {
+    expect(isReport(value)).toBe(false);
   });
-  it("rejects a start that is neither a string nor null, and a trap that names no element", () => {
-    expect(isReport(withFocus({ ...wellFormed.cells[0]?.focus, first: 3 }))).toBe(false);
-    expect(isReport(withFocus({ ...wellFormed.cells[0]?.focus, trapAt: 7 }))).toBe(false);
+  it.each([
+    ["no returned", focusWithout("returned")],
+    ["no trap", focusWithout("trap")],
+    ["no tabs", focusWithout("tabs")],
+    ["tabs as text", focusWith({ tabs: "1" })],
+    ["no elements", focusWithout("elements")],
+    ["a first that is a number", focusWith({ first: 3 })],
+    ["a trapAt that is a number", focusWith({ trapAt: 7 })],
+    ["a focus block that is not an object", cellWith({ focus: "walked" })],
+  ])("rejects a walk with %s", (_label, value) => {
+    expect(isReport(value)).toBe(false);
+  });
+  it.each([
+    ["no selector", elementWithout("selector")],
+    ["no outline", elementWithout("outline")],
+    ["no boxShadow", elementWithout("boxShadow")],
+    ["an outline as a number", elementWith({ outline: 1 })],
+    ["no pixels", elementWithout("pixels")],
+    ["pixels as text", elementWith({ pixels: "120" })],
+  ])("rejects an element with %s", (_label, value) => {
+    expect(isReport(value)).toBe(false);
   });
 });

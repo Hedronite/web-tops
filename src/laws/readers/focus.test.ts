@@ -62,6 +62,33 @@ describe("G3 W-45's reader", () => {
     expect(reading.verdict).toBe("pass");
     expect(reading.note).toBe("1 keyboard-reachable element(s), the least indicator 120 px");
   });
+  it("is not evaluated when the walk trapped, with the walk's own reason", async () => {
+    const trapped = JSON.stringify({
+      version: 1,
+      exempt: [],
+      cells: [
+        {
+          route: "/",
+          width: 1280,
+          status: 200,
+          agreed: true,
+          focus: {
+            returned: false,
+            trap: true,
+            tabs: 1,
+            first: "a#home",
+            trapAt: "button#go",
+            elements: [],
+          },
+        },
+      ],
+    });
+    const reading = await readOne(trapped);
+    expect(reading.verdict).toBe("not-evaluated");
+    expect(reading.reason).toBe(
+      "/ at 1280 CSS px: focus stayed on button#go across two tabs, so the tab order was not walked",
+    );
+  });
   it("is not evaluated without the artifact, with one that is not the rig's report, and holds a break under a ratchet", async () => {
     expect(await readOne(undefined)).toMatchObject({
       verdict: "not-evaluated",
