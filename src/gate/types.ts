@@ -1,4 +1,5 @@
 import type { EssentialMotion } from "../config/types.ts";
+import type { ExemptSelector } from "../config/types.ts";
 import type { ScopeResult } from "../diff/types.ts";
 import type { ClassName } from "../config/profiles.ts";
 import type { Enforce, GateRef, Metrics, RawFinding, Verdict } from "../report/types.ts";
@@ -150,6 +151,8 @@ export interface RenderedSettings {
   readonly reducedMotion: boolean;
   /** `layers.rendered.motion_allow`: the motion a project declares essential, each with its reason (W-43). */
   readonly motionAllow: readonly EssentialMotion[];
+  /** `layers.rendered.exempt` over the protocol's defaults: what may overflow at 320 px, and why (W-46). */
+  readonly exempt: readonly ExemptSelector[];
 }
 /** Gate 6's theme axis (WEB_TOPS.md sections 7 and 9): `layers.themes`, when it declares a switch and schemes. */
 export interface ThemesSettings {

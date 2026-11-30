@@ -117,6 +117,16 @@ survivors:
     reason: lawIds is called with ids of two digits (20 to 31, 42 to 46), where
       padStart has nothing to pad; the pad character cannot show.
     owner: web-platform
+  - file: src/config/semantic.ts
+    function: src/config/semantic.ts::<module>
+    mutator: Regex
+    original: "/^\\s*$/u"
+    replacement: "/^\\S*$/u"
+    occurrence: 1
+    reason: git status --porcelain answers with nothing or with lines that carry the
+      XY status columns, so every non-empty answer holds a space and none is
+      whitespace-only; blank and non-blank therefore mark the same replies clean
+    owner: web-platform
   - file: src/config/validate.ts
     function: src/config/validate.ts::loadConfig
     mutator: StringLiteral

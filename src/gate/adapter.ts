@@ -1,4 +1,5 @@
 import { mapsStep, profileFor } from "../config/profiles.ts";
+import { exemptSelectors } from "../config/rendered.ts";
 import { requiredLayers } from "../config/required.ts";
 import { LAYER_IDS } from "../config/report.ts";
 import type { LayerKey, Profile, Project } from "../config/profiles.ts";
@@ -389,7 +390,11 @@ const optionalAxes = (raw: Layers["rendered"]): Partial<RenderedSettings> => ({
 function renderedSettings(config: WebTopsConfig): { readonly rendered?: RenderedSettings } {
   const raw = renderedOf(config);
   if (raw === undefined) return {};
-  const declared = { reducedMotion: reducedOf(raw), motionAllow: raw.motion_allow ?? [] };
+  const declared = {
+    reducedMotion: reducedOf(raw),
+    motionAllow: raw.motion_allow ?? [],
+    exempt: exemptSelectors(raw.exempt),
+  };
   return { rendered: { ...declared, ...optionalAxes(raw) } };
 }
 /** The theme axis: `layers.themes` when it declares both a switch and its schemes; otherwise cells carry no theme. */

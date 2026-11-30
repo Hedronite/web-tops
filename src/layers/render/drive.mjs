@@ -418,6 +418,37 @@ async function mediaFacts(page, frames) {
 /** The whole viewport as a frame, which is the page a motion window sees. */
 const pageFrame = async (page) =>
   PNG.sync.read(await page.screenshot({ timeout: SETTLE.timeoutMs }));
+/** The elements that reach past the viewport, widest first, each with the exempt selector that covers it. */
+const overflowOf = async (page, exempt) =>
+  page.evaluate(
+    (selectors) => {
+      const pathOf = (element) => {
+        const id = element.id === "" ? "" : `#${element.id}`;
+        const classes =
+          element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+        return `${element.tagName.toLowerCase()}${id}${classes}`;
+      };
+      const exemptFor = (element) => {
+        const found = selectors.find((selector) => element.closest(selector) !== null);
+        return found === undefined ? null : found;
+      };
+      const width = document.documentElement.clientWidth;
+      const rows = [];
+      for (const element of document.querySelectorAll("body *")) {
+        const rect = element.getBoundingClientRect();
+        if (rect.width === 0 || rect.right <= width + 1) continue;
+        rows.push({
+          selector: pathOf(element),
+          right: Math.round(rect.right),
+          width: Math.round(rect.width),
+          exempt: exemptFor(element),
+        });
+      }
+      return rows.sort((left, right) => right.right - left.right).slice(0, 8);
+    },
+    exempt.map((entry) => entry.selector),
+  );
+
 /** The motion W-43 watches, on a cell rendered with reduce emulated: animations, rAF, and media frames. */
 async function motionOf(page, cell, motionAllow) {
   if (!cell.reducedMotion) return {};
@@ -458,6 +489,8 @@ async function renderOnce(browser, cell, request) {
       elapsedMs: Date.now() - started,
       inFlight: outcome.inFlight,
       ...outcome.sample,
+      // G3's overflow recording rides on the same render as the motion window.
+      overflow: await overflowOf(page, request.exempt),
     };
     return {
       status: statusOf(response),

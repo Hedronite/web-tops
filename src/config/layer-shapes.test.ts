@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { DEFAULT_EXEMPT } from "./rendered.ts";
 import { toGateConfig } from "../gate/adapter.ts";
 import { fixture, get } from "./test-support.ts";
 import { loadConfig, parseConfig } from "./validate.ts";
@@ -14,6 +15,15 @@ describe("G3c: layers.rendered and layers.themes have reserved shapes", () => {
     const layers = get(get(loaded, "value"), "layers");
     expect(get(get(layers, "rendered"), "widths")).toEqual([1280, 768, 320]);
     expect(get(get(get(layers, "themes"), "switch"), "mechanism")).toBe("attribute");
+  });
+
+  it("validates an exempt selector list, and refuses an entry without a reason or with a blank selector", () => {
+    const head = 'protocol: "0.3.0"\nversion: "1"\npackage: p\nclass: astro-site\n';
+    const entry = (selector: string, reason?: string): string =>
+      `layers:\n  rendered:\n    exempt: [{ selector: "${selector}"${reason === undefined ? "" : `, reason: "${reason}"`} }]\n`;
+    expect(parseConfig(`${head}${entry(".map", "a map is two-dimensional")}`).ok).toBe(true);
+    expect(parseConfig(`${head}${entry(".map")}`).ok).toBe(false);
+    expect(parseConfig(`${head}${entry(" ", "a map is two-dimensional")}`).ok).toBe(false);
   });
 
   it("leaves the shapes optional: a bare `enabled` entry still validates", () => {
@@ -38,6 +48,7 @@ describe("G3c: layers.rendered and layers.themes have reserved shapes", () => {
       widths: [1280, 768, 320],
       reducedMotion: true,
       motionAllow: [],
+      exempt: DEFAULT_EXEMPT,
     });
     expect(declared.themes).toStrictEqual({
       mechanism: "attribute",
@@ -55,7 +66,11 @@ describe("G3c: layers.rendered and layers.themes have reserved shapes", () => {
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     const config = toGateConfig(loaded.value, { dependsOnAstro: false });
-    expect(config.rendered).toStrictEqual({ reducedMotion: false, motionAllow: [] });
+    expect(config.rendered).toStrictEqual({
+      reducedMotion: false,
+      motionAllow: [],
+      exempt: DEFAULT_EXEMPT,
+    });
     expect(config.themes).toStrictEqual({
       mechanism: "media",
       name: "color-scheme",

@@ -3,6 +3,16 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+- W-46 has a reader (M5 G2, second piece): the render rig's 320 CSS px cells must fit the viewport, and
+  only content a declared selector exempts may scroll sideways, with every exemption named in the law's
+  line. W-46 is judged `m5`, and both browser examples enable `layers.rendered` (1280 and 320) so the law
+  runs on them.
+- The render rig records the 320 CSS px overflow (M5 G2, first piece): every rendered cell now carries
+  the elements that reach past the viewport, each with the selector that exempts it when one does, which
+  is what W-46 reads. `layers.rendered.exempt` takes `{selector, reason}` entries over the protocol's
+  defaults (`table`, `pre`, `code`), a rendered layer whose `widths` leave out 320 is refused by `check`
+  with its pointer, and the guard that reads git's porcelain answer treats a blank reply as the
+  equivalence it is, with the proof in the ledger.
 - W-43 has a reader (M5 G4): on each cell rendered with reduce emulated, the rig watches a 2 s
   window with no input — the animations still running in `document.getAnimations()`, the
   `requestAnimationFrame` callbacks an init script counted, and each canvas and video screenshotted
