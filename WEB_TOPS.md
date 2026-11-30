@@ -748,8 +748,7 @@ passed to a reader. A theme is applied before the page's own scripts run: for `a
 attribute is set to the scheme; for `class`, the class `<name>-<scheme>` is added to `<html>`; for
 `media`, the scheme is emulated as `prefers-color-scheme`. The rig judges no law itself: it writes the
 matrix, the settle rule and every cell's renders, including the elements that reach past the viewport
-and the exempt selector that covers each, and W-43 to W-46 read that report.
-matrix, the settle rule and every cell's renders, and W-43 to W-46 read that report. The motion
+and the exempt selector that covers each, and W-43 to W-46 read that report. The motion
 window is the rig's too: on a cell rendered with reduce emulated, it counts the animations still
 running in `document.getAnimations()`, counts the `requestAnimationFrame` callbacks an init script
 saw, and screenshots each canvas and video twice, 2 s apart, so W-43 reads whether anything changed
