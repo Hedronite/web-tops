@@ -6,8 +6,9 @@ severity: R
 classes: [astro-site, web-app]
 reader:
   kinds: [an]
-  text: "an: rendered"
-rules: []
-judged: no
+  text: "an: the render rig's report at 320 CSS px"
+rules:
+  - { tool: reflow, name: "no-horizontal-scroll" }
+judged: m5
 rationale: "Content that forces horizontal scrolling at 320 px fails users who zoom."
 fix: "Let the layout reflow; only tables, code and maps may scroll sideways."
