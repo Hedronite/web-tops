@@ -41,6 +41,14 @@ describe("G1 the render judge", () => {
     expect(findings[0]?.rule).toBe("render-disagreed");
     expect(findings[0]?.message).toBe("/docs/ at 320x900, reduced motion: layout 1 vs 2");
   });
+  it("counts 400 itself as not served, and gives an answer with no reason the reader's own words", () => {
+    expect(unserved([cell], [{ status: 400, agreed: true }]).map((entry) => entry.verdict)).toEqual(
+      ["fail"],
+    );
+    expect(disagreed([cell], [{ status: 200, agreed: false }])[0]?.message).toBe(
+      "/docs/ at 320x900, reduced motion: its two renders disagree",
+    );
+  });
   it("fails an answer count that is not the matrix's", () => {
     expect(cellCount([cell, themed], [agreed])).toEqual({
       tool: "webtops",
