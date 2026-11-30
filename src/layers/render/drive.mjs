@@ -18,6 +18,19 @@ const SETTLE = request.settle;
 const FOCUS_PAD = 4;
 /** A walk that has not come back to its start after this many Tabs is a trap, not a pass (W-45). */
 const FOCUS_MAX_TABS = 200;
+/** The window W-43 watches: with reduce emulated and no input, nothing may visibly change across it. */
+const MOTION_WINDOW_MS = 2000;
+/** Canvas and video elements beyond this count are not watched; a cell with more is a page to split. */
+const MOTION_MAX_MEDIA = 8;
+/** An init script that counts requestAnimationFrame callbacks, so a loop that paints is seen (W-43). */
+const RAF_COUNTER = () => {
+  const raf = globalThis.requestAnimationFrame.bind(globalThis);
+  globalThis.__webtopsRaf = 0;
+  globalThis.requestAnimationFrame = (callback) => {
+    globalThis.__webtopsRaf += 1;
+    return raf(callback);
+  };
+};
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The facts two renders must share, with the label a finding gives them. */
 const SHARED = [
@@ -257,7 +270,177 @@ const focusOf = async (page, cell) => (walksFocus(cell) ? { focus: await focusFa
 const statusOf = (response) => (response === null ? 0 : response.status());
 
 /** One render of one cell: a fresh context, the window and media state, the theme, and the settle rule. */
-async function renderOnce(browser, cell) {
+/** The animations still running, each with the element it runs on and any acknowledgement it carries. */
+const animationsOf = (page, motionAllow) =>
+  page.evaluate((allow) => {
+    const idOf = (element) => (element.id ? `#${element.id}` : "");
+    const classesOf = (element) =>
+      element.classList.length > 0 ? `.${[...element.classList].slice(0, 2).join(".")}` : "";
+    const nameOf = (element) =>
+      `${element.tagName.toLowerCase()}${idOf(element)}${classesOf(element)}`;
+    const label = (element) => (element == null ? "the document" : nameOf(element));
+    const entryOf = (element) =>
+      element == null || typeof element.matches !== "function"
+        ? undefined
+        : allow.find((one) => element.matches(one.selector));
+    const allowed = (element) => {
+      const entry = entryOf(element);
+      if (entry === undefined) return null;
+      return { source: "layers.rendered.motion_allow", reason: entry.reason };
+    };
+    const animateName = (animation) =>
+      String(
+        animation.animationName ?? animation.transitionProperty ?? animation.id ?? "animation",
+      );
+    return document
+      .getAnimations()
+      .filter((animation) => animation.playState === "running")
+      .slice(0, 8)
+      .map((animation) => ({
+        name: animateName(animation),
+        target: label(animation.effect?.target),
+        allow: allowed(animation.effect?.target),
+      }));
+  }, motionAllow);
+/** The canvas and video elements on the page, each with its backend, its acknowledgement and its box. */
+const mediaElements = (page, motionAllow) =>
+  page.evaluate(
+    ([limit, allow]) => {
+      const idOf = (element) => (element.id ? `#${element.id}` : "");
+      const classesOf = (element) =>
+        element.classList.length > 0 ? `.${[...element.classList].slice(0, 2).join(".")}` : "";
+      const nameOf = (element) =>
+        `${element.tagName.toLowerCase()}${idOf(element)}${classesOf(element)}`;
+      const entryOf = (element) => allow.find((one) => element.matches(one.selector));
+      const allowed = (element) => {
+        const entry = entryOf(element);
+        if (entry === undefined) return null;
+        return { source: "layers.rendered.motion_allow", reason: entry.reason };
+      };
+      const backendOf = (element) => {
+        if (element.tagName !== "CANVAS") return null;
+        return element.getContext("webgpu") !== null ? "webgpu" : "webgl";
+      };
+      return [...document.querySelectorAll("canvas, video")]
+        .slice(0, limit)
+        .map((element, index) => {
+          const box = element.getBoundingClientRect();
+          return {
+            index,
+            selector: nameOf(element),
+            kind: element.tagName.toLowerCase(),
+            backend: backendOf(element),
+            allow: allowed(element),
+            box: { x: box.x, y: box.y, width: box.width, height: box.height },
+          };
+        });
+    },
+    [MOTION_MAX_MEDIA, motionAllow],
+  );
+/** True when the element at `at` is a canvas, which is the only backend that can hold a webgpu context. */
+const isCanvasAt = (page, index) =>
+  page.evaluate(
+    (at) => [...document.querySelectorAll("canvas, video")][at]?.tagName === "CANVAS",
+    index,
+  );
+/** The adapter a webgpu canvas got, or null: the finding records it, and no adapter is not evaluated. */
+const adapterOf = async (page, index) => {
+  if (!(await isCanvasAt(page, index))) return null;
+  return page.evaluate(async () => {
+    const gpu = globalThis.navigator.gpu;
+    if (gpu === undefined) return null;
+    const adapter = await gpu.requestAdapter();
+    if (adapter === null) return null;
+    const info = adapter.info;
+    if (info === undefined) return {};
+    return { vendor: info.vendor, architecture: info.architecture, description: info.description };
+  });
+};
+/** One frame of a media element, or undefined when its box is empty. */
+async function frameOf(page, element) {
+  if (element.box.width < 1 || element.box.height < 1) return undefined;
+  const clip = {
+    x: Math.max(0, Math.floor(element.box.x)),
+    y: Math.max(0, Math.floor(element.box.y)),
+    width: Math.max(1, Math.ceil(element.box.width)),
+    height: Math.max(1, Math.ceil(element.box.height)),
+  };
+  return PNG.sync.read(await page.screenshot({ clip, timeout: SETTLE.timeoutMs }));
+}
+const sameSize = (before, after) => before.width === after.width && before.height === after.height;
+const differsAt = (a, b, index) =>
+  a[index] !== b[index] || a[index + 1] !== b[index + 1] || a[index + 2] !== b[index + 2];
+/** How many RGBA values differ between two frames of the same size; 0 is a still region. */
+function changedPixels(before, after) {
+  if (!sameSize(before, after)) return Number.MAX_SAFE_INTEGER;
+  let changed = 0;
+  const a = before.data;
+  const b = after.data;
+  for (let index = 0; index < a.length; index += 4) changed += differsAt(a, b, index) ? 1 : 0;
+  return changed;
+}
+/** Distinct colours, capped: one colour is a clear frame, and a clear frame was never painted. */
+function paintedFrame(frame) {
+  const colours = new Set();
+  for (let index = 0; index < frame.data.length; index += 4) {
+    colours.add(frame.data.readUInt32BE(index));
+    if (colours.size > 1) return true;
+  }
+  return false;
+}
+/** The frames of the watched elements, taken at the same moment. */
+async function framesOf(page, elements) {
+  const frames = [];
+  for (const element of elements) {
+    const frame = await frameOf(page, element);
+    if (frame !== undefined) frames.push({ element, frame });
+  }
+  return frames;
+}
+/** One media fact per element: its frames compared, and the adapter a webgpu canvas got. */
+async function mediaFacts(page, frames) {
+  const media = [];
+  for (const { element, frame } of frames) {
+    const later = await frameOf(page, element);
+    if (later === undefined) continue;
+    media.push({
+      selector: element.selector,
+      kind: element.kind,
+      backend: element.backend,
+      adapter: element.backend === "webgpu" ? await adapterOf(page, element.index) : null,
+      allow: element.allow,
+      painted: paintedFrame(frame),
+      changed: changedPixels(frame, later) > 0,
+    });
+  }
+  return media;
+}
+/** The whole viewport as a frame, which is the page a motion window sees. */
+const pageFrame = async (page) =>
+  PNG.sync.read(await page.screenshot({ timeout: SETTLE.timeoutMs }));
+/** The motion W-43 watches, on a cell rendered with reduce emulated: animations, rAF, and media frames. */
+async function motionOf(page, cell, motionAllow) {
+  if (!cell.reducedMotion) return {};
+  const animations = await animationsOf(page, motionAllow);
+  const rafBefore = await page.evaluate(() => globalThis.__webtopsRaf ?? 0);
+  const elements = await mediaElements(page, motionAllow);
+  const pageBefore = await pageFrame(page);
+  const frames = await framesOf(page, elements);
+  await sleep(MOTION_WINDOW_MS);
+  const rafAfter = await page.evaluate(() => globalThis.__webtopsRaf ?? 0);
+  const pageAfter = await pageFrame(page);
+  const media = await mediaFacts(page, frames);
+  return {
+    motion: {
+      windowMs: MOTION_WINDOW_MS,
+      animations,
+      raf: rafAfter - rafBefore,
+      pageChanged: changedPixels(pageBefore, pageAfter) > 0,
+      media,
+    },
+  };
+}
+async function renderOnce(browser, cell, request) {
   const started = Date.now();
   const context = await browser.newContext({
     viewport: { width: cell.width, height: cell.height },
@@ -266,6 +449,7 @@ async function renderOnce(browser, cell) {
   });
   try {
     await applyTheme(context, cell.theme);
+    if (cell.reducedMotion) await context.addInitScript(RAF_COUNTER);
     const page = await context.newPage();
     const response = await page.goto(cell.url, { waitUntil: "load", timeout: SETTLE.timeoutMs });
     const outcome = await settleTo(page, started);
@@ -275,7 +459,12 @@ async function renderOnce(browser, cell) {
       inFlight: outcome.inFlight,
       ...outcome.sample,
     };
-    return { status: statusOf(response), facts, ...(await focusOf(page, cell)) };
+    return {
+      status: statusOf(response),
+      facts,
+      ...(await focusOf(page, cell)),
+      ...(await motionOf(page, cell, request.motionAllow)),
+    };
   } catch (error) {
     return {
       status: 0,
@@ -310,10 +499,15 @@ function disagreement(facts) {
   return `its two renders disagree (${diffs.length === 0 ? "fonts or network differed" : diffs.join(", ")})`;
 }
 
+/** What one render saw per cell rather than per render: the keyboard walk and the motion window. */
+const singlesOf = (render) => ({
+  ...(render.focus === undefined ? {} : { focus: render.focus }),
+  ...(render.motion === undefined ? {} : { motion: render.motion }),
+});
 /** One cell: two renders, whether they agree, and the full facts either way. */
 async function renderCell(browser, cell, origin) {
-  const first = await renderOnce(browser, cell);
-  const second = await renderOnce(browser, cell);
+  const first = await renderOnce(browser, cell, request);
+  const second = await renderOnce(browser, cell, request);
   const facts = [first.facts, second.facts];
   const agreed = agreedFacts(facts);
   const row = {
@@ -325,8 +519,8 @@ async function renderCell(browser, cell, origin) {
     status: first.status,
     agreed,
     renders: facts,
-    // The walk is a fact about the cell, not about one render: it is written once, beside the renders.
-    ...(first.focus === undefined ? {} : { focus: first.focus }),
+    // The walk and the motion window are facts about the cell, not about one render: they are written once.
+    ...singlesOf(first),
   };
   return agreed ? row : { ...row, reason: disagreement(facts) };
 }

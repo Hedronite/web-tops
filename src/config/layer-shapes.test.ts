@@ -37,6 +37,7 @@ describe("G3c: layers.rendered and layers.themes have reserved shapes", () => {
       routes: ["/", "/docs/"],
       widths: [1280, 768, 320],
       reducedMotion: true,
+      motionAllow: [],
     });
     expect(declared.themes).toStrictEqual({
       mechanism: "attribute",
@@ -54,7 +55,7 @@ describe("G3c: layers.rendered and layers.themes have reserved shapes", () => {
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     const config = toGateConfig(loaded.value, { dependsOnAstro: false });
-    expect(config.rendered).toStrictEqual({ reducedMotion: false });
+    expect(config.rendered).toStrictEqual({ reducedMotion: false, motionAllow: [] });
     expect(config.themes).toStrictEqual({
       mechanism: "media",
       name: "color-scheme",

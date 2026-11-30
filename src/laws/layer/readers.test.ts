@@ -60,6 +60,7 @@ describe("G4 the artifact each tool's reader reads", () => {
       "html-validate",
       "knip",
       "lock",
+      "motion",
       "publint",
       "route-bytes",
       "secretlint",

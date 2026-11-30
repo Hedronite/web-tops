@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { isReport } from "./report.ts";
+const facts = {
+  windowMs: 2000,
+  animations: [{ name: "slide", target: "div.mover", allow: null }],
+  raf: 3,
+  pageChanged: true,
+  media: [
+    {
+      selector: "canvas#hero",
+      kind: "canvas",
+      backend: "webgpu",
+      adapter: { vendor: "Acme", architecture: "gpu-1", description: null },
+      painted: true,
+      changed: false,
+      allow: { source: "layers.rendered.motion_allow", reason: "essential" },
+    },
+  ],
+};
+const cell = (motion: unknown): unknown => ({
+  version: 1,
+  cells: [{ route: "/", width: 1280, status: 200, agreed: true, reducedMotion: true, motion }],
+});
+const without = (key: string): unknown =>
+  Object.fromEntries(Object.entries(facts).filter(([name]) => name !== key));
+const media = facts.media[0];
+const withMedia = (over: Record<string, unknown>): unknown =>
+  cell({ ...facts, media: [{ ...media, ...over }] });
+describe("the motion report guard", () => {
+  it("accepts a report the driver wrote, and one with a cell it did not watch", () => {
+    expect(isReport(cell(facts))).toBe(true);
+    expect(
+      isReport({
+        version: 1,
+        cells: [{ route: "/", width: 1280, status: 200, agreed: true, reducedMotion: true }],
+      }),
+    ).toBe(true);
+  });
+  it("refuses every field a judge would read, when it is missing or mistyped", () => {
+    for (const key of ["windowMs", "raf", "animations", "media", "pageChanged"]) {
+      expect(isReport(cell(without(key))), key).toBe(false);
+    }
+    expect(isReport(cell({ ...facts, pageChanged: "yes" }))).toBe(false);
+    expect(isReport(cell("nope"))).toBe(false);
+  });
+  it("refuses an acknowledgement without a reason, an adapter that is not strings, and a backend that is not text", () => {
+    expect(
+      isReport(
+        cell({ ...facts, animations: [{ name: "a", target: "b", allow: { source: "s" } }] }),
+      ),
+    ).toBe(false);
+    expect(
+      isReport(withMedia({ adapter: { vendor: 3, architecture: null, description: null } })),
+    ).toBe(false);
+    expect(isReport(withMedia({ backend: 7 }))).toBe(false);
+  });
+});

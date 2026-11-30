@@ -1,3 +1,4 @@
+import type { EssentialMotion } from "../config/types.ts";
 import type { ScopeResult } from "../diff/types.ts";
 import type { ClassName } from "../config/profiles.ts";
 import type { Enforce, GateRef, Metrics, RawFinding, Verdict } from "../report/types.ts";
@@ -147,6 +148,8 @@ export interface RenderedSettings {
   readonly widths?: readonly number[];
   /** `layers.rendered.reduced_motion`: render each cell again with reduce emulated. */
   readonly reducedMotion: boolean;
+  /** `layers.rendered.motion_allow`: the motion a project declares essential, each with its reason (W-43). */
+  readonly motionAllow: readonly EssentialMotion[];
 }
 /** Gate 6's theme axis (WEB_TOPS.md sections 7 and 9): `layers.themes`, when it declares a switch and schemes. */
 export interface ThemesSettings {

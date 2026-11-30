@@ -1,0 +1,160 @@
+import type { RawFinding } from "../../report/findings.ts";
+import type {
+  MotionAnimation,
+  MotionCell,
+  MotionFacts,
+  MotionMedia,
+  MotionReport,
+} from "./types.ts";
+/**
+ * What the reader says about W-43: a pass that names what it watched, a refusal with its places, or a reason it could
+ * not judge. A pass never comes back without its measurement, and a not-evaluated never without its reason.
+ */
+export type MotionReading =
+  | { readonly verdict: "pass"; readonly findings: readonly RawFinding[]; readonly note: string }
+  | { readonly verdict: "refuse"; readonly findings: readonly RawFinding[]; readonly note: string }
+  | {
+      readonly verdict: "not-evaluated";
+      readonly findings: readonly RawFinding[];
+      readonly reason: string;
+    };
+const watched = (report: MotionReport): readonly MotionCell[] =>
+  report.cells.filter((cell) => cell.motion !== undefined);
+const where = (cell: MotionCell): string => `${cell.route} at ${String(cell.width)} CSS px`;
+const refusal = (cell: MotionCell, message: string): RawFinding => ({
+  tool: "webtops",
+  rule: "motion",
+  verdict: "refuse",
+  message: `${where(cell)}: ${message}`,
+});
+const adapterParts = (media: MotionMedia): readonly string[] =>
+  [media.adapter?.vendor, media.adapter?.architecture, media.adapter?.description].filter(
+    (part): part is string => typeof part === "string" && part.length > 0,
+  );
+const adapterText = (media: MotionMedia): string => {
+  const parts = adapterParts(media);
+  return parts.length === 0 ? "" : ` via ${parts.join(" ")}`;
+};
+const backendText = (media: MotionMedia): string =>
+  `${media.backend ?? media.kind}${adapterText(media)}`;
+const acked = (allow: MotionMedia["allow"]): boolean => allow !== null && allow !== undefined;
+/** A webgpu canvas needs an adapter to have painted anything: without one, its frames say nothing. */
+const adapterMissing = (media: MotionMedia): boolean =>
+  media.kind === "canvas" && media.backend === "webgpu" && (media.adapter ?? null) === null;
+/** A canvas with no adapter, or a region that never painted, decides nothing: its frames are missing, not still. */
+function unjudgeable(media: MotionMedia): string | undefined {
+  if (adapterMissing(media)) return `${media.selector} holds a webgpu context with no adapter`;
+  if (media.painted) return undefined;
+  const how = media.changed ? "its loop runs over a region that stays flat" : "its region is flat";
+  return `${media.selector} never painted: ${how}`;
+}
+/** A media element that changes across the window with reduce emulated moves, unless its acknowledgement allows it. */
+function mediaBreaks(
+  cell: MotionCell,
+  media: MotionMedia,
+  windowMs: number,
+): readonly RawFinding[] {
+  if (!media.changed || acked(media.allow) || unjudgeable(media) !== undefined) return [];
+  return [
+    refusal(
+      cell,
+      `${media.selector} changes over ${String(windowMs)} ms with reduce emulated (${backendText(media)})`,
+    ),
+  ];
+}
+/** A running animation with reduce emulated moves, unless its acknowledgement allows it. */
+function animationBreaks(cell: MotionCell): readonly RawFinding[] {
+  return animationsOf(cell).flatMap((animation) =>
+    acked(animation.allow)
+      ? []
+      : [refusal(cell, `${animation.name} runs on ${animation.target} with reduce emulated`)],
+  );
+}
+/** A requestAnimationFrame loop that painted, with reduce emulated, is the cell moving under its own script. */
+function rafBreaks(cell: MotionCell): readonly RawFinding[] {
+  const facts = cell.motion;
+  if (facts === undefined || facts.raf <= 0 || !facts.pageChanged) return [];
+  return [
+    refusal(
+      cell,
+      `${String(facts.raf)} requestAnimationFrame callbacks painted with reduce emulated`,
+    ),
+  ];
+}
+const cellBreaks = (cell: MotionCell): readonly RawFinding[] => [
+  ...animationBreaks(cell),
+  ...mediaOf(cell).flatMap((media) => mediaBreaks(cell, media, windowOf(cell))),
+  ...rafBreaks(cell),
+];
+/** The elements a cell watched that were painted and stayed still. */
+const stillOnes = (cell: MotionCell): readonly MotionMedia[] =>
+  mediaOf(cell).filter((media) => media.painted && !media.changed);
+/** A still element is named with its backend, so a pass is not a bare word. */
+function stillNote(cell: MotionCell): string | undefined {
+  const still = stillOnes(cell);
+  if (still.length === 0) return undefined;
+  const named = `${String(still.length)} painted, still across ${String(windowOf(cell))} ms`;
+  return `${where(cell)}: ${named} (${still.map(backendText).join(", ")})`;
+}
+/** One cell's motion block, and the lists inside it, each with an answer even when it watched nothing. */
+const factsOf = (cell: MotionCell): MotionFacts | undefined => cell.motion;
+const animationsOf = (cell: MotionCell): readonly MotionAnimation[] =>
+  factsOf(cell)?.animations ?? [];
+const mediaOf = (cell: MotionCell): readonly MotionMedia[] => factsOf(cell)?.media ?? [];
+/** The window a cell watched, in milliseconds, or 0 when it watched none. */
+const windowOf = (cell: MotionCell): number => factsOf(cell)?.windowMs ?? 0;
+/** Everything a cell watched that carries an acknowledgement. */
+function ackedOnes(cell: MotionCell): readonly string[] {
+  const reasons: string[] = [];
+  for (const one of [...animationsOf(cell), ...mediaOf(cell)]) {
+    const allow = one.allow ?? null;
+    if (allow !== null) reasons.push(allow.reason);
+  }
+  return reasons;
+}
+const allowedNote = (cell: MotionCell): string | undefined => {
+  const count = ackedOnes(cell).length;
+  return count === 0 ? undefined : `${where(cell)}: ${String(count)} allowed motion, acknowledged`;
+};
+/** The note a verdict carries: what stayed still, and what the allowlist allowed. */
+function noteOf(cells: readonly MotionCell[]): string {
+  const notes = cells
+    .flatMap((cell) => [stillNote(cell), allowedNote(cell)])
+    .filter((note): note is string => note !== undefined);
+  if (notes.length > 0) return notes.join("; ");
+  const windows = cells.flatMap((cell) =>
+    cell.motion === undefined ? [] : [cell.motion.windowMs],
+  );
+  return `no animation, no requestAnimationFrame callback, and no canvas or video moved with reduce emulated across ${String(Math.min(...windows))} ms`;
+}
+/** The frames that are missing, which make the law unjudged rather than passed. */
+const missingOf = (cells: readonly MotionCell[]): readonly string[] =>
+  cells.flatMap((cell) =>
+    mediaOf(cell).flatMap((media) => {
+      const reason = unjudgeable(media);
+      return reason === undefined ? [] : [`${where(cell)}, ${reason}`];
+    }),
+  );
+/**
+ * W-43 over the rig's report: with reduce emulated and no input, nothing may visibly change. A running animation, a
+ * requestAnimationFrame loop that paints, or a canvas or video whose frames differ across the window is a refusal. A
+ * canvas that never painted, or that holds a webgpu context with no adapter, is not evaluated, never a pass.
+ */
+export function judgeMotion(report: MotionReport): MotionReading {
+  const cells = watched(report);
+  if (cells.length === 0) {
+    return {
+      verdict: "not-evaluated",
+      findings: [],
+      reason:
+        "no cell carried motion facts: set `layers.rendered.reduced_motion`, which renders one with reduce emulated",
+    };
+  }
+  const findings = cells.flatMap(cellBreaks);
+  const note = noteOf(cells);
+  if (findings.length > 0) return { verdict: "refuse", findings, note };
+  const missing = missingOf(cells);
+  if (missing.length > 0)
+    return { verdict: "not-evaluated", findings: [], reason: missing.join("; ") };
+  return { verdict: "pass", findings: [], note };
+}

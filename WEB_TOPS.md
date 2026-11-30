@@ -747,7 +747,13 @@ settled page disagree with itself, and two renders that disagree leave the cell 
 passed to a reader. A theme is applied before the page's own scripts run: for `attribute`, the named
 attribute is set to the scheme; for `class`, the class `<name>-<scheme>` is added to `<html>`; for
 `media`, the scheme is emulated as `prefers-color-scheme`. The rig judges no law itself: it writes the
-matrix, the settle rule and every cell's renders, and W-43 to W-46 read that report.
+matrix, the settle rule and every cell's renders, and W-43 to W-46 read that report. The motion
+window is the rig's too: on a cell rendered with reduce emulated, it counts the animations still
+running in `document.getAnimations()`, counts the `requestAnimationFrame` callbacks an init script
+saw, and screenshots each canvas and video twice, 2 s apart, so W-43 reads whether anything changed
+visibly with no input. Motion a project declares essential is the one thing that window lets run,
+and only through `layers.rendered.motion_allow`: the selector and the reason together, the reason
+being the acknowledgement the finding carries.
 
 **Canvas and WebGL pages under Playwright.** Headless Chromium on CI has no GPU. Pages that
 draw with WebGL need `--use-angle=swiftshader --enable-unsafe-swiftshader`, and their first
@@ -893,7 +899,7 @@ These tables are generated from `laws/W-NN.yaml` (§8.3). Edit the file, not the
 | ID | Law | Sev | Reader | v0.1 |
 |---|---|---|---|---|
 | W-42 | Text and non-text contrast hold in **every** theme and color scheme the project ships: 4.5:1 for text, 3:1 for large text and for UI parts and focus indicators. Each pair is measured against its nearest painted background | R | an: theme reader over the token source and the class pairs in markup | |
-| W-43 | Motion honors `prefers-reduced-motion`: with reduce emulated, no canvas keeps rendering frames on its own and no CSS animation keeps running unless essential; anything that moves for more than 5 s has a visible pause (WCAG 2.2.2) | R | an: Playwright emulation, canvas frame counters, `document.getAnimations()` | |
+| W-43 | No visible change with reduced motion and no input | R | an: with prefers-reduced-motion emulated and no input, a 2 s window over animations, requestAnimationFrame callbacks, and canvas and video frames | |
 | W-44 | Pointer targets are at least 24 × 24 CSS px (WCAG 2.5.8); a control wrapped in its label counts the label; inline links in text are exempt | R | an: rendered | |
 | W-45 | Every element reached by keyboard changes visibly when it is focused | R | an: Tab through the page, and the region of each element it reaches, focused against unfocused | |
 | W-46 | Pages reflow at 320 CSS px with no horizontal scroll (WCAG 1.4.10); tables, code and maps exempt | R | an: rendered | |
@@ -1018,7 +1024,8 @@ chooses which laws run and `enabled: false` turns the layer off.
   package is never published; this kit keeps both checks live.
 - `layers.rendered` and `layers.themes` have reserved shapes, validated now and read from M5 (§7).
   `rendered` takes `routes` (paths starting `/`), `widths` (CSS px, each at least 320) and
-  `reduced_motion` (boolean). `themes` takes `switch` (`mechanism`: `attribute`, `class` or `media`,
+  `reduced_motion` (boolean) and `motion_allow` (an array of `{ selector, reason }`: the motion W-43
+  lets run, each entry the allowlist and the acknowledgement in one). `themes` takes `switch` (`mechanism`: `attribute`, `class` or `media`,
   and its `name`), `schemes` and `tokens` (custom properties starting `--`). Each is optional, and
   an unknown key under either is refused.
 - `format.tool` is `prettier` or `biome`. Without the key, the gate reads the one formatter config
@@ -1289,7 +1296,7 @@ The law twins are in `fixtures/laws/W-NN/{bad,clean}/`: a bad and a clean twin p
 
 The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site` and `examples/web-app` gate themselves.
 
-Not yet in the tree: `src/layers/reflow/`, `src/layers/motion/`, `src/layers/themes/`, `src/layers/contrast/`, `src/layers/custom/` (the M5 rendered and theme readers) and `src/report/html/` (the M5 HTML report).
+Not yet in the tree: `src/layers/reflow/`, `src/layers/themes/`, `src/layers/contrast/`, `src/layers/custom/` (the M5 theme readers) and `src/report/html/` (the M5 HTML report).
 Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any release.
 
 ---

@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import { judgeMotion } from "./judge.ts";
+import type { MotionCell, MotionFacts } from "./types.ts";
+const cell = (motion: MotionFacts | undefined): MotionCell => ({
+  route: "/",
+  width: 1280,
+  status: 200,
+  agreed: true,
+  reducedMotion: true,
+  ...(motion === undefined ? {} : { motion }),
+});
+const facts = (over: Partial<MotionFacts> = {}): MotionFacts => ({
+  windowMs: 2000,
+  animations: [],
+  raf: 0,
+  pageChanged: false,
+  media: [],
+  ...over,
+});
+const still = {
+  selector: "canvas#hero",
+  kind: "canvas",
+  backend: "webgl",
+  adapter: null,
+  painted: true,
+  changed: false,
+  allow: null,
+};
+const moving = { ...still, changed: true };
+const flat = { ...still, painted: false };
+const verdictOf = (motion: MotionFacts | undefined): string =>
+  judgeMotion({ version: 1, cells: [cell(motion)] }).verdict;
+describe("the motion judge", () => {
+  it("passes a still, painted canvas and names what it watched", () => {
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [still] }))] });
+    expect(judged.verdict).toBe("pass");
+    expect(judged.verdict === "pass" ? judged.note : "").toContain("painted, still");
+  });
+  it("refuses a running animation, with reduce emulated named in the finding", () => {
+    const judged = judgeMotion({
+      version: 1,
+      cells: [cell(facts({ animations: [{ name: "slide", target: "div.mover", allow: null }] }))],
+    });
+    expect(judged.verdict).toBe("refuse");
+    expect(judged.findings[0]?.message).toContain("slide runs on div.mover with reduce emulated");
+  });
+  it("refuses a requestAnimationFrame loop only when the page changed", () => {
+    expect(verdictOf(facts({ raf: 120, pageChanged: true }))).toBe("refuse");
+    expect(verdictOf(facts({ raf: 120, pageChanged: false }))).toBe("pass");
+  });
+  it("refuses a changing canvas and records its backend", () => {
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [moving] }))] });
+    expect(judged.verdict).toBe("refuse");
+    expect(judged.findings[0]?.message).toContain("(webgl)");
+  });
+  it("allows motion only through an acknowledgement, and says so in the note", () => {
+    const acked = {
+      ...moving,
+      allow: { source: "layers.rendered.motion_allow", reason: "the loader communicates progress" },
+    };
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [acked] }))] });
+    expect(judged.verdict).toBe("pass");
+    expect(judged.verdict === "pass" ? judged.note : "").toContain("acknowledged");
+    const animationAcked = judgeMotion({
+      version: 1,
+      cells: [
+        cell(
+          facts({
+            animations: [
+              {
+                name: "pulse",
+                target: "div.status",
+                allow: { source: "layers.rendered.motion_allow", reason: "a live status" },
+              },
+            ],
+          }),
+        ),
+      ],
+    });
+    expect(animationAcked.verdict).toBe("pass");
+  });
+  it("never passes a canvas that never painted: flat, or a loop over a flat region, is not evaluated", () => {
+    for (const media of [flat, { ...flat, changed: true }]) {
+      const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [media] }))] });
+      expect(judged.verdict).toBe("not-evaluated");
+      expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("never painted");
+    }
+  });
+  it("never passes a webgpu canvas with no adapter, and refuses real motion even beside it", () => {
+    const noAdapter = { ...still, backend: "webgpu", adapter: null };
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [noAdapter] }))] });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("no adapter");
+    expect(verdictOf(facts({ media: [noAdapter, moving] }))).toBe("refuse");
+  });
+  it("is not evaluated when no cell carried motion facts", () => {
+    const judged = judgeMotion({ version: 1, cells: [cell(undefined)] });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("reduced_motion");
+  });
+});

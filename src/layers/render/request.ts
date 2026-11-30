@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LayerContext } from "../../gate/types.ts";
+import type { EssentialMotion } from "../../config/types.ts";
 import type { Cell, CellTheme, SettleSettings } from "./types.ts";
 /** The packages the driver loads from the project: its own Playwright, as axe and route-bytes do. */
 export const toolPackages = (): { readonly playwright: string } => ({
@@ -20,6 +21,8 @@ export interface DriverRequest {
   readonly tools: Readonly<Record<string, string>>;
   readonly settle: SettleSettings;
   readonly report: string;
+  /** The motion a project declares essential, each with its reason (W-43). */
+  readonly motionAllow: readonly EssentialMotion[];
   readonly cells: readonly DriverCell[];
 }
 function driverCell(origin: string, cell: Cell): DriverCell {
@@ -44,6 +47,7 @@ export function driverRequest(
     tools: toolPackages(),
     settle,
     report,
+    motionAllow: context.config.rendered?.motionAllow ?? [],
     cells: cells.map((cell) => driverCell(origin, cell)),
   };
 }

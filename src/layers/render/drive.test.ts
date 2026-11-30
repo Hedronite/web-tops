@@ -6,6 +6,9 @@ import { realExec } from "../../gate/exec.ts";
 import { cfg, tempProject } from "../../gate/testkit.ts";
 import type { LayerContext } from "../../gate/types.ts";
 import { FOCUS_DIFF_MIN, judgeFocus } from "../focus/judge.ts";
+import { judgeMotion } from "../motion/judge.ts";
+import { isReport as isMotionReport } from "../motion/report.ts";
+import type { MotionFacts, MotionMedia } from "../motion/types.ts";
 import { isReport as isFocusReport } from "../focus/report.ts";
 import type { FocusFacts } from "../focus/types.ts";
 import { driverRequest, writeRequest } from "./request.ts";
@@ -56,7 +59,72 @@ const BOX_SHADOW_RING =
 /** A tab order that cannot leave its second element: focus is pulled straight back, a trap. */
 const TRAPPED =
   '<!doctype html><html><body><button id="first">first</button><button id="held">held</button><script>const held = document.getElementById("held"); held.addEventListener("blur", () => held.focus());</script></body></html>';
+/** A looping CSS animation that ignores the reduce query: the first thing W-43 refuses. */
+const CSS_LOOP =
+  '<!doctype html><html><head><style>@keyframes slide { from { width: 40px; } to { width: 200px; } } .mover { height: 24px; background: #222; animation: slide 400ms infinite alternate linear; }</style></head><body><div class="mover"></div></body></html>';
+/** A requestAnimationFrame loop that paints: the width follows the frame count, so the cell changes. */
+const RAF_PAINT =
+  '<!doctype html><html><head><style>.grow { height: 24px; background: #333; }</style></head><body><div class="grow" style="width: 40px"></div><script>const grow = document.querySelector(".grow"); let n = 0; const step = () => { n = (n + 7) % 200; grow.style.width = (40 + n) + "px"; requestAnimationFrame(step); }; requestAnimationFrame(step);</script></body></html>';
+/** A canvas painted once and left alone: painted and still, which passes. */
+const CANVAS_STILL =
+  '<!doctype html><html><body><canvas id="still" width="200" height="120"></canvas><script>const c = document.getElementById("still"); const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 200, 120); g.fillStyle = "#000"; g.fillRect(20, 20, 100, 60);</script></body></html>';
+/** A canvas whose loop repaints a moving block: it changes across the window, which W-43 refuses. */
+const CANVAS_CHANGES =
+  '<!doctype html><html><body><canvas id="moving" width="200" height="120"></canvas><script>const c = document.getElementById("moving"); const g = c.getContext("2d"); let n = 0; const step = () => { g.fillStyle = "#fff"; g.fillRect(0, 0, 200, 120); g.fillStyle = "#000"; g.fillRect((n * 9) % 160, 20, 40, 60); n += 1; requestAnimationFrame(step); }; requestAnimationFrame(step);</script></body></html>';
+/** A canvas whose loop runs while it paints only its clear colour: a frame loop over a flat region never painted. */
+const CANVAS_FLAT =
+  '<!doctype html><html><body><canvas id="flat" width="200" height="120"></canvas><script>const c = document.getElementById("flat"); const g = c.getContext("2d"); const step = () => { g.clearRect(0, 0, 200, 120); requestAnimationFrame(step); }; requestAnimationFrame(step);</script></body></html>';
+const MOTION_CELLS: readonly Cell[] = [
+  { route: "/css-loop", width: 640, height: 480, reducedMotion: true },
+  { route: "/raf-paint", width: 640, height: 480, reducedMotion: true },
+  { route: "/canvas-changes", width: 640, height: 480, reducedMotion: true },
+  { route: "/canvas-still", width: 640, height: 480, reducedMotion: true },
+  { route: "/canvas-flat", width: 640, height: 480, reducedMotion: true },
+];
+const NO_MOTION: MotionFacts = {
+  windowMs: 0,
+  animations: [],
+  raf: 0,
+  pageChanged: false,
+  media: [],
+};
+/** The motion blocks the rig wrote, read through the guard so a mistyped block fails here first. */
+const motionBlocks = (report: unknown): readonly MotionFacts[] =>
+  isMotionReport(report)
+    ? report.cells.flatMap((cell) => (cell.motion === undefined ? [] : [cell.motion]))
+    : [];
+const blockAt = (blocks: readonly MotionFacts[], index: number): MotionFacts =>
+  blocks[index] ?? NO_MOTION;
+const NO_MEDIA: MotionMedia = {
+  selector: "",
+  kind: "",
+  backend: null,
+  adapter: null,
+  painted: false,
+  changed: false,
+  allow: null,
+};
+/** One watched element, or a blank one when the cell watched none. */
+const mediaAt = (blocks: readonly MotionFacts[], index: number): MotionMedia =>
+  blockAt(blocks, index).media[0] ?? NO_MEDIA;
+/** One cell's block, judged as the reader judges it. */
+const judgeBlock = (motion: MotionFacts) =>
+  judgeMotion({
+    version: 1,
+    cells: [{ route: "/", width: 640, status: 200, agreed: true, reducedMotion: true, motion }],
+  });
+const messageOf = (judged: ReturnType<typeof judgeBlock>): string =>
+  judged.verdict === "refuse" ? String(judged.findings[0]?.message) : "";
+const noteOf = (judged: ReturnType<typeof judgeBlock>): string =>
+  judged.verdict === "pass" ? judged.note : "";
+const reasonOf = (judged: ReturnType<typeof judgeBlock>): string =>
+  judged.verdict === "not-evaluated" ? judged.reason : "";
 const STATIC_PAGES: Readonly<Record<string, string>> = {
+  "/css-loop": CSS_LOOP,
+  "/raf-paint": RAF_PAINT,
+  "/canvas-still": CANVAS_STILL,
+  "/canvas-changes": CANVAS_CHANGES,
+  "/canvas-flat": CANVAS_FLAT,
   "/never": movingPage(),
   "/prescript": prescriptPage(),
   "/no-ring": NO_RING,
@@ -279,10 +347,48 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(judged.map((one) => one.verdict)).toEqual(["refuse", "pass", "not-evaluated"]);
     expect(judged[0]?.findings[0]?.message).toContain("a#one shows no visible focus indicator");
   }, 180_000);
+  it("watches a 2 s window under reduce: a CSS loop, a rAF paint and a changing canvas refuse, a still canvas passes, a flat one is not evaluated", async () => {
+    const run = await drive(MOTION_CELLS);
+    expect(run.code, run.stderr).toBe(0);
+    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    expect(isMotionReport(report)).toBe(true);
+    const blocks = motionBlocks(report);
+    const judged = blocks.map(judgeBlock);
+    expect(judged.map((one) => one.verdict)).toEqual([
+      "refuse",
+      "refuse",
+      "refuse",
+      "pass",
+      "not-evaluated",
+    ]);
+    // The CSS loop runs, the rAF loop paints, and the canvas repaints: each finding names its cause.
+    expect(messageOf(judgeBlock(blockAt(blocks, 0)))).toContain("with reduce emulated");
+    expect(messageOf(judgeBlock(blockAt(blocks, 1)))).toContain("requestAnimationFrame");
+    expect(messageOf(judgeBlock(blockAt(blocks, 2)))).toContain("webgl");
+    // Every canvas finding records the backend, and the changing canvas had painted before it moved.
+    const changing = mediaAt(blocks, 2);
+    expect(changing.backend).toBe("webgl");
+    expect(changing.painted).toBe(true);
+    expect(changing.changed).toBe(true);
+    // A still painted canvas changes nothing, and its frame holds more than one colour.
+    const still = mediaAt(blocks, 3);
+    expect(still.painted).toBe(true);
+    expect(still.changed).toBe(false);
+    expect(noteOf(judgeBlock(blockAt(blocks, 3)))).toContain("painted, still");
+    // The flat canvas ran a loop and painted nothing: never painted, so never a pass.
+    expect(mediaAt(blocks, 4).painted).toBe(false);
+    expect(reasonOf(judgeBlock(blockAt(blocks, 4)))).toContain("never painted");
+  }, 240_000);
   it("applies an attribute theme before the page loads, so its layout differs from the same page without one", async () => {
     const run = await drive([
       { route: "/stable", width: 640, height: 480, reducedMotion: false },
-      { route: "/stable", width: 640, height: 480, reducedMotion: false, theme: attribute },
+      {
+        route: "/stable",
+        width: 640,
+        height: 480,
+        reducedMotion: false,
+        theme: attribute,
+      },
     ]);
     expect(run.code, run.stderr).toBe(0);
     expect(answerOf(readFileSync(run.report, "utf8")).cells.map((row) => row.agreed)).toEqual([

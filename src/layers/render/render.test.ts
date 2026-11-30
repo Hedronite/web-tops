@@ -101,7 +101,7 @@ function contextFor(target: Site, exec: Exec): LayerContext {
     config: cfg({
       class: "web-app",
       routes: target.pages,
-      rendered: { reducedMotion: false, widths: [1280, 320] },
+      rendered: { reducedMotion: false, motionAllow: [], widths: [1280, 320] },
     }),
     base: "origin/main",
     enforce: "hard",
