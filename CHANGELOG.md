@@ -4,6 +4,12 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+Milestone M5 opens (G0). The theme contract and the WebGPU proof are ruled: theme custom properties are optional, and `tokens` selects W-42's sentinel trace where their absence gives a per-theme render, with the mode named in the report; there is no self-hosted runner, so the W-43 canvas leg runs on the adapter CI gets and records it, and no adapter, a canvas that never painted, or a clear-only frame is `not-evaluated`, never a pass.
+- Section 16 records both rulings (Q7, Q11) and closes O5 and O8; section 7 states them where the layers are described.
+- Section 4 no longer promises a `stryker.config.json`, which `init` does not write (the gate writes its own Stryker config for each run), and names every layer `init` leaves off with a reason, not only the class-unmapped ones.
+- W-29's title says JavaScript, which is what its readers judge, in `laws/W-29.yaml` and section 8.2.
+- The M5 color and pixel-diff tools are pinned exactly in section 2, `package.json`, `bun.lock` and `web-tops.lock`: `culori` 4.0.2 (OKLCH, `color(display-p3)` and alpha) with `@types/culori` 4.0.1, and `pixelmatch` 8.0.0 with `pngjs` 7.0.0 and `@types/pngjs` 6.0.5 (a pixel difference between two frames). A test holds each pin to the behaviour the W-42 and W-43 to W-45 readers need.
+- The M5 paths (`src/layers/render`, `reflow`, `focus`, `motion`, `themes`, `contrast`, `custom` and `src/report/html`) are reserved in section 17 and in every tool and layout scope.
 - `law-diff` compares effective byte budgets from `web-tops.yaml` (`budgets.*` ceilings and maps, `layers.size_limit`, and declared `routes`); loosening a ceiling without the `protocol-change` label fails the command.
 - The diff and W-04's compiler file set now share one rule for an example that gates itself: `examples/<name>/` whose own `web-tops.yaml` is tracked. W-04 no longer refuses such a project's files, and its reading names each one left out. An untracked `web-tops.yaml` exempts nothing, in the diff too (§6.4, §6.5). (M4)
 

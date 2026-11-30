@@ -86,6 +86,7 @@ Schema (`schema/web-tops.schema.json` plus a gate-report schema), and per-class 
 | Mutation | StrykerJS 10.1 (`@stryker-mutator/core`, `vitest-runner`, `typescript-checker`) |
 | Astro, Tailwind, validation | Astro 7.4, `@astrojs/check` 0.9, Tailwind CSS 4.3, Zod 4.6 |
 | Build output | `html-validate` 11.21.1, `@playwright/test` 1.65.1, `@axe-core/playwright` 4.14.0, Stylelint 18.0.0 with `postcss-html` 2.0.1 (the `<style>` blocks of `.astro` files), `size-limit` 14.3.0, `@size-limit/file` 14.3.0, `@lhci/cli` 0.16 (tier 2) |
+| Rendered and themes | `culori` 4.0.2 (OKLCH, `color(display-p3)` and alpha, and the WCAG ratio) with `@types/culori` 4.0.1, `pixelmatch` 8.0.0 with `pngjs` 7.0.0 and `@types/pngjs` 6.0.5 (a focused and an unfocused frame for W-45, two frames 2 s apart for W-43) |
 | Boundaries and packages | `dependency-cruiser` 18, `publint` 0.3, `@arethetypeswrong/cli` 0.18 |
 | Format | Prettier 3.10 or Biome 2.6, one per repo |
 
@@ -235,15 +236,18 @@ bunx webtops gate
 - thin importers, with the rules in the kit's presets and none in the project: `tsconfig.strict.json`
   (extends `web-tops/tsconfig/strict.json`), `eslint.config.js` (calls `web-tops/eslint` with the
   class's variant: base, react or astro), `stylelint.config.js` (re-exports `web-tops/stylelint`) and
-  `.dependency-cruiser.cjs` (requires `web-tops/depcruise`); and `stryker.config.json` once the
-  mutation layer ships;
+  `.dependency-cruiser.cjs` (requires `web-tops/depcruise`). It writes no `stryker.config.json`:
+  the gate writes its own Stryker config for each run, never the project's (§6.4);
 - the class CI workflow, with the jobs whose commands exist (§11);
 - the Web-TOPS section of `AGENTS.md`. If `AGENTS.md` exists, `init` replaces only the text
   between `<!-- web-tops:begin -->` and `<!-- web-tops:end -->`. The section names only the
   commands this kit version has and the layers the written config enables; it claims no check
   that does not run.
 
-`init` writes `enabled: false` for layers the class does not map. It never writes a baseline;
+`init` writes `enabled: false`, with a reason, for every layer it cannot run: the ones the class
+does not map, the ones it does not set up (CRAP, mutation, and build output it installs no tool
+or writes no build for), the ones whose reader has not landed, and the laws.
+It never writes a baseline;
 only `webtops baseline` does (§6.7). It refuses to overwrite without `--force`.
 
 ---
@@ -684,7 +688,7 @@ A rule that is off everywhere is not a census item: for a required law it is `re
 | Property tests | `fast-check` in Vitest | Per class: schemas, parsers, registries | 1 |
 | Lighthouse | `@lhci/cli`, median of N runs | Advisory, unless run on dedicated hardware | 2 |
 | Rendered checks | Playwright on the declared routes at a desktop width and at 320 CSS px, once with `prefers-reduced-motion: reduce` emulated (`web-app`, `astro-site`) | W-43 to W-46 | 1 |
-| Theme contrast | `webtops` reads the project's theme tokens and the color pairs its markup uses, and measures each pair in every theme and color scheme | W-42 | 1 when the project declares themes |
+| Theme contrast | `webtops` measures each text, focus-ring and UI-boundary color pair against its nearest painted background, in every theme and color scheme. With `layers.themes.tokens` it maps each pair to its tokens in a sentinel render; without them it renders each theme and reads the computed colors. The report names the mode that ran | W-42 | 1 when the project declares themes |
 | Visual regression | Playwright screenshots | Opt-in per project | 2 |
 | Cross-browser e2e | Playwright: Chromium, WebKit, Firefox | Any failure | 2 |
 | Custom | `layers.custom: [{ id, command, tier, report }]` | Same rules: missing tool fails, empty report fails, unmapped is `not-run` | declared |
@@ -735,8 +739,10 @@ layers (§20).
 draw with WebGL need `--use-angle=swiftshader --enable-unsafe-swiftshader`, and their first
 frame is slow enough that CI needs longer expect and test timeouts than a laptop. WebGPU needs
 a secure context and an adapter, so a CI run on `localhost` or plain HTTP exercises a
-renderer's WebGL 2 fallback. A project that renders with WebGPU states which backend its gate
-proves; proving WebGPU needs a runner with an adapter (§16, open).
+renderer's WebGL 2 fallback. There is no self-hosted runner: the W-43 canvas leg runs on the
+adapter the CI machine gets, and every canvas finding records that adapter. No adapter, a
+canvas that never painted, or a frame of only the clear color is `not-evaluated`, never `pass`
+(§16, item 34). Hardware proof of a backend is milestone evidence, not a gate leg.
 
 **Why rendered checks and a theme matrix.** axe on one page in one theme misses what LuminosiTS
 found in practice: a canvas that kept animating under reduced motion, 13 px checkbox targets,
@@ -845,7 +851,7 @@ These tables are generated from `laws/W-NN.yaml` (§8.3). Edit the file, not the
 |---|---|---|---|---|
 | W-27 | `.astro` files type-check | R | tl: `astro check` | ✓ |
 | W-28 | Islands ship JavaScript only when needed: `client:load` needs an ack; prefer `client:visible`, `client:idle`, or no directive | A | an | |
-| W-29 | Each page or route stays within its JS and CSS byte budget | R | an: `dist/` reader | ✓ |
+| W-29 | Each page or route stays within its JavaScript byte budget | R | an: `dist/` reader | ✓ |
 | W-30 | Images go through `astro:assets` (`<Image>`, `<Picture>`) with dimensions | A | an | |
 | W-31 | Frontmatter logic beyond 10 statements moves to a `.ts` module, where it can be tested | A | an | |
 | W-49 | Astro components use the Astro API correctly: no deprecated APIs, conflicting directives or exports from components | R | tl: `eslint-plugin-astro` `recommended` | |
@@ -1144,6 +1150,17 @@ agent contract.
 
 ## 16. Decisions
 
+**Resolved for M5:**
+
+33. **Theme contract (Q7):** theme custom properties are optional. A project declares how themes
+    switch (`switch` mechanism and name) and its `schemes`; with `tokens`, W-42 runs the sentinel
+    trace, and without them it renders each theme and measures computed colors. The report names
+    the mode that ran (§7, §8.2). This closes O8.
+34. **WebGPU proof (Q11):** there is no self-hosted runner. The W-43 canvas leg runs on the
+    adapter CI gets, and every canvas finding records that adapter; no adapter, a canvas that
+    never painted, or a clear-only frame is `not-evaluated`, never `pass`. Hardware proof is
+    milestone evidence (§7, §19). This closes O5.
+
 **Resolved in M2:**
 
 32. **CRAP caps from measurement:** the one cap per class was measured over LuminosiTS and the kit
@@ -1201,11 +1218,8 @@ O1. Byte budgets per class (§5.2 numbers are placeholders).
 O2. Whether to add a TypeScript 7 `tsc --noEmit` leg as advisory for speed.
 O3. Prettier or Biome as the drop-in default formatter.
 O4. Tailwind 4 lint plugin choice, if any, beyond the custom W-23 rule **[verify v4 support]**.
-O5. How a gate proves a WebGPU backend: a self-hosted runner with an adapter, or an advisory leg.
 O7. Distribution: a git dependency pinned by SHA in the lock, or an npm publish, which needs a
    release decision (M6).
-O8. The theme contract: whether a project must declare its themes as custom properties (§9
-   `layers.themes`) (M5).
 O9. The accessibility bar for W-21 and W-44: WCAG 2.2 AA as the default (M4).
 O10. The second adopter: an Astro site, to calibrate beside the first (M7).
 O11. The tier-1 time budget, and the time budget past which mutation is `not-evaluated` (§6.4) (M2).
@@ -1233,10 +1247,10 @@ web-tops/
 │   ├── init/                # webtops init: renders the drop-in set
 │   ├── lawdiff/             # webtops law-diff: what a PR weakens, surface by surface (§11)
 │   ├── laws/                # the law catalog (§8.3): the loader, the queries and the §8.2 table generator; the probe, the ESLint and compiler readers and the laws layer (§6.5)
-│   ├── layers/              # hygiene, tests, coverage, crap, mutation, laws, build, html, links, bytes, route-bytes, axe, size-limit
+│   ├── layers/              # hygiene, tests, coverage, crap, mutation, laws, build, html, links, bytes, route-bytes, axe, size-limit (M5 adds render, reflow, focus, motion, themes, contrast, custom)
 │   ├── lock/                # tool pins, web-tops.lock, the Node range
 │   ├── presets/             # the drop-in rules behind web-tops/eslint, /stylelint, /depcruise and /tsconfig/strict.json (plain JavaScript: Node does not strip types in node_modules)
-│   ├── report/              # report writing, text and JSON rendering
+│   ├── report/              # report writing, text and JSON rendering (M5 adds html/)
 │   └── survivors/           # the survivor key (section 6.4), and the ledger when it lands
 ├── profiles/                # one profile per launch class: the data init renders from
 ├── packages/                # eslint-plugin-webtops: the custom ESLint rules behind W-23, W-36 and W-37, built into the web-tops package
@@ -1258,6 +1272,7 @@ The law twins are in `fixtures/laws/W-NN/{bad,clean}/`: a bad and a clean twin p
 
 The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site` and `examples/web-app` gate themselves.
 
+Not yet in the tree: `src/layers/render/`, `src/layers/reflow/`, `src/layers/focus/`, `src/layers/motion/`, `src/layers/themes/`, `src/layers/contrast/`, `src/layers/custom/` (the M5 rendered and theme readers) and `src/report/html/` (the M5 HTML report).
 Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any release.
 
 ---
