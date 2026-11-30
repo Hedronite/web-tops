@@ -70,8 +70,15 @@ describe("G0a: pins exactly as WEB_TOPS.md section 2", () => {
     }
   });
 
-  it("the runtime dependencies are a JSON Schema validator, the TypeScript compiler API (src/diff reads function spans from the AST) and a YAML parser", () => {
-    expect(Object.keys(pkg.dependencies).sort()).toEqual(["ajv", "typescript", "yaml"]);
+  it("the runtime dependencies are a JSON Schema validator, the TypeScript compiler API (src/diff reads function spans from the AST), a YAML parser, and the M5 color and pixel-difference readers", () => {
+    expect(Object.keys(pkg.dependencies).sort()).toEqual([
+      "ajv",
+      "culori",
+      "pixelmatch",
+      "pngjs",
+      "typescript",
+      "yaml",
+    ]);
     expect(pkg.dependencies.typescript).toBe(TOOL_PINS.typescript);
   });
 
