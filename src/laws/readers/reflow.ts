@@ -5,22 +5,13 @@ import { notEvaluated, readingOf } from "./reading.ts";
 import type { ReflowReading } from "../../layers/reflow/judge.ts";
 import type { LawEntry, LawReader, LawReading, ReadInput } from "./types.ts";
 const MISSING = "the render-report artifact of gate 6 is missing or is not a report the rig wrote";
-/** A pass keeps the exemptions the rig named; a refusal goes through `readingOf`, which a ratchet may hold. */
-function readingOfPass(law: LawEntry, judged: ReflowReading): LawReading {
-  return {
-    law: law.id,
-    verdict: "pass",
-    findings: [],
-    ...(judged.note === undefined ? {} : { note: judged.note }),
-  };
-}
+/** A pass keeps the measurement the reader noted; a refusal goes through `readingOf`, which a ratchet may hold. */
 function readingOfJudged(law: LawEntry, judged: ReflowReading, held: boolean): LawReading {
-  if (judged.verdict === "not-evaluated") {
-    return notEvaluated(law, judged.reason ?? "the render report could not be judged");
+  if (judged.verdict === "not-evaluated") return notEvaluated(law, judged.reason);
+  if (judged.verdict === "pass") {
+    return { law: law.id, verdict: "pass", findings: [], note: judged.note };
   }
-  return judged.verdict === "pass"
-    ? readingOfPass(law, judged)
-    : readingOf(law, judged.findings, held);
+  return readingOf(law, judged.findings, held);
 }
 /** One law's reading of the report: no report is not evaluated, never a pass. */
 function readingFor(law: LawEntry, text: string | undefined, held: boolean): LawReading {

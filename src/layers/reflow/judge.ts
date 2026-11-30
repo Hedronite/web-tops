@@ -1,5 +1,4 @@
 import type { RawFinding } from "../../report/findings.ts";
-import type { Verdict } from "../../report/types.ts";
 import type { OverflowRow, RenderCell, RenderReport } from "./types.ts";
 /** The width W-46 is judged at (WEB_TOPS.md section 7). */
 export const REFLOW_WIDTH = 320;
@@ -7,13 +6,18 @@ export const REFLOW_WIDTH = 320;
 export const TOLERANCE = 1;
 /** How many exempt elements a pass names before it says how many more there are. */
 const NAMED = 3;
-/** What the reader says about W-46: a verdict, the places that break it, and the exemptions it named. */
-export interface ReflowReading {
-  readonly verdict: Verdict;
-  readonly findings: readonly RawFinding[];
-  readonly reason?: string;
-  readonly note?: string;
-}
+/**
+ * What the reader says about W-46: a pass that says what it measured, a refusal with its places, or a reason it could
+ * not judge. A pass never comes back without its measurement, and a not-evaluated never without its reason.
+ */
+export type ReflowReading =
+  | { readonly verdict: "pass"; readonly findings: readonly RawFinding[]; readonly note: string }
+  | { readonly verdict: "refuse"; readonly findings: readonly RawFinding[] }
+  | {
+      readonly verdict: "not-evaluated";
+      readonly findings: readonly RawFinding[];
+      readonly reason: string;
+    };
 const sideways = (cell: RenderCell): number =>
   cell.renders.reduce(
     (worst, render) => Math.max(worst, render.scrollWidth - render.clientWidth),
@@ -53,9 +57,11 @@ const moreOf = (count: number): string =>
 /** A cell that scrolls only through exempt content passes, and the pass names what it exempted. */
 function exemptionOf(cell: RenderCell, reasons: ReadonlyMap<string, string>): string | undefined {
   if (sideways(cell) <= TOLERANCE) return undefined;
-  const distinct = [
-    ...new Map(overflowRows(cell).map((row) => [row.selector, row.exempt])).entries(),
-  ];
+  const distinct: (readonly [string, string | null])[] = [];
+  for (const row of overflowRows(cell)) {
+    if (!distinct.some(([seen]) => seen === row.selector))
+      distinct.push([row.selector, row.exempt]);
+  }
   const named = distinct
     .slice(0, NAMED)
     .map(
@@ -74,14 +80,13 @@ const unjudgeable = (cells: readonly RenderCell[]): readonly string[] =>
       (cell) =>
         `${cell.route} (status ${String(cell.status)}${cell.agreed ? "" : ", two renders disagree"})`,
     );
-function judged(cells: readonly RenderCell[], report: RenderReport): ReflowReading {
-  const breaks = cells.flatMap(breakOf);
-  if (breaks.length > 0) return { verdict: "refuse", findings: breaks };
+/** A pass says what it measured: the exemptions it named, or how many cells fitted. */
+function noteOf(cells: readonly RenderCell[], report: RenderReport): string {
   const reasons = reasonsOf(report);
   const named = cells.flatMap((cell) => exemptionOf(cell, reasons) ?? []);
   return named.length === 0
-    ? { verdict: "pass", findings: [] }
-    : { verdict: "pass", findings: [], note: `exempt at 320 CSS px: ${named.join("; ")}` };
+    ? `${String(cells.length)} cell(s) at 320 CSS px fit the viewport`
+    : `exempt at 320 CSS px: ${named.join("; ")}`;
 }
 /**
  * W-46 over one render report: every cell at 320 CSS px must fit the viewport, and only declared content (a table, code,
@@ -91,14 +96,22 @@ function judged(cells: readonly RenderCell[], report: RenderReport): ReflowReadi
 export function judgeReflow(report: RenderReport): ReflowReading {
   const cells = report.cells.filter((cell) => cell.width === REFLOW_WIDTH);
   if (cells.length === 0) {
-    return { verdict: "not-evaluated", findings: [], reason: "no cell was rendered at 320 CSS px" };
+    return {
+      verdict: "not-evaluated",
+      findings: [],
+      reason: "no cell was rendered at 320 CSS px",
+    };
   }
   const skipped = unjudgeable(cells);
-  return skipped.length === 0
-    ? judged(cells, report)
-    : {
-        verdict: "not-evaluated",
-        findings: [],
-        reason: `no 320 px cell could be judged: ${skipped.join(", ")}`,
-      };
+  if (skipped.length > 0) {
+    return {
+      verdict: "not-evaluated",
+      findings: [],
+      reason: `no 320 px cell could be judged: ${skipped.join(", ")}`,
+    };
+  }
+  const findings = cells.flatMap(breakOf);
+  return findings.length > 0
+    ? { verdict: "refuse", findings }
+    : { verdict: "pass", findings: [], note: noteOf(cells, report) };
 }

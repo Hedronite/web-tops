@@ -172,6 +172,18 @@ describe("under hard, a mapped gate or step cannot be switched off", () => {
       "/layers/rendered/widths",
     ]);
     expect(
+      runSemanticChecks(
+        { ...hard, class: "astro-site", ...rendered },
+        { cwd: scratch(), today: "2026-11-16" },
+      ),
+    ).toEqual([
+      {
+        pointer: "/layers/rendered/widths",
+        message:
+          "layers.rendered.widths must include 320: W-46 is judged at 320 CSS px (section 7)",
+      },
+    ]);
+    expect(
       pointers({ ...hard, class: "astro-site", layers: { rendered: { widths: [1440, 320] } } }),
     ).toEqual([]);
     expect(pointers({ ...hard, class: "astro-site", layers: { rendered: {} } })).toEqual([]);

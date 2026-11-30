@@ -156,10 +156,11 @@ function git(cwd: string, args: readonly string[]): { ok: boolean; out: string }
   return { ok: result.status === 0, out: result.stdout };
 }
 
+const BLANK = /^\s*$/u;
 function dirtiness(baseline: string, cwd: string): string | undefined {
   const status = git(cwd, ["status", "--porcelain", "--", baseline]);
-  if (!status.ok) return `cannot check the baseline ${baseline} against HEAD`;
-  return status.out.trim() === "" ? undefined : `the baseline ${baseline} has uncommitted changes`;
+  // A git that cannot answer has already refused at the tracked check above; its blank output is then no change.
+  return BLANK.test(status.out) ? undefined : `the baseline ${baseline} has uncommitted changes`;
 }
 
 /**

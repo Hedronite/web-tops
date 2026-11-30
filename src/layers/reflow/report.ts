@@ -4,8 +4,8 @@ const strings = (value: unknown, keys: readonly string[]): boolean =>
   isRecord(value) && keys.every((key) => typeof Reflect.get(value, key) === "string");
 const numbers = (value: unknown, keys: readonly string[]): boolean =>
   isRecord(value) && keys.every((key) => typeof Reflect.get(value, key) === "number");
-const booleans = (value: unknown, keys: readonly string[]): boolean =>
-  isRecord(value) && keys.every((key) => typeof Reflect.get(value, key) === "boolean");
+const booleanAt = (value: unknown, key: string): boolean =>
+  isRecord(value) && typeof Reflect.get(value, key) === "boolean";
 const items = (value: unknown, key: string): readonly unknown[] | undefined => {
   if (!isRecord(value)) return undefined;
   const found: unknown = Reflect.get(value, key);
@@ -27,7 +27,7 @@ function isOverflow(value: unknown): value is OverflowRow {
 }
 function isFacts(value: unknown): value is RenderFacts {
   return (
-    booleans(value, ["settled"]) &&
+    booleanAt(value, "settled") &&
     numbers(value, ["scrollWidth", "clientWidth"]) &&
     everyOf(value, "overflow", isOverflow)
   );
@@ -41,7 +41,7 @@ function isCell(value: unknown): value is RenderCell {
   return (
     strings(value, ["route"]) &&
     numbers(value, ["width", "status"]) &&
-    booleans(value, ["agreed"]) &&
+    booleanAt(value, "agreed") &&
     twice(value)
   );
 }
