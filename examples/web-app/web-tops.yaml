@@ -61,8 +61,7 @@ layers:
   html_validate: {}
   axe: {}
   rendered:
-    enabled: false
-    reason: "milestone M5: rendered checks land in M5"
+    widths: [1280, 320]
   themes:
     enabled: false
     reason: "milestone M5: the theme reader lands in M5"
