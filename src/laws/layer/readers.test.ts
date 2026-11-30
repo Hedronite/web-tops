@@ -14,7 +14,6 @@ describe("G4 the artifact each tool's reader reads", () => {
     expect(artifactOf({ tool: "bytes", name: "page-js-bytes" })).toBe("bytes-json");
     expect(artifactOf({ tool: "html-validate", name: "html-validate" })).toBe("html-report");
     expect(artifactOf({ tool: "route-bytes", name: "route-js-bytes" })).toBe("route-bytes-json");
-    expect(artifactOf({ tool: "reflow", name: "no-horizontal-scroll" })).toBe("render-report");
   });
 
   it("follows the rule for bun, which runs two checks", () => {
@@ -42,7 +41,6 @@ describe("G4 the artifact each tool's reader reads", () => {
       { artifact: "axe-report", from: "build-output" },
       { artifact: "bytes-json", from: "build-output" },
       { artifact: "html-report", from: "build-output" },
-      { artifact: "render-report", from: "build-output" },
       { artifact: "route-bytes-json", from: "build-output" },
     ]);
   });
@@ -60,7 +58,6 @@ describe("G4 the artifact each tool's reader reads", () => {
       "knip",
       "lock",
       "publint",
-      "reflow",
       "route-bytes",
       "secretlint",
       "stylelint",
