@@ -47,6 +47,9 @@ describe("G4 the artifact each tool's reader reads", () => {
     ]);
   });
 
+  it("reads a motion rule from gate 6's render report", () => {
+    expect(artifactOf({ tool: "motion", name: "motion" })).toBe("render-report");
+  });
   it("registers the reader of each tool the catalog's laws name that one reads, and no other", () => {
     expect([...defaultReaders().keys()]).toEqual([
       "astro-check",

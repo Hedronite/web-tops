@@ -93,6 +93,29 @@ describe("the motion judge", () => {
     expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("no adapter");
     expect(verdictOf(facts({ media: [noAdapter, moving] }))).toBe("refuse");
   });
+  it("names the window it watched when nothing moved, and joins two notes with a semicolon", () => {
+    const quiet = judgeMotion({ version: 1, cells: [cell(facts())] });
+    expect(quiet.verdict === "pass" ? quiet.note : "").toContain("no canvas or video moved");
+    expect(quiet.verdict === "pass" ? quiet.note : "").toContain("across 2000 ms");
+    const both = judgeMotion({
+      version: 1,
+      cells: [
+        cell(
+          facts({
+            media: [still],
+            animations: [
+              {
+                name: "pulse",
+                target: "div.status",
+                allow: { source: "layers.rendered.motion_allow", reason: "a live status" },
+              },
+            ],
+          }),
+        ),
+      ],
+    });
+    expect(both.verdict === "pass" ? both.note : "").toContain("; ");
+  });
   it("is not evaluated when no cell carried motion facts", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(undefined)] });
     expect(judged.verdict).toBe("not-evaluated");

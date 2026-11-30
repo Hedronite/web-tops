@@ -59,6 +59,13 @@ describe("the motion report guard", () => {
     expect(isReport({ version: 2, cells: [base] })).toBe(false);
     expect(isReport({ cells: [base] })).toBe(false);
   });
+  it("refuses a report, a cell, an animation or a media element that is not an object at all", () => {
+    expect(isReport("nope")).toBe(false);
+    expect(isReport({ version: 1, cells: "nope" })).toBe(false);
+    expect(isReport({ version: 1, cells: [7] })).toBe(false);
+    expect(isReport(cell({ ...facts, animations: [7] }))).toBe(false);
+    expect(isReport(withMedia({ adapter: null }))).toBe(true);
+  });
   it("refuses a media element missing its text or its two flags, and an animation missing its name", () => {
     for (const key of ["selector", "kind", "painted", "changed"]) {
       expect(isReport(withMedia({ [key]: undefined })), key).toBe(false);
