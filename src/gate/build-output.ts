@@ -6,6 +6,7 @@ import { bytesLayer } from "../layers/bytes/index.ts";
 import { htmlLayer } from "../layers/html/index.ts";
 import { isRecord, parseJson, readOutput, records } from "../layers/hygiene/tooling.ts";
 import { linksLayer } from "../layers/links/index.ts";
+import { renderLayer } from "../layers/render/index.ts";
 import { routeBytesLayer } from "../layers/route-bytes/index.ts";
 import { sizeLimitLayer } from "../layers/size-limit/index.ts";
 import type { RawFinding } from "../report/findings.ts";
@@ -20,6 +21,7 @@ export interface BuildOutputSubLayers {
   readonly bytes: Layer;
   readonly routeBytes: Layer;
   readonly axe: Layer;
+  readonly rendered: Layer;
   readonly sizeLimit: Layer;
 }
 
@@ -30,6 +32,7 @@ const DEFAULT_SUBS = (): BuildOutputSubLayers => ({
   bytes: bytesLayer,
   routeBytes: routeBytesLayer(),
   axe: axeLayer(),
+  rendered: renderLayer(),
   sizeLimit: sizeLimitLayer,
 });
 
@@ -79,6 +82,7 @@ const siteSlots = (subs: BuildOutputSubLayers, isApp: boolean): readonly SiteSlo
   { id: "links", layer: subs.links },
   { id: isApp ? "route-bytes" : "bytes", layer: isApp ? subs.routeBytes : subs.bytes },
   { id: "axe", layer: subs.axe },
+  { id: "rendered", layer: subs.rendered },
 ];
 
 function subContext(context: LayerContext, artifacts: ReadonlyMap<string, string>): LayerContext {
@@ -269,6 +273,7 @@ export const buildOutputLayer = (subs: BuildOutputSubLayers = DEFAULT_SUBS()): L
     "bytes-json",
     "route-bytes-json",
     "axe-report",
+    "render-report",
     "size-limit-json",
   ],
   consumes: [],

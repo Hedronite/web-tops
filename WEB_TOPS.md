@@ -687,7 +687,7 @@ A rule that is off everywhere is not a census item: for a required law it is `re
 | Package exports | `publint`, `@arethetypeswrong/cli` on the packed tarball | Any error | 1 |
 | Property tests | `fast-check` in Vitest | Per class: schemas, parsers, registries | 1 |
 | Lighthouse | `@lhci/cli`, median of N runs | Advisory, unless run on dedicated hardware | 2 |
-| Rendered checks | Playwright on the declared routes at a desktop width and at 320 CSS px, once with `prefers-reduced-motion: reduce` emulated (`web-app`, `astro-site`) | W-43 to W-46 | 1 |
+| Rendered checks | Playwright on the declared routes at each declared width (1280 and 320 CSS px when none are declared), with `prefers-reduced-motion: reduce` emulated when `reduced_motion` is on, once per declared scheme (`web-app`, `astro-site`); a cell is rendered twice, and only a settled pair counts (below) | W-43 to W-46 | 1 |
 | Theme contrast | `webtops` measures each text, focus-ring and UI-boundary color pair against its nearest painted background, in every theme and color scheme. With `layers.themes.tokens` it maps each pair to its tokens in a sentinel render; without them it renders each theme and reads the computed colors. The report names the mode that ran | W-42 | 1 when the project declares themes |
 | Visual regression | Playwright screenshots | Opt-in per project | 2 |
 | Cross-browser e2e | Playwright: Chromium, WebKit, Firefox | Any failure | 2 |
@@ -735,12 +735,29 @@ report, and never `pass`.
 Project-specific budgets, such as polygon counts and texture sizes for 3D assets, are custom
 layers (§20).
 
+**The render rig.** One build and one static server feed every render: the routes the config declares
+(`layers.rendered.routes`, else `routes`, else every built page of a site) at each declared width, with
+reduce emulated as well when `reduced_motion` is on, and once per declared scheme. Every cell is 900
+CSS px tall, so a narrow cell is a narrow window rather than a short one. A render counts once it
+settles: fonts loaded, the network quiet for 500 ms, and the layout unchanged over two samples 100 ms
+apart; a render that has not settled within 15 s does not count. Each cell is rendered twice, in a
+context of its own, and the pair decides the cell: the layout signature is `offsetLeft`, `offsetTop`,
+`offsetWidth` and `offsetHeight` of every element, so a transform or opacity animation does not make a
+settled page disagree with itself, and two renders that disagree leave the cell `not-evaluated`, never
+passed to a reader. A theme is applied before the page's own scripts run: for `attribute`, the named
+attribute is set to the scheme; for `class`, the class `<name>-<scheme>` is added to `<html>`; for
+`media`, the scheme is emulated as `prefers-color-scheme`. The rig judges no law itself: it writes the
+matrix, the settle rule and every cell's renders, and W-43 to W-46 read that report.
+
 **Canvas and WebGL pages under Playwright.** Headless Chromium on CI has no GPU. Pages that
 draw with WebGL need `--use-angle=swiftshader --enable-unsafe-swiftshader`, and their first
 frame is slow enough that CI needs longer expect and test timeouts than a laptop. WebGPU needs
 a secure context and an adapter, so a CI run on `localhost` or plain HTTP exercises a
 renderer's WebGL 2 fallback. There is no self-hosted runner: the W-43 canvas leg runs on the
-adapter the CI machine gets, and every canvas finding records that adapter. No adapter, a
+adapter the CI machine gets, and every canvas finding records that adapter. The default launch
+passes no WebGPU flag, so on a hosted runner that leg exercises the WebGL 2 path; a run that asks
+for WebGPU says so, and each of its findings records the backend it painted on (`webgl` or
+`webgpu`) beside the adapter. No adapter, a
 canvas that never painted, or a frame of only the clear color is `not-evaluated`, never `pass`
 (§16, item 34). Hardware proof of a backend is milestone evidence, not a gate leg.
 
@@ -1272,7 +1289,7 @@ The law twins are in `fixtures/laws/W-NN/{bad,clean}/`: a bad and a clean twin p
 
 The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site` and `examples/web-app` gate themselves.
 
-Not yet in the tree: `src/layers/render/`, `src/layers/reflow/`, `src/layers/focus/`, `src/layers/motion/`, `src/layers/themes/`, `src/layers/contrast/`, `src/layers/custom/` (the M5 rendered and theme readers) and `src/report/html/` (the M5 HTML report).
+Not yet in the tree: `src/layers/reflow/`, `src/layers/focus/`, `src/layers/motion/`, `src/layers/themes/`, `src/layers/contrast/`, `src/layers/custom/` (the M5 rendered and theme readers) and `src/report/html/` (the M5 HTML report).
 Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any release.
 
 ---

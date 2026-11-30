@@ -90,6 +90,12 @@ function defaultSubs(seen: string[]): BuildOutputSubLayers {
       },
     ),
     axe: recordLayer("axe", seen, {}, { name: "axe-report", subDir: "axe", payload: {} }),
+    rendered: recordLayer(
+      "rendered",
+      seen,
+      {},
+      { name: "render-report", subDir: "rendered", payload: {} },
+    ),
     sizeLimit: recordLayer(
       "size-limit",
       seen,
@@ -134,6 +140,7 @@ describe("composite build-output orchestrator", () => {
       "links",
       "bytes",
       "axe",
+      "rendered",
     ]);
     expect(seen.slice(1).every((item) => item.includes("build/report.json"))).toBe(true);
     expect(result.metrics).toEqual({ pages: [{ route: "/", bytes: 1200 }] });
@@ -143,6 +150,7 @@ describe("composite build-output orchestrator", () => {
       "html-report",
       "inventory",
       "links-json",
+      "render-report",
     ]);
   });
 
@@ -169,6 +177,7 @@ describe("composite build-output orchestrator", () => {
       "links",
       "route-bytes",
       "axe",
+      "rendered",
     ]);
     expect(result.metrics).toEqual({ pages: [{ route: "/app", bytes: 3400 }] });
   });
@@ -184,7 +193,7 @@ describe("composite build-output orchestrator", () => {
     });
     const astroRes = await buildOutputLayer(fakeSubs(seen)).run(astroCtx);
     expect(astroRes.verdict).toBe("pass");
-    expect(seen.map((item) => item.split(":")[0])).toEqual(["build", "links", "bytes"]);
+    expect(seen.map((item) => item.split(":")[0])).toEqual(["build", "links", "bytes", "rendered"]);
     expect(astroRes.findings).toEqual([
       { tool: "webtops", rule: "sub-layer:html", verdict: "skip", message: "later" },
       {
@@ -205,13 +214,36 @@ describe("composite build-output orchestrator", () => {
     });
     const appRes = await buildOutputLayer(fakeSubs(appSeen)).run(appCtx);
     expect(appRes.verdict).toBe("pass");
-    expect(appSeen.map((item) => item.split(":")[0])).toEqual(["build", "links", "route-bytes"]);
+    expect(appSeen.map((item) => item.split(":")[0])).toEqual([
+      "build",
+      "links",
+      "route-bytes",
+      "rendered",
+    ]);
     expect(appRes.findings).toEqual([
       { tool: "webtops", rule: "sub-layer:html", verdict: "skip", message: "w2-html" },
       { tool: "webtops", rule: "sub-layer:axe", verdict: "skip", message: "w2-axe" },
     ]);
   });
 
+  it("switches the rendered rig off by its id, and says why", async () => {
+    const seen: string[] = [];
+    const ctx = makeContext({
+      class: "web-app",
+      subLayers: { rendered: { enabled: false, reason: "rendered later" } },
+    });
+    const result = await buildOutputLayer(fakeSubs(seen)).run(ctx);
+    expect(seen.map((item) => item.split(":")[0])).toEqual([
+      "build",
+      "html",
+      "links",
+      "route-bytes",
+      "axe",
+    ]);
+    expect(result.findings).toEqual([
+      { tool: "webtops", rule: "sub-layer:rendered", verdict: "skip", message: "rendered later" },
+    ]);
+  });
   it("stops on failed build before running downstream sub-layers", async () => {
     const seen: string[] = [];
     const ctx = makeContext({ class: "web-app" });
@@ -377,6 +409,7 @@ describe("composite build-output orchestrator", () => {
       "bytes-json",
       "route-bytes-json",
       "axe-report",
+      "render-report",
       "size-limit-json",
     ]);
 
