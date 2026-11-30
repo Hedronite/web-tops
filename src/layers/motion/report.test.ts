@@ -53,5 +53,6 @@ describe("the motion report guard", () => {
       isReport(withMedia({ adapter: { vendor: 3, architecture: null, description: null } })),
     ).toBe(false);
     expect(isReport(withMedia({ backend: 7 }))).toBe(false);
+    expect(isReport(withMedia({ adapter: "none" }))).toBe(false);
   });
 });
