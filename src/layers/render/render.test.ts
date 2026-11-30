@@ -1,9 +1,10 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { cfg, tempProject } from "../../gate/testkit.ts";
-import type { Exec, ExecResult, LayerContext } from "../../gate/types.ts";
+import type { Exec, ExecOptions, ExecResult, LayerContext } from "../../gate/types.ts";
 import { renderLayer } from "./index.ts";
+import { RENDER_TIMEOUT_MS } from "./settle.ts";
 import type { DriverRequest } from "./request.ts";
 const closers: (() => Promise<void>)[] = [];
 const made: (() => void)[] = [];
@@ -61,10 +62,26 @@ function parseRequest(path: string): DriverRequest {
   if (!isRequest(parsed)) throw new Error("the render request is not a request");
   return parsed;
 }
+interface Call {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly timeoutMs: number | undefined;
+}
 /** A stand-in driver: it reads the request, answers as told, and leaves the report when told to. */
-function driver(answer: Reply): { readonly exec: Exec; readonly requests: DriverRequest[] } {
+function driver(answer: Reply): {
+  readonly exec: Exec;
+  readonly requests: DriverRequest[];
+  readonly calls: Call[];
+} {
   const requests: DriverRequest[] = [];
-  const exec: Exec = (_command, args) => {
+  const calls: Call[] = [];
+  const callOf = (command: string, args: readonly string[], options?: ExecOptions): Call => ({
+    command,
+    args,
+    timeoutMs: options?.timeoutMs,
+  });
+  const exec: Exec = (command, args, options) => {
+    calls.push(callOf(command, args, options));
     const request = parseRequest(String(args[1]));
     requests.push(request);
     if (answer.writeReport) writeFileSync(request.report, '{"version":1,"cells":[]}\n');
@@ -76,7 +93,7 @@ function driver(answer: Reply): { readonly exec: Exec; readonly requests: Driver
     };
     return Promise.resolve(result);
   };
-  return { exec, requests };
+  return { exec, requests, calls };
 }
 function contextFor(target: Site, exec: Exec): LayerContext {
   return {
@@ -114,7 +131,7 @@ describe("G1 the rendered layer", () => {
   it("renders every route at every width and passes when each cell agreed", async () => {
     const target = site(["/", "/docs/"]);
     installPlaywright(target.dir);
-    const { exec, requests } = driver({ code: 0, stdout: agreedFor(4), writeReport: true });
+    const { exec, requests, calls } = driver({ code: 0, stdout: agreedFor(4), writeReport: true });
     const result = await renderLayer().run(contextFor(target, exec));
     expect(result.verdict).toBe("pass");
     expect(result.findings).toEqual([]);
@@ -128,6 +145,16 @@ describe("G1 the rendered layer", () => {
         "report.json",
       ),
     });
+    expect(calls).toEqual([
+      {
+        command: "node",
+        args: [
+          join(import.meta.dirname, "drive.mjs"),
+          expect.stringContaining("rendered/request.json"),
+        ],
+        timeoutMs: RENDER_TIMEOUT_MS,
+      },
+    ]);
     expect(requests).toHaveLength(1);
     expect(requests[0]?.settle).toEqual({
       quietMs: 500,
@@ -185,11 +212,21 @@ describe("G1 the rendered layer", () => {
     const crashed = await renderLayer().run(
       contextFor(
         target,
-        driver({ code: 2, stdout: "", stderr: "browser failed\nmore", writeReport: false }).exec,
+        driver({
+          code: 2,
+          stdout: "",
+          stderr: "\n  browser failed  \nline two\nline three\nline four\nline five\n",
+          writeReport: false,
+        }).exec,
       ),
     );
     expect(crashed.verdict).toBe("fail");
-    expect(crashed.findings[0]?.message).toContain("exited 2: browser failed");
+    expect(crashed.findings[0]).toEqual({
+      tool: "webtops",
+      rule: "render-failed",
+      verdict: "fail",
+      message: `the render driver exited 2: ${["browser failed  ", "line two", "line three", "line four"].join("\n")}`,
+    });
     const garbled = await renderLayer().run(
       contextFor(target, driver({ code: 0, stdout: "{", writeReport: true }).exec),
     );
@@ -201,7 +238,19 @@ describe("G1 the rendered layer", () => {
     const missingReport = await renderLayer().run(
       contextFor(target, driver({ code: 0, stdout: agreedFor(2), writeReport: false }).exec),
     );
-    expect(missingReport.findings[0]?.rule).toBe("render-no-report");
+    expect(missingReport.findings[0]).toEqual({
+      tool: "webtops",
+      rule: "render-no-report",
+      verdict: "fail",
+      message: `the render driver wrote no report at ${join(
+        target.dir,
+        ".web-tops",
+        "out",
+        "build-output",
+        "rendered",
+        "report.json",
+      )}`,
+    });
     const unstartable = await renderLayer().run(
       contextFor(
         target,
@@ -209,15 +258,114 @@ describe("G1 the rendered layer", () => {
       ),
     );
     expect(unstartable.verdict).toBe("fail");
-    expect(unstartable.findings[0]?.rule).toBe("tool-missing");
+    expect(unstartable.findings[0]).toEqual({
+      tool: "webtops",
+      rule: "tool-missing",
+      verdict: "fail",
+      message: "rendered is not installed or not on PATH",
+    });
+  });
+  it("fails an answer that is not a cell per request: a missing list, and a cell with no verdict", async () => {
+    const target = site(["/"]);
+    installPlaywright(target.dir);
+    const noList = await renderLayer().run(
+      contextFor(target, driver({ code: 0, stdout: '{"cells":"nope"}', writeReport: true }).exec),
+    );
+    expect(noList.findings[0]?.rule).toBe("render-unreadable");
+    const noVerdict = await renderLayer().run(
+      contextFor(
+        target,
+        driver({ code: 0, stdout: '{"cells":[{"status":200}]}', writeReport: true }).exec,
+      ),
+    );
+    expect(noVerdict.findings[0]?.rule).toBe("render-unreadable");
+    const textStatus = await renderLayer().run(
+      contextFor(
+        target,
+        driver({ code: 0, stdout: '{"cells":[{"status":"200","agreed":true}]}', writeReport: true })
+          .exec,
+      ),
+    );
+    expect(textStatus.findings[0]).toEqual({
+      tool: "webtops",
+      rule: "render-unreadable",
+      verdict: "fail",
+      message: "the render driver's answer is not a cell per request",
+    });
+  });
+  it("fails an answer whose cell count is not the matrix's", async () => {
+    const target = site(["/"]);
+    installPlaywright(target.dir);
+    const result = await renderLayer().run(
+      contextFor(target, driver({ code: 0, stdout: agreedFor(1), writeReport: true }).exec),
+    );
+    expect(result.verdict).toBe("fail");
+    expect(result.findings[0]?.rule).toBe("render-cell-count");
+    expect(result.findings[0]?.message).toBe("the render driver answered 1 cells of 2");
+  });
+  it("fails on a build that did not run, without starting the driver", async () => {
+    const target = site(["/"]);
+    installPlaywright(target.dir);
+    const commands: string[] = [];
+    const exec: Exec = (command) => {
+      commands.push(command);
+      return Promise.resolve({ code: 1, stdout: "", stderr: "boom" });
+    };
+    const context = contextFor(target, exec);
+    const result = await renderLayer().run({
+      ...context,
+      config: cfg({
+        class: "web-app",
+        routes: target.pages,
+        build: { command: "exit 1", dir: "dist" },
+      }),
+      artifacts: new Map(),
+    });
+    expect(result.verdict).toBe("fail");
+    expect(result.reason).toContain('build command "exit 1" failed');
+    expect(commands).toEqual(["sh"]);
+  });
+  it("fails when the built directory itself is missing", async () => {
+    const target = site(["/"]);
+    installPlaywright(target.dir);
+    rmSync(join(target.dir, "dist"), { recursive: true, force: true });
+    const result = await renderLayer().run(
+      contextFor(target, driver({ code: 0, stdout: agreedFor(0), writeReport: true }).exec),
+    );
+    expect(result).toMatchObject({
+      verdict: "fail",
+      reason: "the built directory is missing",
+    });
+    expect(result.findings[0]).toEqual({
+      tool: "webtops",
+      rule: "build-missing-dist",
+      verdict: "fail",
+      message: "the built directory is missing",
+    });
   });
   it("fails when the project's Playwright is missing, without starting a driver", async () => {
     const target = site(["/"]);
     const exec: Exec = () => Promise.reject(new Error("the driver must not run"));
     const result = await renderLayer().run(contextFor(target, exec));
     expect(result.verdict).toBe("fail");
-    expect(result.findings[0]?.rule).toBe("tool-missing");
-    expect(result.findings[0]?.message).toContain("@playwright/test is not installed");
+    expect(result.reason).toBe("@playwright/test is not installed in node_modules");
+    expect(result.findings[0]).toEqual({
+      tool: "webtops",
+      rule: "tool-missing",
+      verdict: "fail",
+      message: "@playwright/test is not installed in node_modules",
+    });
+  });
+  it("treats a Playwright directory with no package.json as not installed", async () => {
+    const target = site(["/"]);
+    mkdirSync(join(target.dir, "node_modules", "@playwright", "test"), { recursive: true });
+    const result = await renderLayer().run(
+      contextFor(target, () => Promise.reject(new Error("the driver must not run"))),
+    );
+    expect(result).toMatchObject({
+      verdict: "fail",
+      reason: "@playwright/test is not installed in node_modules",
+    });
   });
   it("is not-evaluated with no built page, and not-run for an app that declares no route", async () => {
     const empty = site([]);
@@ -239,6 +387,9 @@ describe("G1 the rendered layer", () => {
       ...context,
       config: cfg({ class: "web-app", routes: [] }),
     });
-    expect(noRoutes).toMatchObject({ verdict: "not-run" });
+    expect(noRoutes).toMatchObject({
+      verdict: "not-run",
+      reason: "web-tops.yaml declares no routes to render",
+    });
   });
 });

@@ -95,7 +95,12 @@ export default defineConfig(
     // The render driver reads layout inside `page.evaluate`, so its bodies run in the browser, not in Node.
     files: ["src/layers/render/drive.mjs"],
     languageOptions: {
-      globals: { document: "readonly", HTMLElement: "readonly", setTimeout: "readonly" },
+      globals: {
+        document: "readonly",
+        HTMLElement: "readonly",
+        MutationObserver: "readonly",
+        setTimeout: "readonly",
+      },
     },
   },
   {

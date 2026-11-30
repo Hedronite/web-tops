@@ -2,12 +2,9 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ExemptSelector } from "../../config/types.ts";
 import { realExec } from "../../gate/exec.ts";
 import { cfg, tempProject } from "../../gate/testkit.ts";
 import type { LayerContext } from "../../gate/types.ts";
-import { isReport } from "../reflow/report.ts";
-import type { OverflowRow, RenderReport } from "../reflow/types.ts";
 import { driverRequest, writeRequest } from "./request.ts";
 import type { Cell, CellTheme, SettleSettings } from "./types.ts";
 const KIT = resolve(import.meta.dirname, "../../..");
@@ -22,29 +19,44 @@ afterEach(() => {
 });
 const PAGE = (body: string): string =>
   `<!doctype html><html><head><style>html[data-theme="dark"] .box { width: 300px; } .box { width: 100px; height: 20px; }</style></head><body>${body}</body></html>`;
-const NARROW = "<!doctype html><html><body>";
+const NARROW = "<!doctype html><html><head></head><body>";
+/**
+ * A page whose own inline script records the theme it saw when it ran in the width of an element, so the layout itself
+ * says whether the theme was there before the script: attribute light 200, attribute dark 340, class light 180, class
+ * dark 300, prefers-color-scheme dark 380, and 100 when the script saw nothing.
+ */
+const PRESCRIPT = [
+  "const root = document.documentElement;",
+  'const attr = root.getAttribute("data-theme");',
+  'const klass = [...root.classList].find((one) => one.startsWith("theme-"));',
+  'const media = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";',
+  'const width = attr === "dark" ? 340 : attr === "light" ? 200 : klass === "theme-dark" ? 300 : klass === "theme-light" ? 180 : media === "dark" ? 380 : 100;',
+  'document.querySelector(".marker").style.width = width + "px";',
+].join("\n");
+const prescriptPage = (): string =>
+  `${NARROW}<div class="marker" style="height: 20px"></div><script>${PRESCRIPT}</script></body></html>`;
 /** The page that never stops moving: an element whose width follows a timer. */
-const moving = (): string =>
+const movingPage = (): string =>
   PAGE(
     '<div class="box"></div><script>setInterval(() => { const box = document.querySelector(".box"); box.style.width = (Math.random() * 500).toFixed(1) + "px"; }, 20);</script>',
   );
-/** The pages wider than a 320 px viewport: a plain block, and a table that may scroll sideways by law. */
-function widePage(path: string): string | undefined {
-  if (path === "/wide") {
-    return `${NARROW}<div class="gallery" style="width: 400px; height: 20px"></div></body></html>`;
-  }
-  if (path === "/table") {
-    return `${NARROW}<table style="width: 400px"><tr><td>prices</td></tr></table></body></html>`;
-  }
-  return undefined;
-}
-/** Five pages: one settles, one never stops moving, one answers a different width per request, and two are too wide. */
+/** The page that answers a different width on each request, so two renders of it disagree. */
+const flipPage = (requests: number): string =>
+  `${NARROW}<div style="width: ${String(120 + requests * 40)}px; height: 20px"></div></body></html>`;
+/** Four pages: one settles, one never stops moving, one answers a different width per request, and one reads its theme in script. */
+/** Two pages wider than a 320 px viewport: a plain block, and a table that may scroll sideways by law. */
+const WIDE_PAGE = `${NARROW}<div class="gallery" style="width: 400px; height: 20px"></div></body></html>`;
+const TABLE_PAGE = `${NARROW}<table style="width: 400px"><tr><td>prices</td></tr></table></body></html>`;
+const FIXED_PAGES: Readonly<Record<string, string>> = {
+  "/wide": WIDE_PAGE,
+  "/table": TABLE_PAGE,
+  "/prescript": prescriptPage(),
+};
 function pageFor(path: string, requests: number): string {
-  const fixed = path === "/never" ? moving() : widePage(path);
+  if (path === "/never") return movingPage();
+  const fixed = FIXED_PAGES[path];
   if (fixed !== undefined) return fixed;
-  return path === "/flip"
-    ? `${NARROW}<div style="width: ${String(120 + requests * 40)}px; height: 20px"></div></body></html>`
-    : PAGE('<div class="box"></div>');
+  return path === "/flip" ? flipPage(requests) : PAGE('<div class="box"></div>');
 }
 function serve(): Promise<string> {
   let requests = 0;
@@ -90,10 +102,10 @@ function answerOf(text: string): Answer {
   if (!isAnswer(parsed)) throw new Error("the driver's answer is not cells");
   return parsed;
 }
-function contextFor(dir: string, exempt: readonly ExemptSelector[] = []): LayerContext {
+function contextFor(dir: string): LayerContext {
   return {
     cwd: dir,
-    config: cfg({ class: "web-app", rendered: { reducedMotion: false, exempt } }),
+    config: cfg({ class: "web-app" }),
     base: "origin/main",
     enforce: "hard",
     env: process.env,
@@ -112,22 +124,23 @@ interface Run {
   readonly stderr: string;
 }
 /** Serves the fixtures, writes the request and spawns the driver asynchronously, so the server keeps answering. */
-async function drive(cells: readonly Cell[], exempt: readonly ExemptSelector[] = []): Promise<Run> {
+async function drive(cells: readonly Cell[]): Promise<Run> {
   const origin = await serve();
   const dir = project();
-  const context = contextFor(dir, exempt);
+  const context = contextFor(dir);
   const report = join(context.outDir, "rendered", "report.json");
   const request = writeRequest(context, driverRequest(context, origin, cells, settle, report));
   const result = await realExec(
     process.execPath,
     [join(import.meta.dirname, "drive.mjs"), request],
-    { cwd: dir, env: process.env, timeoutMs: 180_000 },
+    {
+      cwd: dir,
+      env: process.env,
+      timeoutMs: 180_000,
+    },
   );
   return { report, code: result.code, stdout: result.stdout, stderr: result.stderr };
 }
-/** The widest element a cell's first render recorded: the one W-46 would name. */
-const firstOverflow = (report: RenderReport, index: number): OverflowRow | undefined =>
-  report.cells[index]?.renders[0]?.overflow[0];
 const attribute: CellTheme = { mechanism: "attribute", name: "data-theme", scheme: "dark" };
 describe.skipIf(insideStryker)("G1 the render driver", () => {
   it("settles a page, refuses one that never stops moving, and catches two renders that differ", async () => {
@@ -153,22 +166,64 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(text).toContain('"renders"');
     expect(text).toContain('"fonts": "loaded"');
   }, 180_000);
-  it("records what reaches past a 320 px viewport, and the selector that exempts it", async () => {
-    const run = await drive(
-      [
-        { route: "/wide", width: 320, height: 900, reducedMotion: false },
-        { route: "/table", width: 320, height: 900, reducedMotion: false },
-      ],
-      [{ selector: "table", reason: "a data table may scroll sideways" }],
-    );
+  it("applies the theme before the page's own script runs, for attribute and class, and media through the context", async () => {
+    const run = await drive([
+      { route: "/prescript", width: 640, height: 480, reducedMotion: false },
+      {
+        route: "/prescript",
+        width: 640,
+        height: 480,
+        reducedMotion: false,
+        theme: { mechanism: "attribute", name: "data-theme", scheme: "light" },
+      },
+      {
+        route: "/prescript",
+        width: 640,
+        height: 480,
+        reducedMotion: false,
+        theme: { mechanism: "attribute", name: "data-theme", scheme: "dark" },
+      },
+      {
+        route: "/prescript",
+        width: 640,
+        height: 480,
+        reducedMotion: false,
+        theme: { mechanism: "class", name: "theme", scheme: "light" },
+      },
+      {
+        route: "/prescript",
+        width: 640,
+        height: 480,
+        reducedMotion: false,
+        theme: { mechanism: "class", name: "theme", scheme: "dark" },
+      },
+      {
+        route: "/prescript",
+        width: 640,
+        height: 480,
+        reducedMotion: false,
+        theme: { mechanism: "media", name: "color-scheme", scheme: "dark" },
+      },
+    ]);
     expect(run.code, run.stderr).toBe(0);
-    const parsed: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    expect(isReport(parsed)).toBe(true);
-    if (!isReport(parsed)) return;
-    const block = firstOverflow(parsed, 0);
-    expect(block).toMatchObject({ selector: "div.gallery", exempt: null });
-    expect(block?.right ?? 0).toBeGreaterThanOrEqual(400);
-    expect(firstOverflow(parsed, 1)).toMatchObject({ selector: "table", exempt: "table" });
+    expect(answerOf(run.stdout).cells.map((cell) => cell.agreed)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    // The report holds two renders a cell, so every second hash is the first render of the next cell.
+    const renders = [...readFileSync(run.report, "utf8").matchAll(/"hash": (\d+)/g)].map((match) =>
+      Number(match[1]),
+    );
+    expect(renders).toHaveLength(12);
+    const hashes = renders.filter((_hash, index) => index % 2 === 0);
+    const baseline = hashes[0];
+    expect(baseline).toBeDefined();
+    for (const hash of hashes.slice(1)) expect(hash).not.toBe(baseline);
+    expect(new Set(hashes).size).toBe(6);
   }, 180_000);
   it("applies an attribute theme before the page loads, so its layout differs from the same page without one", async () => {
     const run = await drive([
@@ -180,9 +235,8 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
       true,
       true,
     ]);
-    const hashes = [...readFileSync(run.report, "utf8").matchAll(/"hash": (\d+)/g)].map(
-      (match) => match[1],
-    );
+    const text = readFileSync(run.report, "utf8");
+    const hashes = [...text.matchAll(/"hash": (\d+)/g)].map((match) => match[1]);
     expect(new Set(hashes).size).toBe(2);
     expect(hashes[0]).toBe(hashes[1]);
     expect(hashes[0]).not.toBe(hashes[2]);

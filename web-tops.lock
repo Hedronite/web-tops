@@ -10,8 +10,11 @@
 "@stryker-mutator/core": 10.1.1
 "@stryker-mutator/typescript-checker": 10.1.1
 "@stryker-mutator/vitest-runner": 10.1.1
+"@types/culori": 4.0.1
+"@types/pngjs": 6.0.5
 "@vitest/coverage-v8": 5.1.0
 "@vitest/eslint-plugin": 1.6.28
+culori: 4.0.2
 dependency-cruiser: 18.8.0
 eslint: 10.15.0
 eslint-plugin-astro: 3.2.1
@@ -21,6 +24,8 @@ fast-check: 4.10.2
 html-validate: 11.21.1
 knip: 6.45.1
 node: ^22.23.4 || ^24.15.0 || >=26
+pixelmatch: 8.0.0
+pngjs: 7.0.0
 postcss-html: 2.0.1
 prettier: 3.10.1
 publint: 0.3.25
