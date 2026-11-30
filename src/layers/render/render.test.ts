@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { cfg, tempProject } from "../../gate/testkit.ts";
@@ -210,6 +210,66 @@ describe("G1 the rendered layer", () => {
     );
     expect(unstartable.verdict).toBe("fail");
     expect(unstartable.findings[0]?.rule).toBe("tool-missing");
+  });
+  it("fails an answer that is not a cell per request: a missing list, and a cell with no verdict", async () => {
+    const target = site(["/"]);
+    installPlaywright(target.dir);
+    const noList = await renderLayer().run(
+      contextFor(target, driver({ code: 0, stdout: '{"cells":"nope"}', writeReport: true }).exec),
+    );
+    expect(noList.findings[0]?.rule).toBe("render-unreadable");
+    const noVerdict = await renderLayer().run(
+      contextFor(
+        target,
+        driver({ code: 0, stdout: '{"cells":[{"status":200}]}', writeReport: true }).exec,
+      ),
+    );
+    expect(noVerdict.findings[0]?.rule).toBe("render-unreadable");
+  });
+  it("fails an answer whose cell count is not the matrix's", async () => {
+    const target = site(["/"]);
+    installPlaywright(target.dir);
+    const result = await renderLayer().run(
+      contextFor(target, driver({ code: 0, stdout: agreedFor(1), writeReport: true }).exec),
+    );
+    expect(result.verdict).toBe("fail");
+    expect(result.findings[0]?.rule).toBe("render-cell-count");
+    expect(result.findings[0]?.message).toBe("the render driver answered 1 cells of 2");
+  });
+  it("fails on a build that did not run, without starting the driver", async () => {
+    const target = site(["/"]);
+    installPlaywright(target.dir);
+    const commands: string[] = [];
+    const exec: Exec = (command) => {
+      commands.push(command);
+      return Promise.resolve({ code: 1, stdout: "", stderr: "boom" });
+    };
+    const context = contextFor(target, exec);
+    const result = await renderLayer().run({
+      ...context,
+      config: cfg({
+        class: "web-app",
+        routes: target.pages,
+        build: { command: "exit 1", dir: "dist" },
+      }),
+      artifacts: new Map(),
+    });
+    expect(result.verdict).toBe("fail");
+    expect(result.reason).toContain('build command "exit 1" failed');
+    expect(commands).toEqual(["sh"]);
+  });
+  it("fails when the built directory itself is missing", async () => {
+    const target = site(["/"]);
+    installPlaywright(target.dir);
+    rmSync(join(target.dir, "dist"), { recursive: true, force: true });
+    const result = await renderLayer().run(
+      contextFor(target, driver({ code: 0, stdout: agreedFor(0), writeReport: true }).exec),
+    );
+    expect(result).toMatchObject({
+      verdict: "fail",
+      reason: "the built directory is missing",
+    });
+    expect(result.findings[0]?.rule).toBe("build-missing-dist");
   });
   it("fails when the project's Playwright is missing, without starting a driver", async () => {
     const target = site(["/"]);
