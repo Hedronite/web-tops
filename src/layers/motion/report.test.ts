@@ -130,6 +130,14 @@ describe("the motion report guard", () => {
     expect(isReport(withMedia({ backend: 7 }))).toBe(false);
     expect(isReport(withMedia({ adapter: "none" }))).toBe(false);
   });
+  it("requires the fields the window always writes, one at a time", () => {
+    const cappedNotFlag = { ...facts, media: [{ ...facts.media[0], capped: "yes" }] };
+    expect(isReport(cell(cappedNotFlag))).toBe(false);
+    const noSelector = { ...facts, regions: [{ changed: true, allow: null }] };
+    expect(isReport(cell(noSelector))).toBe(false);
+    const noRunning = { ...facts, runningAtEnd: undefined };
+    expect(isReport(cell(noRunning))).toBe(false);
+  });
   it("accepts a canvas past the cap, and refuses a region that is not a region", () => {
     const capped = {
       ...facts,
