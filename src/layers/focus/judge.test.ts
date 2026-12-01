@@ -258,7 +258,35 @@ describe("G3 W-45 focus", () => {
     });
     expect(judged.verdict).toBe("not-evaluated");
     expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
-      "inline !important caret-color on input#pin; the caret cannot be hidden without writing to the page",
+      "the caret could not be hidden on input#pin",
+    );
+  });
+  it("is not-evaluated when focus sat inside a closed root, naming the host", () => {
+    const hidden = {
+      returned: false,
+      trap: false,
+      tabs: 1,
+      first: null,
+      closedShadow: "div#host",
+      elements: [],
+    };
+    const judged = judgeFocus({
+      version: 1,
+      cells: [
+        {
+          route: "/panel",
+          width: 1280,
+          status: 200,
+          agreed: true,
+          reducedMotion: false,
+          theme: null,
+          focus: hidden,
+        },
+      ],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus is inside a closed shadow root of div#host",
     );
   });
   it("is not-evaluated when a walk failed, with the walk's own message", () => {

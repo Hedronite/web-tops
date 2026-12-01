@@ -58,10 +58,18 @@ const leftTabOrder = (cell: FocusCell, facts: FocusFacts): string =>
   `${where(cell)}: focus left the tab order after ${String(facts.orphanedAfter)}`;
 const stopped = (cell: FocusCell, facts: FocusFacts): string | undefined => {
   if (facts.frame !== undefined) return metFrame(cell, facts);
+  if (facts.closedShadow !== undefined) return closedShadow(cell, facts.closedShadow);
+  return endedEarly(cell, facts);
+};
+/** The endings that are not about a frame or a closed root: a refused refocus, a left tab order, or the walk itself. */
+const endedEarly = (cell: FocusCell, facts: FocusFacts): string | undefined => {
   if (facts.refocusLost !== undefined) return lostRefocus(cell, facts);
   if (facts.orphanedAfter !== undefined) return leftTabOrder(cell, facts);
   return untrapped(cell, facts);
 };
+/** Focus sat on a shadow host whose root is closed: the element inside cannot be read, so nothing is decided. */
+const closedShadow = (cell: FocusCell, host: string): string =>
+  `${where(cell)}: focus is inside a closed shadow root of ${host}`;
 /** A walk that met no frame: a return decides nothing, and the other endings say why. */
 function untrapped(cell: FocusCell, facts: FocusFacts): string | undefined {
   if (facts.returned) return undefined;
@@ -110,8 +118,7 @@ function missingBlocks(report: FocusReport): readonly string[] {
 function blockedCarets(cells: readonly FocusCell[]): readonly string[] {
   return cells.flatMap((cell) =>
     (cell.focus?.caretBlocked ?? []).map(
-      (path) =>
-        `${where(cell)}: inline !important caret-color on ${path}; the caret cannot be hidden without writing to the page`,
+      (path) => `${where(cell)}: the caret could not be hidden on ${path}`,
     ),
   );
 }

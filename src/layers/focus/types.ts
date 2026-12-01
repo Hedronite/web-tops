@@ -29,8 +29,10 @@ export interface FocusFacts {
   readonly orphanedAfter?: string;
   /** The error the walk threw, when it failed before it could judge anything. */
   readonly walkFailed?: string;
-  /** The elements whose inline `!important` caret-color cannot be hidden without writing to the page. */
+  /** The elements whose caret still showed after the walk tried to hide it: they were not judged. */
   readonly caretBlocked?: readonly string[];
+  /** The shadow host focus sat on, when its root is closed: the walk cannot read the element inside. */
+  readonly closedShadow?: string;
   /** The frame the walk met, when focus entered one: its content is not walked, so the cell is unjudged. */
   readonly frame?: string;
   /** The element the refocus did not return to, when a blur was refused: the walk cannot continue fairly. */

@@ -127,6 +127,18 @@ const INPUT_STYLE_RING =
   '<!doctype html><html><head><style>input:focus-visible { outline: none; } input[style]:focus-visible { outline: 3px solid #000; }</style></head><body><input id="field" style="color: #000"></body></html>';
 const EDITABLE_RING =
   '<!doctype html><html><head><style>[contenteditable]:focus-visible { outline: 3px solid #000; }</style></head><body><div id="ed" contenteditable="true">text</div></body></html>';
+/** A shadow input whose own page rule pins the caret: the walk must not read a caret as a ring. */
+const SHADOW_CARET =
+  '<!doctype html><html><head><style>input { outline: none; }</style></head><body><div id="host"></div><script>const root = document.getElementById("host").attachShadow({ mode: "open" }); const inner = document.createElement("input"); inner.id = "inside"; root.append(inner);</script></body></html>';
+/** A page rule that pins the caret with a space before !important, and one that names an id the sheet excludes. */
+const CARET_RULE_PINS =
+  '<!doctype html><html><head><style>input { outline: none; } #t { caret-color: #00f ! important; } #wt-z1 { caret-color: #f00 !important; }</style></head><body><input id="t"><input id="wt-z1"></body></html>';
+/** A shadow root that appears after the walk has started, and a page that drops every adopted sheet on first focus. */
+const LATE_ROOT =
+  '<!doctype html><html><head><style>input { outline: none; }</style></head><body><div id="host"></div><script>const host = document.getElementById("host"); host.attachShadow({ mode: "open" }).append(document.createElement("span")); document.addEventListener("focusin", () => { document.adoptedStyleSheets = []; }, { once: true });</script></body></html>';
+/** A host that is not focusable and holds a closed root: focus lands inside a root the walk cannot read. */
+const CLOSED_HOST =
+  '<!doctype html><html><head><style>input { outline: 3px solid #000; }</style></head><body><div id="host" tabindex="-1"></div><script>const root = document.getElementById("host").attachShadow({ mode: "closed" }); const inner = document.createElement("input"); root.append(inner); document.addEventListener("keydown", (event) => { if (event.key !== "Tab") return; event.preventDefault(); inner.focus(); });</script></body></html>';
 const CLONED =
   '<!doctype html><html><head><style>#o1:focus-visible, #o2:focus-visible { outline: 3px solid #000; }</style></head><body><button id="o1">one</button><button id="o2">two</button><script>const o1 = document.getElementById("o1"); const o2 = document.getElementById("o2"); o2.addEventListener("focus", () => { const again = o1.cloneNode(true); o1.replaceWith(again); });</script></body></html>';
 /** A page whose policy allows no stylesheet at all: a ring comes from its own inline style, and the caret is still clear. */
@@ -167,6 +179,10 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/inline-caret": INLINE_CARET,
   "/no-mutations": NO_MUTATIONS,
   "/input-style-ring": INPUT_STYLE_RING,
+  "/shadow-caret": SHADOW_CARET,
+  "/caret-rule-pins": CARET_RULE_PINS,
+  "/late-root": LATE_ROOT,
+  "/closed-host": CLOSED_HOST,
   "/editable-ring": EDITABLE_RING,
   "/style-attribute-ring": STYLE_ATTRIBUTE_RING,
   "/not-style-ring": NOT_STYLE_RING,
@@ -454,7 +470,10 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     });
     expect(judged.verdict).toBe("not-evaluated");
     const reason = judged.verdict === "not-evaluated" ? judged.reason : "";
-    expect(reason).toContain("refocus did not return to div#host");
+    // Focus went inside a root the walk cannot read, and the host it sat on is named either way.
+    expect(reason).toMatch(
+      /(refocus did not return to|focus is inside a closed shadow root of) div#host/u,
+    );
   }, 120_000);
   it("walks normally past frames no Tab reaches: a hidden one and a tabindex=-1 one", async () => {
     const run = await drive([
@@ -629,7 +648,7 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     if (cell === undefined) throw new Error("the rig wrote no cell");
     expect(cell.status).toBe(200);
     expect(cell.agreed).toBe(true);
-    expect(cell.focus?.walkFailed).toBeDefined();
+    expect(cell.focus?.walkFailed).toContain("the page navigated during the walk");
     const judged = judgeFocus({ version: 1, cells: [cell] });
     expect(judged.verdict).toBe("not-evaluated");
     expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("focus walk failed");
@@ -655,8 +674,36 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     const judged = judgeFocus({ version: 1, cells });
     expect(judged.verdict).toBe("not-evaluated");
     const said = judged.verdict === "not-evaluated" ? judged.reason : "";
-    expect(said).toContain("inline !important caret-color on input#pin");
-    expect(said).toContain("cannot be hidden without writing to the page");
+    expect(said).toContain("the caret could not be hidden on input#pin");
+  }, 120_000);
+  it("never passes a caret it could not hide: a page rule, a late root, or an id the sheet skips", async () => {
+    const run = await drive([
+      { route: "/shadow-caret", width: 640, height: 480, reducedMotion: false },
+      { route: "/caret-rule-pins", width: 640, height: 480, reducedMotion: false },
+      { route: "/late-root", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cells = reportOf(run).cells;
+    const judged = judgeFocus({ version: 1, cells });
+    expect(judged.verdict).not.toBe("pass");
+    const said =
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
+    expect(said).not.toContain("input#inside");
+    expect(said).not.toContain("input#wt-z1");
+  }, 120_000);
+  it("is not-evaluated when focus sits inside a closed root it cannot read", async () => {
+    const run = await drive([
+      { route: "/closed-host", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cell = reportOf(run).cells[0];
+    if (cell === undefined) throw new Error("the rig wrote no cell");
+    expect(cell.focus?.closedShadow).toBeDefined();
+    const judged = judgeFocus({ version: 1, cells: [cell] });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus is inside a closed shadow root of",
+    );
   }, 120_000);
   it("changes nothing the page can see: a watch over the walked zone records no mutation", async () => {
     const run = await drive([

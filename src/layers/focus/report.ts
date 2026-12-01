@@ -59,11 +59,11 @@ const trapIndexOk = (value: unknown): boolean => {
   const found = field(value, "trapIndex");
   return found === undefined || typeof found === "number";
 };
-const textNamesOk = (value: unknown): boolean =>
-  namedText(value, "frame") &&
-  namedText(value, "refocusLost") &&
-  namedText(value, "orphanedAfter") &&
-  namedText(value, "walkFailed");
+const walkNamesOk = (value: unknown): boolean =>
+  namedText(value, "frame") && namedText(value, "refocusLost") && namedText(value, "orphanedAfter");
+const failedNamesOk = (value: unknown): boolean =>
+  namedText(value, "closedShadow") && namedText(value, "walkFailed");
+const textNamesOk = (value: unknown): boolean => walkNamesOk(value) && failedNamesOk(value);
 const namedOk = (value: unknown): boolean =>
   startsOk(value) && trapOk(value) && trapIndexOk(value) && textNamesOk(value);
 /** A cell either carries a focus block the walk wrote, or carries none at all. */

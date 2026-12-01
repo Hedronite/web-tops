@@ -57,6 +57,10 @@ describe("G3 the render report is read strictly for focus", () => {
     expect(isReport(focusWith({ caretBlocked: "input#pin" }))).toBe(false);
     expect(isReport(focusWith({ caretBlocked: [1] }))).toBe(false);
   });
+  it("accepts the host a closed root was met on, and refuses a host that is not text", () => {
+    expect(isReport(focusWith({ closedShadow: "div#host" }))).toBe(true);
+    expect(isReport(focusWith({ closedShadow: 5 }))).toBe(false);
+  });
   it("refuses a walk failure that is not text, so a failed walk is never silently read as fine", () => {
     expect(isReport(focusWith({ walkFailed: 5 }))).toBe(false);
     expect(isReport(focusWith({ walkFailed: "CSS.escape is not a function" }))).toBe(true);

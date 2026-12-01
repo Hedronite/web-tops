@@ -253,10 +253,11 @@ const focusedNow = (page) =>
     const node = found.node;
     const rect = node.getBoundingClientRect();
     const style = getComputedStyle(node);
-    const inline = node.getAttribute("style") ?? "";
+    // A host the browser can focus itself holds focus on its own element; one that cannot has delegated it inside.
+    const focusable = node.tabIndex >= 0 || node.isContentEditable === true;
     return {
       kind: "element",
-      caretBlocked: /caret-color\s*:[^;]*!important/iu.test(inline),
+      closed: !focusable,
       path: globalThis.__wt.name(node),
       index: globalThis.__wt.index(node),
       frame: globalThis.__wt.isFrame(node, tags),
@@ -322,9 +323,14 @@ const stepOf = (now, state) => reachedStep(now, state);
 /** What a reached element does to the walk: a frame ends it, a return ends it, a repeat is a trap. */
 function reachedStep(now, state) {
   if (now.frame) return "frame";
+  if (now.closed === true) return "closed";
+  return orderStep(now, state);
+}
+/** What an element that is not a frame or a closed root does to the walk: a return, a trap, or nothing. */
+const orderStep = (now, state) => {
   if (sameElement(now.index, state.firstIndex)) return "returned";
   return sameElement(now.index, state.previousIndex) ? "trap" : "continue";
-}
+};
 /** One measured element joins the walk: the first one becomes the start the return is looked for. */
 function record(state, element, index) {
   state.elements.push({ ...element, index });
@@ -341,6 +347,11 @@ const whereOf = (now) => (now === null ? null : now.path);
 const endedAt = (state, step, where) => ({ state, step, ...(where === null ? {} : { where }) });
 
 /** Adopt one constructed sheet into every root, so the caret is hidden without a node, an attribute or a style write. */
+/**
+ * Hide the caret, and verify it rather than assume it: one constructed sheet is adopted into the document and into
+ * every open shadow root reachable right now (late roots included), and each root's list is remembered as it was, so
+ * the finally can put it back exactly.
+ */
 const adoptCaretSheet = (page) =>
   page.evaluate((rule) => {
     const sheet = new globalThis.CSSStyleSheet();
@@ -354,34 +365,80 @@ const adoptCaretSheet = (page) =>
       }
     };
     walk(document);
-    for (const root of roots) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
-    globalThis.__wtCaret = { sheet, roots };
+    const kept = globalThis.__wtCaret ?? { sheet, before: new Map() };
+    globalThis.__wtCaret = kept;
+    for (const root of roots) {
+      if (kept.before.has(root)) continue;
+      kept.before.set(root, [...root.adoptedStyleSheets]);
+      root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    }
   }, CARET_RULE);
-/** Take the sheet back out of every root, so the page is left as it was found. */
+/** Put every root's list back exactly as it was, and fail loudly when the page moved one: the walk writes nothing. */
 const removeCaretSheet = (page) =>
   page.evaluate(() => {
     const kept = globalThis.__wtCaret;
-    if (kept === undefined) return;
-    for (const root of kept.roots) {
-      root.adoptedStyleSheets = root.adoptedStyleSheets.filter((one) => one !== kept.sheet);
-    }
+    if (kept === undefined) return true;
+    const ours = (root, before) => {
+      const now = root.adoptedStyleSheets.filter((one) => one !== kept.sheet);
+      return now.length === before.length && now.every((one, at) => one === before[at]);
+    };
+    const restored = [...kept.before].every(([root, before]) => {
+      const same = ours(root, before);
+      root.adoptedStyleSheets = before;
+      return same;
+    });
     delete globalThis.__wtCaret;
+    return restored;
+  });
+/** Whether the element the walk is about to measure can show a caret, and whether that caret is still painted. */
+const caretState = (page) =>
+  page.evaluate(() => {
+    const found = globalThis.__wt.spot();
+    if (found.kind !== "element") return { kind: found.kind };
+    const node = found.node;
+    const caretFields = ["INPUT", "TEXTAREA", "SELECT"];
+    const editable = node.isContentEditable === true || caretFields.includes(node.tagName);
+    return {
+      kind: "element",
+      editable,
+      caret: globalThis.getComputedStyle(node).caretColor,
+    };
   });
 /** Walk the tab order once, measuring each element's focus indicator, and stop on a return, a trap, or the cap. */
 async function walkFocus(page) {
-  await adoptCaretSheet(page);
+  const startedAt = page.url();
+  let navigated = false;
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) navigated = true;
+  });
+  const moved = () => navigated || page.url() !== startedAt;
   const viewport = viewportOf(page);
   const state = { first: null, previous: null, elements: [], tabs: 0, caretBlocked: [] };
+  let walked;
   try {
-    for (let tab = 0; tab < FOCUS_MAX_TABS; tab += 1) {
-      await page.keyboard.press("Tab");
-      const ended = await tabOnce(page, state, viewport);
-      if (ended !== undefined) return ended;
-    }
-    return { state, step: "capped" };
+    walked = await tabs(page, state, viewport, moved);
   } finally {
-    await removeCaretSheet(page);
+    walked = { ...(walked ?? { state, step: "failed" }), restored: await removeCaretSheet(page) };
   }
+  if (walked.restored === false)
+    throw new Error("the walk could not restore the adopted stylesheet lists");
+  return walked;
+}
+/** Tab through the order until it returns, traps, caps, or the page navigates under it. */
+async function tabs(page, state, viewport, moved) {
+  for (let tab = 0; tab < FOCUS_MAX_TABS; tab += 1) {
+    const step = await tabStep(page, state, viewport, moved);
+    if (step !== undefined) return step;
+  }
+  return { state, step: "capped" };
+}
+/** One Tab and the step it took, or nothing when the walk goes on; a navigation wins over the step it interrupted. */
+async function tabStep(page, state, viewport, moved) {
+  await page.keyboard.press("Tab");
+  if (moved()) return { state, step: "navigated" };
+  const ended = await tabOnce(page, state, viewport);
+  if (moved()) return { state, step: "navigated" };
+  return ended;
 }
 /** The body holds focus after an element: the tab order was left, not wrapped. */
 const orphaned = (state) =>
@@ -401,10 +458,14 @@ async function settled(page, state, now, viewport) {
   if (step !== "continue") return endedAt(state, step, whereOf(now));
   return now === null ? undefined : measured(page, state, now, viewport);
 }
-/**
- * An element whose own inline style pins the caret with `!important`: the sheet cannot beat it, and writing to the page
- * to hide it is exactly what the walk must not do, so this element is not judged. The walk goes on.
- */
+/** True when a caret colour is painted: `transparent` computes to zero alpha, and so does `rgba(0, 0, 0, 0)`. */
+const painted = (colour) =>
+  colour !== "transparent" && !/^rgba\(\s*0,\s*0,\s*0,\s*0\s*\)$/u.test(colour);
+/** True when the focused element can show a caret and that caret is still painted: it cannot be read fairly. */
+async function caretShows(page) {
+  const seen = await caretState(page);
+  return seen.kind === "element" && seen.editable === true && painted(seen.caret);
+}
 function blocked(state, now) {
   state.caretBlocked.push(now.path);
   if (state.firstIndex === undefined) state.firstIndex = now.index;
@@ -415,7 +476,8 @@ function blocked(state, now) {
 }
 /** The pixels of one element, and its place in the walk unless the blur it needs was refused. */
 async function measured(page, state, now, viewport) {
-  if (now.caretBlocked === true) return blocked(state, now);
+  await adoptCaretSheet(page);
+  if (await caretShows(page)) return blocked(state, now);
   const pixels = await focusPixels(page, clipOf(now.box, viewport));
   // A blur the element refuses leaves focus somewhere else: the measurement is not the element's, so the walk ends.
   if ((await refocusIndex(page)) !== now.index) return endedAt(state, "refocus", now.path);
@@ -432,6 +494,7 @@ const NAMED_BY = new Map([
   ["trap", "trapAt"],
   ["refocus", "refocusLost"],
   ["frame", "frame"],
+  ["closed", "closedShadow"],
   ["orphaned", "orphanedAfter"],
 ]);
 function namedBy(walked) {
@@ -452,14 +515,25 @@ function failedWalk(error) {
 }
 /** The walk index a trap holds, when the walk ended in one: the judge filters that element out of the findings. */
 const trappedAt = (walked) => (walked.step === "trap" ? walked.state.previousIndex : undefined);
+/** The error a walk threw, named for what it is: a navigation under the walk is that, whatever the browser said. */
+function midWalk(error, stayed) {
+  return stayed ? error : new Error("the page navigated during the walk");
+}
 /** The focus block a cell carries: a walk, or the reasons it could not be walked. */
 async function focusFacts(page) {
+  const startedAt = page.url();
   let walked;
   try {
     walked = await walkFocus(page);
   } catch (error) {
-    return failedWalk(error);
+    return failedWalk(midWalk(error, page.url() === startedAt));
   }
+  if (walked.step === "navigated")
+    return failedWalk(new Error("the page navigated during the walk"));
+  return blockOf(walked);
+}
+/** The focus block a completed walk carries: its ending, its elements, and the names of what it met. */
+function blockOf(walked) {
   const { state } = walked;
   const trapIndex = trappedAt(walked);
   return {
