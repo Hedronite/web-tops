@@ -120,6 +120,40 @@ describe("G3 W-45 focus", () => {
       "/ at 320 CSS px: the keyboard reached no element; /about/ at 320 CSS px: focus stayed on a across two tabs, so the tab order was not walked",
     );
   });
+  it("does not count a trap's held element as a break, and still refuses a break it did measure", () => {
+    const held = { selector: "button#held", pixels: 0, outline: "none 0px", boxShadow: "none" };
+    const other = { selector: "a#one", pixels: 0, outline: "none 0px", boxShadow: "none" };
+    const ringed = { selector: "a#two", pixels: 40, outline: "solid 3px", boxShadow: "none" };
+    const trapped = {
+      returned: false,
+      trap: true,
+      tabs: 2,
+      first: "a#one",
+      trapAt: "button#held",
+      elements: [other, held],
+    };
+    const refused = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 1280, status: 200, agreed: true, focus: trapped }],
+    });
+    expect(refused.verdict).toBe("refuse");
+    expect(refused.findings).toHaveLength(1);
+    expect(refused.findings[0]?.message).toContain("a#one");
+    const clean = judgeFocus({
+      version: 1,
+      cells: [
+        {
+          route: "/",
+          width: 1280,
+          status: 200,
+          agreed: true,
+          focus: { ...trapped, elements: [ringed, held] },
+        },
+      ],
+    });
+    expect(clean.verdict).toBe("not-evaluated");
+    expect(clean.verdict === "not-evaluated" ? clean.reason : "").toContain("button#held");
+  });
   it("refuses when a break was measured and the walk then met a frame: a break outranks an ending", () => {
     const framed = {
       returned: false,
