@@ -14,6 +14,9 @@ const facts = (over: Partial<MotionFacts> = {}): MotionFacts => ({
   animations: [],
   raf: 0,
   pageChanged: false,
+  samples: 11,
+  regions: [],
+  runningAtEnd: false,
   media: [],
   ...over,
 });
@@ -41,17 +44,26 @@ describe("the motion judge", () => {
     expect(judged.verdict).toBe("pass");
     expect(judged.verdict === "pass" ? judged.note : "").toContain("painted, still");
   });
-  it("refuses a running animation, with reduce emulated named in the finding", () => {
-    const judged = judgeMotion({
-      version: 1,
-      cells: [cell(facts({ animations: [{ name: "slide", target: "div.mover", allow: null }] }))],
+  it("names a running animation as explanation, and lets the pixels decide", () => {
+    const moving = facts({
+      animations: [{ name: "slide", target: "div.mover", allow: null }],
+      regions: [{ selector: "div.mover", changed: true, allow: null }],
     });
+    const judged = judgeMotion({ version: 1, cells: [cell(moving)] });
     expect(judged.verdict).toBe("refuse");
-    expect(judged.findings[0]?.message).toContain("slide runs on div.mover with reduce emulated");
+    expect(judged.findings[0]?.message).toContain("div.mover changes");
+    const still = facts({ animations: [{ name: "slide", target: "div.mover", allow: null }] });
+    const explained = judgeMotion({ version: 1, cells: [cell(still)] });
+    expect(explained.verdict).toBe("pass");
+    expect(explained.verdict === "pass" ? explained.note : "").toContain("slide runs on div.mover");
   });
-  it("refuses a requestAnimationFrame loop only when the page changed", () => {
-    expect(verdictOf(facts({ raf: 120, pageChanged: true }))).toBe("refuse");
-    expect(verdictOf(facts({ raf: 120, pageChanged: false }))).toBe("pass");
+  it("refuses a visible change and passes a busy loop with none", () => {
+    expect(
+      verdictOf(
+        facts({ raf: 120, regions: [{ selector: "div.spin", changed: true, allow: null }] }),
+      ),
+    ).toBe("refuse");
+    expect(verdictOf(facts({ raf: 120, regions: [] }))).toBe("pass");
   });
   it("refuses a changing canvas and records its backend", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [moving] }))] });
@@ -220,14 +232,12 @@ describe("the motion judge", () => {
       "its loop runs over a region that stays flat",
     );
   });
-  it("refuses a painting loop only when callbacks ran, and names how many", () => {
-    expect(verdictOf(facts({ raf: 0, pageChanged: true }))).toBe("pass");
-    const judged = judgeMotion({
-      version: 1,
-      cells: [cell(facts({ raf: 3, pageChanged: true }))],
-    });
-    expect(judged.verdict).toBe("refuse");
-    expect(judged.findings[0]?.message).toContain("3 requestAnimationFrame callbacks painted");
+  it("counts a rAF loop as explanation, with no change in the pixels", () => {
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({ raf: 3, regions: [] }))] });
+    expect(judged.verdict).toBe("pass");
+    expect(judged.verdict === "pass" ? judged.note : "").toContain(
+      "3 requestAnimationFrame callbacks",
+    );
   });
   it("names the backend and its adapter parts, and the rule, in the finding it refuses with", () => {
     const webgpu = {

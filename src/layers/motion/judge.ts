@@ -43,18 +43,26 @@ const adapterMissing = (media: MotionMedia): boolean =>
   media.backend === "webgpu" && (media.adapter ?? null) === null;
 /** A canvas with no adapter, or a region that never painted, decides nothing: its frames are missing, not still. */
 function unjudgeable(media: MotionMedia): string | undefined {
-  if (adapterMissing(media)) return `${media.selector} holds a webgpu context with no adapter`;
-  if (media.painted) return undefined;
+  const missing = missingReason(media);
+  if (missing !== undefined || media.painted) return missing;
   const how = media.changed ? "its loop runs over a region that stays flat" : "its region is flat";
   return `${media.selector} never painted: ${how}`;
 }
-/** A media element that changes across the window with reduce emulated moves, unless its acknowledgement allows it. */
+/** The reasons a media element's frames say nothing at all. */
+function missingReason(media: MotionMedia): string | undefined {
+  if (media.capped === true) return `${media.selector} is past the cap the window watches`;
+  return adapterMissing(media)
+    ? `${media.selector} holds a webgpu context with no adapter`
+    : undefined;
+}
+/** A media element whose own frames moved is refused with its backend, unless its acknowledgement allows it. */
 function mediaBreaks(
   cell: MotionCell,
   media: MotionMedia,
   windowMs: number,
 ): readonly RawFinding[] {
-  if (!media.changed || acked(media.allow) || unjudgeable(media) !== undefined) return [];
+  const moves = media.changed && !acked(media.allow) && unjudgeable(media) === undefined;
+  if (!moves) return [];
   return [
     refusal(
       cell,
@@ -63,29 +71,35 @@ function mediaBreaks(
   ];
 }
 /** A running animation with reduce emulated moves, unless its acknowledgement allows it. */
-function animationBreaks(cell: MotionCell): readonly RawFinding[] {
-  return animationsOf(cell).flatMap((animation) =>
-    acked(animation.allow)
-      ? []
-      : [refusal(cell, `${animation.name} runs on ${animation.target} with reduce emulated`)],
+/** Running animations are explanation: a note names them, and the pixels decide. */
+function animationNotes(cell: MotionCell): readonly string[] {
+  return animationsOf(cell).map(
+    (animation) =>
+      `${where(cell)}: ${animation.name} runs on ${animation.target} with reduce emulated${acked(animation.allow) ? ", acknowledged" : ""}`,
   );
 }
 /** A requestAnimationFrame loop that painted, with reduce emulated, is the cell moving under its own script. */
-function rafBreaks(cell: MotionCell): readonly RawFinding[] {
+/** A rAF count is explanation too: it is named, and the sampled pixels decide. */
+const rafNote = (cell: MotionCell): string | undefined => {
   const facts = cell.motion;
-  if (facts === undefined || facts.raf <= 0 || !facts.pageChanged) return [];
-  return [
-    refusal(
-      cell,
-      `${String(facts.raf)} requestAnimationFrame callbacks painted with reduce emulated`,
-    ),
-  ];
-}
+  if (facts === undefined || facts.raf <= 0) return undefined;
+  return `${where(cell)}: ${String(facts.raf)} requestAnimationFrame callbacks with reduce emulated`;
+};
 const cellBreaks = (cell: MotionCell): readonly RawFinding[] => [
-  ...animationBreaks(cell),
+  ...regionBreaks(cell),
   ...mediaOf(cell).flatMap((media) => mediaBreaks(cell, media, windowOf(cell))),
-  ...rafBreaks(cell),
 ];
+/** A region that changed in the last step of the window moves, unless an allowlist entry covers it. */
+function regionBreaks(cell: MotionCell): readonly RawFinding[] {
+  return (factsOf(cell)?.regions ?? [])
+    .filter((region) => region.changed && !acked(region.allow))
+    .map((region) =>
+      refusal(
+        cell,
+        `${region.selector} changes across the last ${String(windowOf(cell))} ms with reduce emulated`,
+      ),
+    );
+}
 /** The elements a cell watched that were painted and stayed still. */
 const stillOnes = (cell: MotionCell): readonly MotionMedia[] =>
   mediaOf(cell).filter((media) => media.painted && !media.changed);
@@ -119,7 +133,7 @@ const allowedNote = (cell: MotionCell): string | undefined => {
 /** The note a verdict carries: what stayed still, and what the allowlist allowed. */
 function noteOf(cells: readonly MotionCell[]): string {
   const notes = cells
-    .flatMap((cell) => [stillNote(cell), allowedNote(cell)])
+    .flatMap((cell) => [stillNote(cell), allowedNote(cell), ...animationNotes(cell), rafNote(cell)])
     .filter((note): note is string => note !== undefined);
   if (notes.length > 0) return notes.join("; ");
   const windows = cells.flatMap((cell) =>

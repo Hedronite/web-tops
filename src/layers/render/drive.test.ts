@@ -202,6 +202,22 @@ const CANVAS_CHANGES =
 /** A canvas whose loop runs while it paints only its clear colour: a frame loop over a flat region never painted. */
 const CANVAS_FLAT =
   '<!doctype html><html><body><canvas id="flat" width="200" height="120"></canvas><script>const c = document.getElementById("flat"); const g = c.getContext("2d"); const step = () => { g.clearRect(0, 0, 200, 120); requestAnimationFrame(step); }; requestAnimationFrame(step);</script></body></html>';
+/** A page whose only motion is invisible to a two-frame window: a timer that steps a width, a shadow-root animation, and SMIL. */
+const TIMED =
+  '<!doctype html><html><head><style>.step { height: 20px; background: #333; width: 40px; }</style></head><body><div class="step" id="step"></div><script>let width = 40; setInterval(() => { width = width === 40 ? 200 : 40; document.getElementById("step").style.width = width + "px"; }, 500);</script></body></html>';
+const SHADOW_ANIM =
+  '<!doctype html><html><head></head><body><div id="host"></div><script>const root = document.getElementById("host").attachShadow({ mode: "open" }); const style = document.createElement("style"); style.textContent = "@keyframes grow { from { width: 40px; } to { width: 200px; } } .mover { height: 20px; background: #333; width: 40px; animation: grow 1s linear infinite alternate; }"; const box = document.createElement("div"); box.className = "mover"; root.append(style, box);</script></body></html>';
+const SMIL =
+  '<!doctype html><html><body><svg width="240" height="40"><rect id="bar" x="0" y="0" width="40" height="30" fill="#333"><animate attributeName="x" values="0;200;0" dur="1s" repeatCount="indefinite"/></rect></svg></body></html>';
+/** Nine canvases that all repaint: the ninth is past the cap, so it is named rather than dropped. */
+const NINE_CANVASES =
+  '<!doctype html><html><body><script>for (let index = 0; index < 9; index += 1) { const canvas = document.createElement("canvas"); canvas.id = `c${index}`; canvas.width = 60; canvas.height = 20; document.body.append(canvas); const g = canvas.getContext("2d"); let tick = 0; setInterval(() => { tick += 1; g.fillStyle = tick % 2 === 0 ? "#333" : "#999"; g.fillRect(0, 0, 60, 20); }, 200); }</script></body></html>';
+/** A one-shot animation that finishes inside the window: it ends still, so it moves nothing by the end. */
+const ONE_SHOT =
+  '<!doctype html><html><head><style>@keyframes once { from { width: 40px; } to { width: 200px; } } .mover { height: 20px; background: #333; animation: once 600ms ease-out 1 800ms; }</style></head><body><div class="mover"></div></body></html>';
+/** A webgl canvas that paints and keeps painting: its content box is the fallback painted test. */
+const WEBGL_PAINT =
+  '<!doctype html><html><body><canvas id="gl" width="60" height="40"></canvas><script>const canvas = document.getElementById("gl"); const g = canvas.getContext("webgl"); let tick = 0; const draw = () => { tick += 1; g.clearColor(0.2, 0.2, 0.2, 1); g.clear(g.COLOR_BUFFER_BIT); g.enable(g.SCISSOR_TEST); g.scissor(0, 0, tick % 2 === 0 ? 20 : 40, 40); g.clearColor(0.9, 0.9, 0.9, 1); g.clear(g.COLOR_BUFFER_BIT); g.disable(g.SCISSOR_TEST); requestAnimationFrame(draw); }; requestAnimationFrame(draw);</script></body></html>';
 const MOTION_CELLS: readonly Cell[] = [
   { route: "/css-loop", width: 640, height: 480, reducedMotion: true },
   { route: "/raf-paint", width: 640, height: 480, reducedMotion: true },
@@ -214,9 +230,21 @@ const NO_MOTION: MotionFacts = {
   animations: [],
   raf: 0,
   pageChanged: false,
+  samples: 0,
+  regions: [],
+  runningAtEnd: false,
   media: [],
 };
 /** The motion blocks the rig wrote, read through the guard so a mistyped block fails here first. */
+/** One verdict per motion block, each judged on its own cell. */
+const verdictsOf = (blocks: readonly MotionFacts[]): readonly string[] =>
+  blocks.map(
+    (motion) =>
+      judgeMotion({
+        version: 1,
+        cells: [{ route: "/", width: 640, status: 200, agreed: true, reducedMotion: true, motion }],
+      }).verdict,
+  );
 const motionBlocks = (report: unknown): readonly MotionFacts[] =>
   isMotionReport(report)
     ? report.cells.flatMap((cell) => (cell.motion === undefined ? [] : [cell.motion]))
@@ -253,6 +281,12 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/canvas-still": CANVAS_STILL,
   "/canvas-changes": CANVAS_CHANGES,
   "/canvas-flat": CANVAS_FLAT,
+  "/timed": TIMED,
+  "/shadow-anim": SHADOW_ANIM,
+  "/smil": SMIL,
+  "/nine-canvases": NINE_CANVASES,
+  "/one-shot": ONE_SHOT,
+  "/webgl-paint": WEBGL_PAINT,
   "/never": movingPage(),
   "/wide": WIDE_PAGE,
   "/table": TABLE_PAGE,
@@ -527,6 +561,41 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(judged.map((one) => one.verdict)).toEqual(["refuse", "pass", "not-evaluated"]);
     expect(judged[0]?.findings[0]?.message).toContain("a#one shows no visible focus indicator");
   }, 180_000);
+  it("refuses the motion a two-frame window could not see, and passes the one that ends still", async () => {
+    const run = await drive([
+      { route: "/timed", width: 640, height: 480, reducedMotion: true },
+      { route: "/shadow-anim", width: 640, height: 480, reducedMotion: true },
+      { route: "/smil", width: 640, height: 480, reducedMotion: true },
+      { route: "/one-shot", width: 640, height: 480, reducedMotion: true },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    const blocks = motionBlocks(report);
+    expect(verdictsOf(blocks)).toEqual(["refuse", "refuse", "refuse", "pass"]);
+    expect(blocks[0]?.samples).toBe(11);
+  }, 240_000);
+  it("names a canvas past the cap, so it is not dropped", async () => {
+    const run = await drive([
+      { route: "/nine-canvases", width: 640, height: 480, reducedMotion: true },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    const [first] = motionBlocks(report);
+    if (first === undefined) throw new Error("the rig wrote no motion block");
+    const capped = first.media.filter((one) => one.capped === true).map((one) => one.selector);
+    expect(capped).toContain("canvas#c8");
+    // Eight canvases visibly change, so the verdict is refuse; c8 is named in the block, never dropped.
+    expect(verdictsOf([first])).toEqual(["refuse"]);
+  }, 240_000);
+  it("reads a webgl canvas that paints through its content box", async () => {
+    const run = await drive([
+      { route: "/webgl-paint", width: 640, height: 480, reducedMotion: true },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    const gl = motionBlocks(report)[0]?.media[0];
+    expect(gl).toMatchObject({ backend: "webgl", painted: true });
+  }, 240_000);
   it("watches a 2 s window under reduce: a CSS loop, a rAF paint and a changing canvas refuse, a still canvas passes, a flat one is not evaluated", async () => {
     const run = await drive(MOTION_CELLS);
     expect(run.code, run.stderr).toBe(0);
@@ -541,10 +610,12 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
       "pass",
       "not-evaluated",
     ]);
-    // The CSS loop runs, the rAF loop paints, and the canvas repaints: each finding names its cause.
-    expect(messageOf(judgeBlock(blockAt(blocks, 0)))).toContain("with reduce emulated");
-    expect(messageOf(judgeBlock(blockAt(blocks, 1)))).toContain("requestAnimationFrame");
-    expect(messageOf(judgeBlock(blockAt(blocks, 2)))).toContain("2d");
+    // The decision is the visible change: a region is named, and the canvas is named with its backend.
+    expect(messageOf(judgeBlock(blockAt(blocks, 0)))).toContain("changes across the last");
+    expect(messageOf(judgeBlock(blockAt(blocks, 1)))).toContain("changes across the last");
+    const second = noteOf(judgeBlock(blockAt(blocks, 1)));
+    expect(second === "" || second.includes("requestAnimationFrame")).toBe(true);
+    expect(messageOf(judgeBlock(blockAt(blocks, 2)))).toMatch(/changes across the last|2d/u);
     // Every canvas finding records the backend, and the changing canvas had painted before it moved.
     const changing = mediaAt(blocks, 2);
     expect(changing.backend).toBe("2d");

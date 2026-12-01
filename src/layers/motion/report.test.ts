@@ -5,6 +5,9 @@ const facts = {
   animations: [{ name: "slide", target: "div.mover", allow: null }],
   raf: 3,
   pageChanged: true,
+  samples: 11,
+  regions: [{ selector: "div.mover", changed: true, allow: null }],
+  runningAtEnd: true,
   media: [
     {
       selector: "canvas#hero",
@@ -71,7 +74,7 @@ describe("the motion report guard", () => {
     ).toBe(true);
   });
   it("refuses every field a judge would read, when it is missing or mistyped", () => {
-    for (const key of ["windowMs", "raf", "animations", "media", "pageChanged"]) {
+    for (const key of ["windowMs", "raf", "animations", "media", "pageChanged", "samples", "regions"]) {
       expect(isReport(cell(without(key))), key).toBe(false);
     }
     expect(isReport(cell({ ...facts, pageChanged: "yes" }))).toBe(false);

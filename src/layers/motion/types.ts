@@ -32,6 +32,17 @@ export interface MotionMedia {
   readonly changed: boolean;
   /** The acknowledgement when `motion_allow` allows this element's motion, and null when nothing does. */
   readonly allow?: MotionAllow | null;
+  /** True for a canvas past the cap the window watches: it was not watched, so it is not evaluated. */
+  readonly capped?: boolean;
+}
+/** A region of the page that changed between two samples, named by the element at its centre. */
+export interface MotionRegion {
+  /** A stable path to the element the change is attributed to. */
+  readonly selector: string;
+  /** True when the region changed between the last samples of the window. */
+  readonly changed: boolean;
+  /** The acknowledgement when `motion_allow` covers the element, and null when nothing does. */
+  readonly allow?: MotionAllow | null;
 }
 /** What one motion window saw on a cell rendered with reduce emulated. */
 export interface MotionFacts {
@@ -43,6 +54,12 @@ export interface MotionFacts {
   readonly raf: number;
   /** True when the cell's own screenshot changed across the window. */
   readonly pageChanged: boolean;
+  /** How many samples the full-page window took. */
+  readonly samples: number;
+  /** The regions that changed in the last step of the window, each named by the element at its centre. */
+  readonly regions: readonly MotionRegion[];
+  /** True when an animation or a requestAnimationFrame callback was still running at the end of the window. */
+  readonly runningAtEnd: boolean;
   /** The canvas and video elements watched, each with its frames compared. */
   readonly media: readonly MotionMedia[];
   /** The error the window threw, when it could not finish: a failure is never read as a still page. */

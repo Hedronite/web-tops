@@ -24,10 +24,26 @@ export const FOCUS_FRAME_TAGS = ["iframe", "frame", "object", "embed"].map((one)
 const FOCUS_MAX_TABS = 200;
 /** The window W-43 watches: with reduce emulated and no input, nothing may visibly change across it. */
 const MOTION_WINDOW_MS = 2000;
+/** One sample every 200 ms across the window: about eleven, enough that a one-second blink cannot hide between two. */
+const MOTION_STEP_MS = 200;
+const MOTION_SAMPLES = 11;
 /** Canvas and video elements beyond this count are not watched; a cell with more is a page to split. */
 const MOTION_MAX_MEDIA = 8;
 /** An init script that counts requestAnimationFrame callbacks, so a loop that paints is seen (W-43). */
 /** Record the context type each canvas asks for, and never change the answer. Read only, by construction. */
+/** A blank PNG of a canvas's own size, as a data URL: a 2d canvas equal to it never painted. */
+const BLANK_CANVAS = () => {
+  const blankOf = (node) => {
+    const blank = document.createElement("canvas");
+    blank.width = node.width;
+    blank.height = node.height;
+    return blank.toDataURL();
+  };
+  globalThis.__webtopsTwoDimensional = (node) => {
+    if (globalThis.__webtopsBackend?.get(node) !== "2d") return null;
+    return node.toDataURL() !== blankOf(node);
+  };
+};
 const CONTEXT_RECORDER = () => {
   const canvas = globalThis.HTMLCanvasElement.prototype;
   const original = canvas.getContext;
@@ -645,6 +661,27 @@ const animationsOf = (page, motionAllow) =>
         allow: allowed(animation.effect?.target),
       }));
   }, motionAllow);
+/** Every canvas and video on the page by name, so one past the cap is named rather than silently dropped. */
+const mediaOpportunities = (page, motionAllow) =>
+  page.evaluate((allow) => {
+    const nameOf = (element) =>
+      `${element.tagName.toLowerCase()}${element.id === "" ? "" : `#${element.id}`}`;
+    const entryOf = (element) => allow.find((one) => element.closest(one.selector) !== null);
+    const allowOf = (element) => {
+      const entry = entryOf(element);
+      return entry === undefined
+        ? null
+        : { source: "layers.rendered.motion_allow", reason: entry.reason };
+    };
+    const backendOf = (element) =>
+      element.tagName === "CANVAS" ? (globalThis.__webtopsBackend?.get(element) ?? null) : null;
+    return [...document.querySelectorAll("canvas, video")].map((element) => ({
+      selector: nameOf(element),
+      kind: element.tagName.toLowerCase(),
+      backend: backendOf(element),
+      allow: allowOf(element),
+    }));
+  }, motionAllow);
 /** The canvas and video elements on the page, each with its backend, its acknowledgement and its box. */
 const mediaElements = (page, motionAllow) =>
   page.evaluate(
@@ -669,7 +706,14 @@ const mediaElements = (page, motionAllow) =>
         .slice(0, limit)
         .map((element, index) => {
           const box = element.getBoundingClientRect();
+          const content = element.getBoundingClientRect();
           return {
+            contentBox: {
+              x: content.x,
+              y: content.y,
+              width: content.width,
+              height: content.height,
+            },
             index,
             selector: nameOf(element),
             kind: element.tagName.toLowerCase(),
@@ -732,33 +776,134 @@ function paintedFrame(frame) {
   }
   return false;
 }
-/** The frames of the watched elements, taken at the same moment. */
-async function framesOf(page, elements) {
-  const frames = [];
-  for (const element of elements) {
-    const frame = await frameOf(page, element);
-    if (frame !== undefined) frames.push({ element, frame });
-  }
-  return frames;
+/** A 2d canvas is painted when its pixels differ from a blank canvas of its size; null asks for the screenshot. */
+const paintedByPixels = (page, index) =>
+  page.evaluate((at) => {
+    const node = [...document.querySelectorAll("canvas, video")][at];
+    if (node === undefined || node.tagName !== "CANVAS") return null;
+    return globalThis.__webtopsTwoDimensional(node);
+  }, index);
+/** One watched element: painted by its pixels or its content box, changed across the window, adapter if webgpu. */
+async function mediaFact(page, element) {
+  const clip = element.contentBox ?? element.box;
+  const first = await frameOf(page, { ...element, box: clip });
+  const last = await frameOf(page, { ...element, box: clip });
+  return {
+    selector: element.selector,
+    kind: element.kind,
+    backend: element.backend,
+    adapter: element.backend === "webgpu" ? await adapterOf(page, element.index) : null,
+    allow: element.allow,
+    painted: await paintedOf(page, element, first),
+    changed: changedAcross(first, last),
+  };
 }
-/** One media fact per element: its frames compared, and the adapter a webgpu canvas got. */
-async function mediaFacts(page, frames) {
+/** Painted: the pixels say so for a 2d canvas, else the content frame holds more than one colour. */
+async function paintedOf(page, element, frame) {
+  const pixels = await paintedByPixels(page, element.index);
+  return pixels === null ? frame !== undefined && paintedFrame(frame) : pixels;
+}
+/** Changed across the window: two content frames that differ. */
+const changedAcross = (first, last) =>
+  first !== undefined && last !== undefined && changedPixels(first, last) > 0;
+/** One media fact per element: painted, changed across the window, and the adapter a webgpu canvas got. */
+async function mediaFacts(page, elements, all) {
   const media = [];
-  for (const { element, frame } of frames) {
-    const later = await frameOf(page, element);
-    if (later === undefined) continue;
+  for (const element of elements) media.push(await mediaFact(page, element));
+  for (const beyond of all.slice(elements.length)) {
     media.push({
-      selector: element.selector,
-      kind: element.kind,
-      backend: element.backend,
-      adapter: element.backend === "webgpu" ? await adapterOf(page, element.index) : null,
-      allow: element.allow,
-      painted: paintedFrame(frame),
-      changed: changedPixels(frame, later) > 0,
+      selector: beyond.selector,
+      kind: beyond.kind,
+      backend: beyond.backend,
+      adapter: null,
+      allow: beyond.allow,
+      painted: false,
+      changed: false,
+      capped: true,
     });
   }
   return media;
 }
+/** Where the changed pixels lie, and the point at their centre; undefined when the frames match. */
+function changeCentre(before, after) {
+  if (!sameSize(before, after)) return { left: 0, top: 0, right: after.width, bottom: after.height };
+  return changedBox(before, after);
+}
+/** The box the changed pixels cover, or undefined when the frames match. */
+function changedBox(before, after) {
+  const box = {
+    left: Number.MAX_SAFE_INTEGER,
+    top: Number.MAX_SAFE_INTEGER,
+    right: -1,
+    bottom: -1,
+  };
+  for (let y = 0; y < before.height; y += 1) rowBox(before, after, y, box);
+  return box.right < 0 ? undefined : box;
+}
+/** One row's contribution to the box. */
+function rowBox(before, after, y, box) {
+  for (let x = 0; x < before.width; x += 1) {
+    if (!differsAt(before.data, after.data, (y * before.width + x) * 4)) continue;
+    box.left = Math.min(box.left, x);
+    box.right = Math.max(box.right, x);
+    box.top = Math.min(box.top, y);
+    box.bottom = Math.max(box.bottom, y);
+  }
+}
+/** The element at a point, named and acknowledged: the region the change is attributed to. */
+const regionAt = (page, box, motionAllow) =>
+  page.evaluate(
+    ([bounds, allow]) => {
+      const ackOf = (element, list) => {
+        const entry = list.find((one) => element.closest(one.selector) !== null);
+        return entry === undefined
+          ? null
+          : { source: "layers.rendered.motion_allow", reason: entry.reason };
+      };
+      const name = (element) => {
+        const id = element.id === "" ? "" : `#${element.id}`;
+        const classes =
+          element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+        return `${element.tagName.toLowerCase()}${id}${classes}`;
+      };
+      const holds = (element) => {
+        const rect = element.getBoundingClientRect();
+        return (
+          rect.left <= bounds.left &&
+          rect.top <= bounds.top &&
+          rect.right >= bounds.right &&
+          rect.bottom >= bounds.bottom
+        );
+      };
+      // The smallest element whose border box holds the whole change: from the deepest element at the centre and
+      // at each corner, climb until one holds it. Body is the last answer, when nothing smaller does.
+      const points = [
+        [(bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2],
+        [bounds.left, bounds.top],
+        [bounds.right, bounds.top],
+        [bounds.left, bounds.bottom],
+        [bounds.right, bounds.bottom],
+      ];
+      const seeds = points.flatMap((pair) => document.elementsFromPoint(pair[0], pair[1]));
+      const holders = seeds
+        .filter((one) => one !== document.body && one !== document.documentElement)
+        .flatMap((seed) => {
+          const chain = [];
+          for (let node = seed; node !== null && node !== document.body; node = node.parentElement) {
+            chain.push(node);
+          }
+          return chain;
+        })
+        .filter(holds);
+      const found = holders.sort(
+        (one, other) => one.getBoundingClientRect().width * one.getBoundingClientRect().height -
+          other.getBoundingClientRect().width * other.getBoundingClientRect().height,
+      )[0];
+      const node = found ?? document.body;
+      return { selector: name(node), changed: true, allow: ackOf(node, allow) };
+    },
+    [box, motionAllow],
+  );
 /** The whole viewport as a frame, which is the page a motion window sees. */
 const pageFrame = async (page) =>
   PNG.sync.read(await page.screenshot({ timeout: SETTLE.timeoutMs }));
@@ -806,6 +951,9 @@ async function motionFacts(page, cell, motionAllow) {
         animations: [],
         raf: 0,
         pageChanged: false,
+        samples: 0,
+        regions: [],
+        runningAtEnd: false,
         media: [],
         motionFailed: message.slice(0, 300),
       },
@@ -814,25 +962,72 @@ async function motionFacts(page, cell, motionAllow) {
 }
 async function motionOf(page, cell, motionAllow) {
   if (!cell.reducedMotion) return {};
-  const animations = await animationsOf(page, motionAllow);
-  const rafBefore = await page.evaluate(() => globalThis.__webtopsRaf ?? 0);
-  const elements = await mediaElements(page, motionAllow);
-  const pageBefore = await pageFrame(page);
-  const frames = await framesOf(page, elements);
-  await sleep(MOTION_WINDOW_MS);
+  const before = await windowStart(page, motionAllow);
+  const samples = await sampled(page);
   const rafAfter = await page.evaluate(() => globalThis.__webtopsRaf ?? 0);
-  const pageAfter = await pageFrame(page);
-  const media = await mediaFacts(page, frames);
+  const running = await animationsOf(page, motionAllow);
+  const regions = await regionsOf(samples, page, motionAllow, running.length > 0);
+  const media = await mediaFacts(page, before.elements, before.all);
   return {
     motion: {
       windowMs: MOTION_WINDOW_MS,
-      animations,
-      raf: rafAfter - rafBefore,
-      pageChanged: changedPixels(pageBefore, pageAfter) > 0,
+      animations: before.animations,
+      raf: rafAfter - before.raf,
+      pageChanged: samples.some((frame, at) => at > 0 && changedPixels(samples[at - 1], frame) > 0),
+      samples: samples.length,
+      regions,
+      // Ruling B: only motion still going at the end counts.
+      runningAtEnd: running.length > 0,
       media,
     },
   };
 }
+/** What the window records before it samples: the animations, the rAF count and the media it will watch. */
+async function windowStart(page, motionAllow) {
+  return {
+    animations: await animationsOf(page, motionAllow),
+    raf: await page.evaluate(() => globalThis.__webtopsRaf ?? 0),
+    elements: await mediaElements(page, motionAllow),
+    all: await mediaOpportunities(page, motionAllow),
+  };
+}
+/** The window's samples, one every step: the last two decide the regions, the whole run decides pageChanged. */
+async function sampled(page) {
+  const samples = [];
+  for (let index = 0; index < MOTION_SAMPLES; index += 1) {
+    samples.push(await pageFrame(page));
+    if (index < MOTION_SAMPLES - 1) await sleep(MOTION_STEP_MS);
+  }
+  return samples;
+}
+/**
+ * The regions the window changed. Every step is compared, so a slow step cannot hide between two samples, and the
+ * last step is what decides whether the motion is still going: a change that stopped before the end moves nothing.
+ */
+async function regionsOf(samples, page, motionAllow, runningAtEnd) {
+  const boxes = changedBoxes(samples);
+  if (boxes.length === 0 || settlesEarly(boxes, runningAtEnd, samples.length)) return [];
+  const names = new Map();
+  for (const one of boxes) {
+    const region = await regionAt(page, one.box, motionAllow);
+    names.set(region.selector, region);
+  }
+  return [...names.values()];
+}
+/** The box each step changed, in order: the last one is the step that decides whether motion is still going. */
+function changedBoxes(samples) {
+  const boxes = [];
+  for (let index = 1; index < samples.length; index += 1) {
+    const box = changeCentre(samples[index - 1], samples[index]);
+    if (box !== undefined) boxes.push({ box, last: index });
+  }
+  return boxes;
+}
+/** The last steps of the window: a change seen inside this many is still going, however its period falls. */
+const TRAILING_STEPS = 2;
+/** Ruling B: a change that stopped before the end, with nothing running at the end, moves nothing. */
+const settlesEarly = (boxes, runningAtEnd, steps) =>
+  !runningAtEnd && !boxes.some((one) => one.last >= steps - TRAILING_STEPS);
 async function renderOnce(browser, cell, request) {
   const started = Date.now();
   const context = await browser.newContext({
@@ -842,6 +1037,7 @@ async function renderOnce(browser, cell, request) {
   });
   try {
     await applyTheme(context, cell.theme);
+    await context.addInitScript(BLANK_CANVAS);
     await context.addInitScript(CONTEXT_RECORDER);
     if (cell.reducedMotion) await context.addInitScript(RAF_COUNTER);
     await context.addInitScript(FOCUS_HELPERS);
