@@ -160,6 +160,12 @@ const SHEET_SWAP =
 const NO_CARET_FIELDS =
   '<!doctype html><html><head><style>input:focus-visible { outline: 3px solid #000; }</style></head><body><input id="check" type="checkbox"><input id="range" type="range"><select id="pick"><option>one</option></select></body></html>';
 /** A closed delegating root inside an open root: the host activeElement names is the open one. */
+/** An open shadow root holding a ringless input that pins its own caret: the sheet must reach the root. */
+const SHADOW_PINNED =
+  '<!doctype html><html><head><style>input { outline: none; }</style></head><body><div id="host"></div><script>const root = document.getElementById("host").attachShadow({ mode: "open" }); const inner = document.createElement("input"); inner.id = "t"; inner.style.caretColor = "red"; root.append(inner); const style = document.createElement("style"); style.textContent = "input { outline: none; }"; root.append(style);</script></body></html>';
+/** Scrollers Chromium tabs to: a ringed box that must pass, and a ringless code block that must refuse. */
+const SCROLL_PIN =
+  '<!doctype html><html><head><style>#box { overflow: auto; height: 60px; width: 200px; } #box:focus-visible { outline: 3px solid #000; } #code { display: block; overflow: auto; height: 60px; width: 200px; outline: none; }</style></head><body><div id="box" tabindex="0"><div style="height: 400px">tall</div></div><pre id="code"><code>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</code></pre></body></html>';
 const CLOSED_IN_OPEN =
   '<!doctype html><html><head><style>input { outline: none; }</style></head><body><div id="outer"></div><script>const outer = document.getElementById("outer").attachShadow({ mode: "open" }); const field = document.createElement("x-f"); field.id = "field"; field.tabIndex = 0; outer.append(field); const closed = field.attachShadow({ mode: "closed", delegatesFocus: true }); const inner = document.createElement("input"); inner.id = "inner"; closed.append(inner); document.addEventListener("keydown", (event) => { if (event.key !== "Tab") return; event.preventDefault(); inner.focus(); });</script></body></html>';
 /** Scrollers Chromium focuses at tabIndex -1: a ringed scroll box, a ringless code block, an overflow table wrapper. */
@@ -217,6 +223,8 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/sheet-swap": SHEET_SWAP,
   "/no-caret-fields": NO_CARET_FIELDS,
   "/closed-in-open": CLOSED_IN_OPEN,
+  "/shadow-pinned": SHADOW_PINNED,
+  "/scroll-pin": SCROLL_PIN,
   "/scrollers": SCROLLERS,
   "/editable-ring": EDITABLE_RING,
   "/style-attribute-ring": STYLE_ATTRIBUTE_RING,
@@ -699,6 +707,32 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
       judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
     expect(said).toContain("input#field");
     expect(said).toContain("div#ed");
+  }, 120_000);
+  it("refuses a ringless shadow input that pins its own caret, because the sheet reaches the root", async () => {
+    const run = await drive([
+      { route: "/shadow-pinned", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const judged = judgeFocus({ version: 1, cells: reportOf(run).cells });
+    expect(judged.verdict).toBe("refuse");
+    const said =
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
+    expect(said).toContain("div#host >> input#t");
+  }, 120_000);
+  it("measures a scroller: the ringed box passes, the ringless code block refuses", async () => {
+    const run = await drive([
+      { route: "/scroll-pin", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.orphanedAfter).toBeUndefined();
+    expect(block.elements.map((one) => one.selector)).toContain("div#box");
+    const judged = judgeFocus({ version: 1, cells: reportOf(run).cells });
+    expect(judged.verdict).toBe("refuse");
+    const said =
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
+    expect(said).toContain("pre#code");
+    expect(said).not.toContain("div#box");
   }, 120_000);
   it("sees a closed root nested inside an open one, where activeElement names the open host", async () => {
     const run = await drive([
