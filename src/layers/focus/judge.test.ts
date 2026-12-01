@@ -120,6 +120,24 @@ describe("G3 W-45 focus", () => {
       "/ at 320 CSS px: the keyboard reached no element; /about/ at 320 CSS px: focus stayed on a across two tabs, so the tab order was not walked",
     );
   });
+  it("is not-evaluated at a frame even when the walk says it returned, and names it", () => {
+    const framed = {
+      returned: true,
+      trap: false,
+      tabs: 2,
+      first: "a#one",
+      frame: "iframe#f",
+      elements: [],
+    };
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 1280, status: 200, agreed: true, focus: framed }],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus entered iframe#f; content inside frames is not walked",
+    );
+  });
   it("judges every walked cell and skips one the walk did not cover (a reduce or themed render)", () => {
     const judged = judgeFocus(
       report([

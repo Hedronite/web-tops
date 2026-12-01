@@ -40,6 +40,10 @@ describe("G3 the render report is read strictly for focus", () => {
     expect(isReport(focusWith({ returned: false, first: null, elements: [], tabs: 0 }))).toBe(true);
     expect(isReport(cellWith({ focus: undefined }))).toBe(true);
   });
+  it("accepts a walk that met a frame, and refuses a frame that is not a name", () => {
+    expect(isReport(focusWith({ returned: false, frame: "iframe#f" }))).toBe(true);
+    expect(isReport(focusWith({ frame: 7 }))).toBe(false);
+  });
   it.each([
     ["another version", { ...wellFormed, version: 2 }],
     ["a version as text", { ...wellFormed, version: "1" }],
