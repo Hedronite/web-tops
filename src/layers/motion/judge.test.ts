@@ -322,6 +322,29 @@ describe("the motion judge", () => {
       "canvas#hero is past the cap the window watches",
     );
   });
+  it("refuses only a region that changed and is not acknowledged", () => {
+    const stillRegion = facts({ regions: [{ selector: "div.calm", changed: false, allow: null }] });
+    expect(verdictOf(stillRegion)).toBe("pass");
+    const ackedRegion = facts({
+      regions: [
+        {
+          selector: "div.loader",
+          changed: true,
+          allow: { source: "layers.rendered.motion_allow", reason: "progress" },
+        },
+      ],
+    });
+    expect(verdictOf(ackedRegion)).toBe("pass");
+  });
+  it("names an animation that is not acknowledged without the acknowledgement", () => {
+    const judged = judgeMotion({
+      version: 1,
+      cells: [cell(facts({ animations: [{ name: "pulse", target: "div.dot", allow: null }] }))],
+    });
+    const note = judged.verdict === "pass" ? judged.note : "";
+    expect(note).toContain("pulse runs on div.dot with reduce emulated");
+    expect(note).not.toContain("acknowledged");
+  });
   it("never passes a report whose only cell was not watched", () => {
     const judged = judgeMotion({
       version: 1,
