@@ -107,7 +107,7 @@ const QUOTED_ID =
  * the second Tab stop carries x's name without being x, which is the name that must not buy a pass.
  */
 const SWAPPED_ON_FOCUS =
-  '<!doctype html><html><head><style>#x:focus-visible { outline: none; } #b:focus-visible { outline: 3px solid #000; }</style></head><body><button id="x">x</button><button id="b">b</button><script>const b = document.getElementById("b"); b.addEventListener("focus", () => { const x = document.getElementById("x"); const y = document.createElement("button"); y.textContent = "x"; x.replaceWith(y); y.blur(); y.focus(); });</script></body></html>';
+  '<!doctype html><html><head><style>#x:focus-visible { outline: none; } #b:focus-visible { outline: 3px solid #000; }</style></head><body><button id="x">x</button><button id="b">b</button><script>const b = document.getElementById("b"); b.addEventListener("focus", () => { const x = document.getElementById("x"); const y = document.createElement("button"); y.textContent = "x"; y.addEventListener("blur", () => y.focus()); x.replaceWith(y); y.blur(); y.focus(); });</script></body></html>';
 /** A ring that hangs on the presence of a style attribute: adding one anywhere would turn a pass into a false one. */
 const STYLE_ATTRIBUTE_RING =
   '<!doctype html><html><head><style>button:focus-visible { outline: none; } button[style]:focus-visible { outline: 3px solid #000; }</style></head><body><button id="plain">plain</button><button id="styled" style="color: #000">styled</button></body></html>';
@@ -139,6 +139,23 @@ const LATE_ROOT =
 /** A host that is not focusable and holds a closed root: focus lands inside a root the walk cannot read. */
 const CLOSED_HOST =
   '<!doctype html><html><head><style>input { outline: 3px solid #000; }</style></head><body><div id="host" tabindex="-1"></div><script>const root = document.getElementById("host").attachShadow({ mode: "closed" }); const inner = document.createElement("input"); root.append(inner); document.addEventListener("keydown", (event) => { if (event.key !== "Tab") return; event.preventDefault(); inner.focus(); });</script></body></html>';
+/** A closed, delegating root around an input that paints its own caret, on a host that is itself focusable. */
+const closedField = (tag: string): string =>
+  `<!doctype html><html><body><${tag} id="field" tabindex="0"></${tag}><script>const host = document.getElementById("field"); const root = host.attachShadow({ mode: "closed", delegatesFocus: true }); const inner = document.createElement("input"); inner.id = "inner"; inner.value = "x"; root.append(inner); document.addEventListener("keydown", (event) => { if (event.key !== "Tab") return; event.preventDefault(); inner.focus(); });</script></body></html>`;
+const CLOSED_DIV = closedField("div");
+const CLOSED_FIELD = closedField("my-field");
+/** A panel the script focuses, which no Tab reaches: the walk met focus outside the tab order. */
+const SCRIPT_PANEL =
+  '<!doctype html><html><head><style>#panel { outline: 3px solid #000; }</style></head><body><button id="first">first</button><div id="panel" tabindex="-1">panel</div><script>const panel = document.getElementById("panel"); let tabs = 0; document.addEventListener("keydown", (event) => { if (event.key !== "Tab") return; tabs += 1; if (tabs !== 2) return; event.preventDefault(); panel.focus(); });</script></body></html>';
+/** A page that changes its own url in the same document, which is not a navigation. */
+const SAME_DOCUMENT =
+  '<!doctype html><html><head><style>button:focus-visible { outline: 3px solid #000; }</style></head><body><button id="one">one</button><button id="two">two</button><script>const two = document.getElementById("two"); two.addEventListener("focus", () => { location.hash = "two"; history.pushState({}, "", "#pushed"); });</script></body></html>';
+/** A page that replaces the adopted sheet list during the walk. */
+const SHEET_SWAP =
+  '<!doctype html><html><head><style>input { outline: none; }</style></head><body><input id="field"><input id="second"><script>let tabs = 0; document.addEventListener("keydown", (event) => { if (event.key !== "Tab") return; tabs += 1; if (tabs !== 2) return; document.adoptedStyleSheets = [...document.adoptedStyleSheets, new CSSStyleSheet()]; });</script></body></html>';
+/** Rings on a checkbox and a range, which never show a caret: the caret check must not block them. */
+const NO_CARET_FIELDS =
+  '<!doctype html><html><head><style>input:focus-visible { outline: 3px solid #000; }</style></head><body><input id="check" type="checkbox"><input id="range" type="range"><select id="pick"><option>one</option></select></body></html>';
 const CLONED =
   '<!doctype html><html><head><style>#o1:focus-visible, #o2:focus-visible { outline: 3px solid #000; }</style></head><body><button id="o1">one</button><button id="o2">two</button><script>const o1 = document.getElementById("o1"); const o2 = document.getElementById("o2"); o2.addEventListener("focus", () => { const again = o1.cloneNode(true); o1.replaceWith(again); });</script></body></html>';
 /** A page whose policy allows no stylesheet at all: a ring comes from its own inline style, and the caret is still clear. */
@@ -183,6 +200,12 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/caret-rule-pins": CARET_RULE_PINS,
   "/late-root": LATE_ROOT,
   "/closed-host": CLOSED_HOST,
+  "/closed-div": CLOSED_DIV,
+  "/closed-field": CLOSED_FIELD,
+  "/script-panel": SCRIPT_PANEL,
+  "/same-document": SAME_DOCUMENT,
+  "/sheet-swap": SHEET_SWAP,
+  "/no-caret-fields": NO_CARET_FIELDS,
   "/editable-ring": EDITABLE_RING,
   "/style-attribute-ring": STYLE_ATTRIBUTE_RING,
   "/not-style-ring": NOT_STYLE_RING,
@@ -664,6 +687,58 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
       judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
     expect(said).toContain("input#field");
     expect(said).toContain("div#ed");
+  }, 120_000);
+  it("is not-evaluated when a focusable host holds a closed delegating root, whatever its tabindex", async () => {
+    const run = await drive([
+      { route: "/closed-div", width: 640, height: 480, reducedMotion: false },
+      { route: "/closed-field", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cells = reportOf(run).cells;
+    expect(cells.map((cell) => cell.focus?.closedShadow)).toEqual(["div#field", "my-field#field"]);
+    const judged = judgeFocus({ version: 1, cells });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus is inside a closed shadow root of",
+    );
+  }, 120_000);
+  it("calls script focus outside the tab order what it is", async () => {
+    const run = await drive([
+      { route: "/script-panel", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cell = reportOf(run).cells[0];
+    if (cell === undefined) throw new Error("the rig wrote no cell");
+    expect(cell.focus?.orphanedAfter).toBe("div#panel");
+    const judged = judgeFocus({ version: 1, cells: [cell] });
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus left the tab order after div#panel",
+    );
+  }, 120_000);
+  it("keeps walking when the page changes its url in the same document", async () => {
+    const run = await drive([
+      { route: "/same-document", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.walkFailed).toBeUndefined();
+    expect(block.returned).toBe(true);
+  }, 120_000);
+  it("names the caret, not the sheet, when a page replaces the adopted lists under the walk", async () => {
+    const run = await drive([
+      { route: "/sheet-swap", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cell = reportOf(run).cells[0];
+    expect(cell?.focus?.walkFailed).toMatch(/the caret could not be hidden/u);
+  }, 120_000);
+  it("does not treat a checkbox, a range or a select as a field that shows a caret", async () => {
+    const run = await drive([
+      { route: "/no-caret-fields", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.caretBlocked).toBeUndefined();
   }, 120_000);
   it("leaves an element that pins its own caret !important unjudged, and judges the rest", async () => {
     const run = await drive([
