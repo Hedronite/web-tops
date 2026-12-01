@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { isReport } from "./report.ts";
-const element = { selector: "a#home", pixels: 120, outline: "auto 1px", boxShadow: "none" };
+const element = {
+  selector: "a#home",
+  pixels: 120,
+  outline: "auto 1px",
+  boxShadow: "none",
+  index: 0,
+};
 const focus = {
   returned: true,
   trap: false,
@@ -39,6 +45,41 @@ describe("G3 the render report is read strictly for focus", () => {
     expect(isReport(focusWith({ returned: false, trap: true, trapAt: "button#go" }))).toBe(true);
     expect(isReport(focusWith({ returned: false, first: null, elements: [], tabs: 0 }))).toBe(true);
     expect(isReport(cellWith({ focus: undefined }))).toBe(true);
+  });
+  it("accepts a cell's motion and scheme, and refuses either when it is the wrong kind", () => {
+    expect(isReport(cellWith({ reducedMotion: false, theme: "rose-pine" }))).toBe(true);
+    expect(isReport(cellWith({ reducedMotion: "no" }))).toBe(false);
+    expect(isReport(cellWith({ theme: 5 }))).toBe(false);
+  });
+  it("accepts the names of elements whose caret could not be hidden, and refuses anything but names", () => {
+    expect(isReport(focusWith({ caretBlocked: ["input#pin"] }))).toBe(true);
+    expect(isReport(focusWith({ caretBlocked: [] }))).toBe(true);
+    expect(isReport(focusWith({ caretBlocked: "input#pin" }))).toBe(false);
+    expect(isReport(focusWith({ caretBlocked: [1] }))).toBe(false);
+  });
+  it("accepts the host a closed root was met on, and refuses a host that is not text", () => {
+    expect(isReport(focusWith({ closedShadow: "div#host" }))).toBe(true);
+    expect(isReport(focusWith({ closedShadow: 5 }))).toBe(false);
+  });
+  it("refuses a walk failure that is not text, so a failed walk is never silently read as fine", () => {
+    expect(isReport(focusWith({ walkFailed: 5 }))).toBe(false);
+    expect(isReport(focusWith({ walkFailed: "CSS.escape is not a function" }))).toBe(true);
+  });
+  it("refuses a trap index that is not a number, and an orphaned name that is not text", () => {
+    expect(
+      isReport(focusWith({ returned: false, trap: true, trapAt: "button#go", trapIndex: 1 })),
+    ).toBe(true);
+    expect(isReport(focusWith({ trapIndex: "1" }))).toBe(false);
+    expect(isReport(focusWith({ returned: false, orphanedAfter: "button#one" }))).toBe(true);
+    expect(isReport(focusWith({ orphanedAfter: 7 }))).toBe(false);
+  });
+  it("accepts a walk whose refocus was refused, and refuses a refocus that is not a name", () => {
+    expect(isReport(focusWith({ returned: false, refocusLost: "div#host" }))).toBe(true);
+    expect(isReport(focusWith({ refocusLost: 7 }))).toBe(false);
+  });
+  it("accepts a walk that met a frame, and refuses a frame that is not a name", () => {
+    expect(isReport(focusWith({ returned: false, frame: "iframe#f" }))).toBe(true);
+    expect(isReport(focusWith({ frame: 7 }))).toBe(false);
   });
   it.each([
     ["another version", { ...wellFormed, version: 2 }],

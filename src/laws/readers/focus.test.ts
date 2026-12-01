@@ -32,7 +32,9 @@ const walked = (pixels: number): string =>
           trap: false,
           tabs: 1,
           first: "a#home",
-          elements: [{ selector: "a#home", pixels, outline: "auto 1px", boxShadow: "none" }],
+          elements: [
+            { selector: "a#home", pixels, outline: "auto 1px", boxShadow: "none", index: 0 },
+          ],
         },
       },
     ],
