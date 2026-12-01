@@ -16,7 +16,9 @@ const everyOf = (value: unknown, key: string, guard: (item: unknown) => boolean)
   return list !== undefined && list.every(guard);
 };
 function isElement(value: unknown): value is FocusElement {
-  return strings(value, ["selector", "outline", "boxShadow"]) && numbers(value, ["pixels"]);
+  return (
+    strings(value, ["selector", "outline", "boxShadow"]) && numbers(value, ["pixels", "index"])
+  );
 }
 const field = (value: unknown, key: string): unknown =>
   isRecord(value) ? Reflect.get(value, key) : undefined;
@@ -35,15 +37,20 @@ const namedText = (value: unknown, key: string): boolean => {
   const found = field(value, key);
   return found === undefined || typeof found === "string";
 };
-const frameOk = (value: unknown): boolean => namedText(value, "frame");
 const factsShape = (value: unknown): boolean =>
   booleans(value, ["returned", "trap"]) && numbers(value, ["tabs"]);
 function isFacts(value: unknown): value is FocusFacts {
   return factsShape(value) && namedOk(value) && everyOf(value, "elements", isElement);
 }
 /** The optional names a walk may leave: the element a trap holds, and the frame it met. */
+const trapIndexOk = (value: unknown): boolean => {
+  const found = field(value, "trapIndex");
+  return found === undefined || typeof found === "number";
+};
+const textNamesOk = (value: unknown): boolean =>
+  namedText(value, "frame") && namedText(value, "refocusLost") && namedText(value, "orphanedAfter");
 const namedOk = (value: unknown): boolean =>
-  startsOk(value) && trapOk(value) && frameOk(value) && namedText(value, "refocusLost");
+  startsOk(value) && trapOk(value) && trapIndexOk(value) && textNamesOk(value);
 /** A cell either carries a focus block the walk wrote, or carries none at all. */
 const walkedOf = (value: unknown): boolean => {
   const focus: unknown = isRecord(value) ? Reflect.get(value, "focus") : undefined;

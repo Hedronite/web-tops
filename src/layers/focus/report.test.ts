@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { isReport } from "./report.ts";
-const element = { selector: "a#home", pixels: 120, outline: "auto 1px", boxShadow: "none" };
+const element = {
+  selector: "a#home",
+  pixels: 120,
+  outline: "auto 1px",
+  boxShadow: "none",
+  index: 0,
+};
 const focus = {
   returned: true,
   trap: false,

@@ -184,14 +184,36 @@ const FOCUS_HELPERS = () => {
   const classesOf = (element) =>
     element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
   /** The name: the id when there is one, else the tag with its place among its siblings, so names are distinct. */
-  const name = (node) => {
-    const tag = node.tagName.toLowerCase();
-    if (node.id !== "") return `${tag}#${node.id}`;
+  /** One step of a path: the id when it has one, else its place among its same-tag siblings. */
+  /** The place an element takes among its same-tag siblings, as `:nth-of-type`. */
+  function nthOf(node) {
     const siblings = [...(node.parentElement?.children ?? [])].filter(
       (one) => one.tagName === node.tagName,
     );
-    return `${tag}${classesOf(node)}:nth-of-type(${String(siblings.indexOf(node) + 1)})`;
-  };
+    return `${classesOf(node)}:nth-of-type(${String(siblings.indexOf(node) + 1)})`;
+  }
+  /** One step of a path: the id when it has one, else its place among its siblings. */
+  function stepOf(node) {
+    const tag = node.tagName.toLowerCase();
+    return node.id === "" ? `${tag}${nthOf(node)}` : `${tag}#${node.id}`;
+  }
+  /** The steps from a node up to the nearest one that names itself, nearest last. */
+  const climbs = (node) =>
+    node !== null && node !== undefined && node.id === "" && node.tagName !== "HTML";
+  function stepsToId(node) {
+    const steps = [];
+    let cursor = node;
+    while (climbs(cursor)) {
+      steps.unshift(stepOf(cursor));
+      cursor = cursor.parentElement;
+    }
+    return { steps };
+  }
+  /** A document-unique name: the id step when there is one, else the steps down from the nearest named ancestor. */
+  function name(node) {
+    if (node.id !== "") return stepOf(node);
+    return stepsToId(node).steps.join(" > ");
+  }
   const index = (node) => {
     const seen = globalThis.__wtSeen ?? [];
     globalThis.__wtSeen = seen;
@@ -282,7 +304,7 @@ function reachedStep(now, state) {
 }
 /** One measured element joins the walk: the first one becomes the start the return is looked for. */
 function record(state, element, index) {
-  state.elements.push(element);
+  state.elements.push({ ...element, index });
   if (state.first === null) state.first = element.selector;
   if (state.firstIndex === undefined) state.firstIndex = index;
   state.previous = element.selector;
@@ -337,6 +359,7 @@ const NAMED_BY = new Map([
   ["trap", "trapAt"],
   ["refocus", "refocusLost"],
   ["frame", "frame"],
+  ["orphaned", "orphanedAfter"],
 ]);
 function namedBy(walked) {
   const key = NAMED_BY.get(walked.step);
@@ -348,11 +371,13 @@ async function focusFacts(page) {
   await page.addStyleTag({ content: "* { caret-color: transparent !important; }" });
   const walked = await walkFocus(page);
   const { state } = walked;
+  const trapIndex = walked.step === "trap" ? state.previousIndex : undefined;
   return {
     returned: walked.step === "returned",
     trap: walked.step === "trap",
     tabs: state.tabs,
     first: state.first,
+    ...(trapIndex === undefined ? {} : { trapIndex }),
     ...namedBy(walked),
     elements: state.elements,
   };

@@ -25,12 +25,11 @@ const refusal = (cell: FocusCell, element: FocusElement): RawFinding => ({
   message: `${where(cell)}: ${element.selector} shows no visible focus indicator (${String(element.pixels)} px changed; computed outline ${element.outline}, box-shadow ${element.boxShadow})`,
 });
 /** An element that does not change on focus is a place W-45 refuses, at the selector that names it. */
-/** The elements a trap's held element cannot be measured on: blurring it is refused, so its pixels say nothing. */
+/** The one element whose pixels say nothing: a trap's held element, which the walk filters by its own index. */
 const unmeasured = (cell: FocusCell): ((element: FocusElement) => boolean) => {
   const facts = cell.focus;
-  const held = facts?.trap === true ? facts.trapAt : undefined;
-  const lost = facts?.refocusLost;
-  return (element) => element.selector !== held && element.selector !== lost;
+  const held = facts?.trap === true ? facts.trapIndex : undefined;
+  return (element) => element.index !== held;
 };
 const breaks = (cell: FocusCell): readonly RawFinding[] =>
   (cell.focus?.elements ?? [])
@@ -51,9 +50,13 @@ const metFrame = (cell: FocusCell, facts: FocusFacts): string =>
 /** A blur the element refused: focus did not come back, so the walk cannot measure it fairly. */
 const lostRefocus = (cell: FocusCell, facts: FocusFacts): string =>
   `${where(cell)}: refocus did not return to ${String(facts.refocusLost)}`;
+/** Focus went to the body with the document still focused: the tab order was left, not wrapped. */
+const leftTabOrder = (cell: FocusCell, facts: FocusFacts): string =>
+  `${where(cell)}: focus left the tab order after ${String(facts.orphanedAfter)}`;
 const stopped = (cell: FocusCell, facts: FocusFacts): string | undefined => {
   if (facts.frame !== undefined) return metFrame(cell, facts);
   if (facts.refocusLost !== undefined) return lostRefocus(cell, facts);
+  if (facts.orphanedAfter !== undefined) return leftTabOrder(cell, facts);
   return untrapped(cell, facts);
 };
 /** A walk that met no frame: a return decides nothing, and the other endings say why. */

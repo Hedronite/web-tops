@@ -7,6 +7,7 @@ const element = (selector: string, over: Partial<FocusElement> = {}): FocusEleme
   pixels: 120,
   outline: "auto 1px",
   boxShadow: "none",
+  index: 0,
   ...over,
 });
 const facts = (over: Partial<FocusFacts> = {}): FocusFacts => ({
@@ -121,15 +122,34 @@ describe("G3 W-45 focus", () => {
     );
   });
   it("does not count a trap's held element as a break, and still refuses a break it did measure", () => {
-    const held = { selector: "button#held", pixels: 0, outline: "none 0px", boxShadow: "none" };
-    const other = { selector: "a#one", pixels: 0, outline: "none 0px", boxShadow: "none" };
-    const ringed = { selector: "a#two", pixels: 40, outline: "solid 3px", boxShadow: "none" };
+    const held = {
+      selector: "button#held",
+      pixels: 0,
+      outline: "none 0px",
+      boxShadow: "none",
+      index: 1,
+    };
+    const other = {
+      selector: "a#one",
+      pixels: 0,
+      outline: "none 0px",
+      boxShadow: "none",
+      index: 0,
+    };
+    const ringed = {
+      selector: "a#two",
+      pixels: 40,
+      outline: "solid 3px",
+      boxShadow: "none",
+      index: 4,
+    };
     const trapped = {
       returned: false,
       trap: true,
       tabs: 2,
       first: "a#one",
       trapAt: "button#held",
+      trapIndex: 1,
       elements: [other, held],
     };
     const refused = judgeFocus({
@@ -161,7 +181,7 @@ describe("G3 W-45 focus", () => {
       tabs: 1,
       first: "div#host",
       refocusLost: "div#host",
-      elements: [{ selector: "div#host", pixels: 0, outline: "none 0px", boxShadow: "none" }],
+      elements: [],
     };
     const judged = judgeFocus({
       version: 1,
@@ -179,7 +199,9 @@ describe("G3 W-45 focus", () => {
       tabs: 2,
       first: "a#one",
       frame: "iframe#f",
-      elements: [{ selector: "a#one", pixels: 0, outline: "none 0px", boxShadow: "none" }],
+      elements: [
+        { selector: "a#one", pixels: 0, outline: "none 0px", boxShadow: "none", index: 3 },
+      ],
     };
     const judged = judgeFocus({
       version: 1,

@@ -71,6 +71,15 @@ const SHADOW_PAIR =
 /** QA's closed shadow root: a host whose root holds an iframe, then a ringless o2 behind it. */
 const CLOSED_FRAMED =
   '<!doctype html><html><head><style>#o2 { outline: none; }</style></head><body><div id="host"></div><button id="o2">two</button><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "closed" }); const frame = document.createElement("iframe"); frame.id = "f"; frame.srcdoc = "<button style=\'outline: 3px solid #000\'>inside</button>"; root.append(frame);</script></body></html>';
+/** A page whose frames are never reached: a hidden one and a tabindex=-1 one, beside two ringed links. */
+const UNREACHED_FRAMES =
+  '<!doctype html><html><head><style>a:focus { outline: 3px solid #000; } iframe { width: 10px; height: 10px; }</style></head><body><a id="one" href="#one">one</a><iframe hidden srcdoc="<button>hidden</button>"></iframe><iframe tabindex="-1" srcdoc="<button>sidelined</button>"></iframe><a id="two" href="#two">two</a></body></html>';
+/** A button that hands focus to the body when it takes it, so the tab order is left in the middle. */
+const TO_BODY =
+  '<!doctype html><html><head><style>button:focus { outline: 3px solid #000; } #o2 { outline: none; }</style></head><body><button id="mover">mover</button><button id="o2">two</button><script>document.getElementById("mover").addEventListener("focus", () => document.activeElement.blur());</script></body></html>';
+/** A list whose second link draws no indicator: the names must tell the two links apart. */
+const LIST_LINKS =
+  '<!doctype html><html><head><style>a:focus { outline: 3px solid #000; } li.bare a:focus { outline: none; }</style></head><body><ul><li><a href="#a">first</a></li><li class="bare"><a href="#b">second</a></li></ul></body></html>';
 /** A tab order that cannot leave its second element: focus is pulled straight back, a trap. */
 const TRAPPED =
   '<!doctype html><html><head><style>button:focus { outline: 3px solid #000; }</style></head><body><button id="first">first</button><button id="held">held</button><script>const held = document.getElementById("held"); held.addEventListener("blur", () => held.focus());</script></body></html>';
@@ -85,6 +94,9 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/shadow-framed": SHADOW_FRAMED,
   "/shadow-pair": SHADOW_PAIR,
   "/closed-framed": CLOSED_FRAMED,
+  "/unreached-frames": UNREACHED_FRAMES,
+  "/to-body": TO_BODY,
+  "/list-links": LIST_LINKS,
 };
 function pageFor(path: string, requests: number): string {
   if (path === "/never") return movingPage();
@@ -280,7 +292,6 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     const blocks = walkedBlocks(run);
     const noRing = at(blocks, 0);
     console.log(
-      "DIAG noRing",
       JSON.stringify({
         returned: noRing.returned,
         elements: noRing.elements.map((one) => [one.selector, one.pixels]),
@@ -292,7 +303,7 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(noRing.returned).toBe(true);
     expect(noRing.elements.map((element) => element.selector)).toEqual([
       "a#one",
-      "button:nth-of-type(1)",
+      "body:nth-of-type(1) > button:nth-of-type(1)",
     ]);
     expect(ring.returned).toBe(true);
     // Nothing changes on focus without an indicator; a box-shadow ring changes a good many pixels.

@@ -8,6 +8,8 @@ export interface FocusElement {
   readonly outline: string;
   /** The computed box shadow, recorded the same way. */
   readonly boxShadow: string;
+  /** The element's place in the walk, which is what the judge filters on: names never decide. */
+  readonly index: number;
 }
 /** What a Tab traversal of one rendered cell saw. */
 export interface FocusFacts {
@@ -21,6 +23,10 @@ export interface FocusFacts {
   readonly first: string | null;
   /** The element a trap holds, when there is one. */
   readonly trapAt?: string;
+  /** The walk index of the element a trap holds, so the judge filters the right element. */
+  readonly trapIndex?: number;
+  /** The element the walk had reached when focus left the tab order for the body. */
+  readonly orphanedAfter?: string;
   /** The frame the walk met, when focus entered one: its content is not walked, so the cell is unjudged. */
   readonly frame?: string;
   /** The element the refocus did not return to, when a blur was refused: the walk cannot continue fairly. */
