@@ -163,43 +163,66 @@ async function applyTheme(context, theme) {
 const colorScheme = (theme) =>
   theme !== null && theme.mechanism === "media" ? { colorScheme: theme.scheme } : {};
 
-/** The focused element: its path and box, and the computed outline and box shadow, which only ever explain a finding. */
-const focusedNow = async (page) =>
+/**
+ * The page-side helpers the walk shares: the deepest focused element (descending through shadow roots), the name a
+ * finding points at, and an identity index so two elements that print the same path are never confused.
+ */
+const FOCUS_HELPERS = () => {
+  const nested = (node) => {
+    if (node === null || node === undefined) return null;
+    return node.shadowRoot == null ? null : node.shadowRoot.activeElement;
+  };
+  const deepest = (element) => {
+    let node = element;
+    let inner = nested(node);
+    while (inner !== null) {
+      node = inner;
+      inner = nested(node);
+    }
+    return node;
+  };
+  const classesOf = (element) =>
+    element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+  /** The name: the id when there is one, else the tag with its place among its siblings, so names are distinct. */
+  const name = (node) => {
+    const tag = node.tagName.toLowerCase();
+    if (node.id !== "") return `${tag}#${node.id}`;
+    const siblings = [...(node.parentElement?.children ?? [])].filter(
+      (one) => one.tagName === node.tagName,
+    );
+    return `${tag}${classesOf(node)}:nth-of-type(${String(siblings.indexOf(node) + 1)})`;
+  };
+  const index = (node) => {
+    const seen = globalThis.__wtSeen ?? [];
+    globalThis.__wtSeen = seen;
+    const found = seen.indexOf(node);
+    return found === -1 ? seen.push(node) - 1 : found;
+  };
+  const isFrame = (node, tags) => tags.includes(node.tagName);
+  /** Whether focus left the top document into a frame: leaving the tab order also drops focus, so a frame must be there. */
+  const leftToFrame = () => {
+    const framed = document.querySelector("iframe, frame, object, embed") !== null;
+    return framed && document.hasFocus() === false ? { left: true } : null;
+  };
+  globalThis.__wt = { deepest, name, index, isFrame, leftToFrame, held: null };
+};
+/** The element focus is on, its identity index, its box, and the style that only ever explains a finding. */
+const focusedNow = (page) =>
   page.evaluate((tags) => {
-    const pathOf = (element) => {
-      const id = element.id === "" ? "" : `#${element.id}`;
-      const classes =
-        element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
-      return `${element.tagName.toLowerCase()}${id}${classes}`;
-    };
-    /** The deepest element that holds focus: a shadow host only stands for what is inside it. */
-    const nestedFocus = (node) =>
-      node.shadowRoot === null || node.shadowRoot === undefined
-        ? null
-        : node.shadowRoot.activeElement;
-    const deepest = (element) => {
-      let node = element;
-      let inner = node === null ? null : nestedFocus(node);
-      while (inner !== null) {
-        node = inner;
-        inner = nestedFocus(node);
-      }
-      return node;
-    };
-    const active = deepest(document.activeElement);
-    if (active === null || active === document.body) return null;
-    const frame = tags.includes(active.tagName);
-    const rect = active.getBoundingClientRect();
-    const style = getComputedStyle(active);
+    const node = globalThis.__wt.deepest(document.activeElement);
+    if (node === null || node === document.body) return globalThis.__wt.leftToFrame();
+
+    const rect = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
     return {
-      path: pathOf(active),
+      path: globalThis.__wt.name(node),
+      index: globalThis.__wt.index(node),
+      frame: globalThis.__wt.isFrame(node, tags),
       box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
       outline: `${style.outlineStyle} ${style.outlineWidth}`,
       boxShadow: style.boxShadow,
-      frame,
     };
   }, FOCUS_FRAME_TAGS);
-
 /** The region to compare: the element's box grown by the padding, clamped to the viewport it is painted in. */
 function clipOf(box, viewport) {
   const left = Math.max(0, Math.floor(box.x - FOCUS_PAD));
@@ -208,42 +231,31 @@ function clipOf(box, viewport) {
   const bottom = Math.min(viewport.height, Math.ceil(box.y + box.height + FOCUS_PAD));
   return { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
 }
-
 const shotOf = async (page, clip) =>
   PNG.sync.read(await page.screenshot({ clip, timeout: SETTLE.timeoutMs }));
-
 /** Hold the element the keyboard just focused and blur it, so the same region can be compared unfocused. */
 const blurHeld = (page) =>
   page.evaluate(() => {
-    const nestedFocus = (node) =>
-      node.shadowRoot === null || node.shadowRoot === undefined
-        ? null
-        : node.shadowRoot.activeElement;
-    const deepest = (element) => {
-      let node = element;
-      let inner = node === null ? null : nestedFocus(node);
-      while (inner !== null) {
-        node = inner;
-        inner = nestedFocus(node);
-      }
-      return node;
-    };
-    const active = deepest(document.activeElement);
-    if (active === null) return false;
-    globalThis.__webtopsFocus = active;
-    active.blur();
+    const node = globalThis.__wt.deepest(document.activeElement);
+    if (node === null) return false;
+    globalThis.__wt.held = node;
+    node.blur();
     return true;
   });
-
 /** Put focus back where the walk had it, so the next Tab continues from the same place in the tab order. */
 const refocusHeld = (page) =>
   page.evaluate(() => {
-    const held = globalThis.__webtopsFocus;
+    const held = globalThis.__wt.held;
     if (typeof held?.focus !== "function") return false;
     held.focus();
     return true;
   });
-
+/** Where focus sits after the blur and refocus, by identity: the walk refuses when it is not the element it measured. */
+const refocusIndex = (page) =>
+  page.evaluate(() => {
+    const node = globalThis.__wt.deepest(document.activeElement);
+    return node === null || node === document.body ? null : globalThis.__wt.index(node);
+  });
 /** How many pixels of the element's region change when it takes focus: the indicator, measured, never inferred. */
 async function focusPixels(page, clip) {
   const focused = await shotOf(page, clip);
@@ -252,9 +264,8 @@ async function focusPixels(page, clip) {
   await refocusHeld(page);
   return pixelmatch(focused.data, blurred.data, null, focused.width, focused.height);
 }
-
 /** True when the keyboard has come back to the element the walk started from: the whole tab order was walked. */
-const backAtStart = (now, state) => state.first !== null && now.path === state.first;
+const sameElement = (one, other) => other !== undefined && one === other;
 /**
  * What one Tab did: a step on the document itself is not an element, so the walk keeps going (the browser puts focus on
  * the document between the last element and the first); a return or a trap ends it, and anything else continues.
@@ -266,14 +277,16 @@ const stepOf = (now, state) => {
 /** What a reached element does to the walk: a frame ends it, a return ends it, a repeat is a trap. */
 function reachedStep(now, state) {
   if (now.frame) return "frame";
-  if (backAtStart(now, state)) return "returned";
-  return now.path === state.previous ? "trap" : "continue";
+  if (sameElement(now.index, state.firstIndex)) return "returned";
+  return sameElement(now.index, state.previousIndex) ? "trap" : "continue";
 }
 /** One measured element joins the walk: the first one becomes the start the return is looked for. */
-function record(state, element) {
+function record(state, element, index) {
   state.elements.push(element);
   if (state.first === null) state.first = element.selector;
+  if (state.firstIndex === undefined) state.firstIndex = index;
   state.previous = element.selector;
+  state.previousIndex = index;
   state.tabs += 1;
 }
 const viewportOf = (page) => page.viewportSize() ?? { width: 0, height: 0 };
@@ -288,26 +301,46 @@ async function walkFocus(page) {
   const state = { first: null, previous: null, elements: [], tabs: 0 };
   for (let tab = 0; tab < FOCUS_MAX_TABS; tab += 1) {
     await page.keyboard.press("Tab");
-    const now = await focusedNow(page);
-    const step = stepOf(now, state);
-    if (step !== "continue") return endedAt(state, step, whereOf(now));
-    if (now === null) continue;
-    record(state, {
-      selector: now.path,
-      pixels: await focusPixels(page, clipOf(now.box, viewport)),
-      outline: now.outline,
-      boxShadow: now.boxShadow,
-    });
+    const ended = await tabOnce(page, state, viewport);
+    if (ended !== undefined) return ended;
   }
   return { state, step: "capped" };
 }
+/** One Tab, measured; the walk ends when the step says so, and otherwise the element is recorded. */
+async function tabOnce(page, state, viewport) {
+  const now = await focusedNow(page);
+  if (now !== null && now.left === true)
+    return endedAt(state, "frame", state.previous ?? "a closed shadow root");
+  return settled(page, state, now, viewport);
+}
+/** The step a reached element takes, or the measurement when the walk continues. */
+async function settled(page, state, now, viewport) {
+  const step = stepOf(now, state);
+  if (step !== "continue") return endedAt(state, step, whereOf(now));
+  return now === null ? undefined : measured(page, state, now, viewport);
+}
+/** The pixels of one element, and its place in the walk unless the blur it needs was refused. */
+async function measured(page, state, now, viewport) {
+  const pixels = await focusPixels(page, clipOf(now.box, viewport));
+  // A blur the element refuses leaves focus somewhere else: the measurement is not the element's, so the walk ends.
+  if ((await refocusIndex(page)) !== now.index) return endedAt(state, "refocus", now.path);
+  record(
+    state,
+    { selector: now.path, pixels, outline: now.outline, boxShadow: now.boxShadow },
+    now.index,
+  );
+  return undefined;
+}
 
 /** The element a trap held or the frame the walk met, named on the step that ended the walk. */
+const NAMED_BY = new Map([
+  ["trap", "trapAt"],
+  ["refocus", "refocusLost"],
+  ["frame", "frame"],
+]);
 function namedBy(walked) {
-  if (walked.where === undefined) return {};
-  if (walked.step === "trap") return { trapAt: walked.where };
-  if (walked.step === "frame") return { frame: walked.where };
-  return {};
+  const key = NAMED_BY.get(walked.step);
+  return key === undefined || walked.where === undefined ? {} : { [key]: walked.where };
 }
 /** The focus block a cell carries: a walk, or the reasons it could not be walked. */
 async function focusFacts(page) {
@@ -342,6 +375,7 @@ async function renderOnce(browser, cell, exempt) {
   });
   try {
     await applyTheme(context, cell.theme);
+    await context.addInitScript(FOCUS_HELPERS);
     const page = await context.newPage();
     const response = await page.goto(cell.url, { waitUntil: "load", timeout: SETTLE.timeoutMs });
     const outcome = await settleTo(page, started);

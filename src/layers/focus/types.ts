@@ -23,6 +23,8 @@ export interface FocusFacts {
   readonly trapAt?: string;
   /** The frame the walk met, when focus entered one: its content is not walked, so the cell is unjudged. */
   readonly frame?: string;
+  /** The element the refocus did not return to, when a blur was refused: the walk cannot continue fairly. */
+  readonly refocusLost?: string;
   /** Every element reached, in the order the keyboard reached them. */
   readonly elements: readonly FocusElement[];
 }

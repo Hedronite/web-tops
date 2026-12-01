@@ -11,48 +11,57 @@ function walkParagraph(): string {
   if (at === -1) throw new Error("section 7 has no keyboard-walk paragraph");
   const text = webTops();
   const end = text.indexOf("\n**", at + 1);
-  return text.slice(at, end === -1 ? undefined : end).replace(/\s+/gu, " ");
+  return text
+    .slice(at, end === -1 ? undefined : end)
+    .replace("**The keyboard walk.** ", "")
+    .replace(/\s+/gu, " ");
 }
 /** The number the driver caps its walk at, read from the source the driver runs. */
-function tabCap(): number {
+const driverTag = (): readonly string[] => {
+  const found = /export const FOCUS_FRAME_TAGS = \[(.*?)\]/u.exec(driver());
+  return (found?.[1] ?? "")
+    .split(",")
+    .map((one) => one.trim().replaceAll('"', ""))
+    .filter((one) => one !== "");
+};
+const driverCap = (): number => {
   const found = /const FOCUS_MAX_TABS = (\d+);/u.exec(driver());
   if (found?.[1] === undefined) throw new Error("the driver has no FOCUS_MAX_TABS");
   return Number(found[1]);
-}
+};
+/** The tags as section 7 lists them: each in backticks, joined with commas and an "or" before the last. */
+const tagList = (): string => {
+  const tags = driverTag().map((one) => `\`${one}\``);
+  const head = tags.slice(0, -1).join(", ");
+  const last = tags.at(-1) ?? "";
+  return head === "" ? last : `${head} or ${last},`;
+};
+/** A paragraph as words: whitespace never decides this pin, and any reworded sentence still fails it. */
+const words = (text: string): readonly string[] => text.split(/\s+/u).filter((one) => one !== "");
 describe("M5 G3: section 7 states the keyboard walk the code keeps", () => {
-  it("names the walk, the cell it runs on, the Tab cap and the pixel measurement", () => {
-    const paragraph = walkParagraph();
-    expect(paragraph).toContain("presses Tab through the tab order");
-    expect(paragraph).toContain("no reduce, no theme");
-    expect(paragraph).toContain(`${String(tabCap())} Tabs`);
-    expect(paragraph).toContain("screenshots the region");
-    expect(paragraph).toContain("pixelmatch");
-  });
-  it("states the same 8 px threshold the judge holds, not a number of its own", () => {
-    expect(walkParagraph()).toContain(`Under ${String(FOCUS_DIFF_MIN)} px`);
-  });
-  it("states the frame sentence exactly, with not-evaluated and the message a finding prints", () => {
-    expect(walkParagraph()).toContain(
-      'when focus lands on an `iframe`, `frame`, `object` or `embed`, the cell is `not-evaluated`, naming it ("focus entered iframe#f; content inside frames is not walked")',
+  it("states the whole focus paragraph verbatim, with the numbers and tags the code holds", () => {
+    const paragraph = words(walkParagraph());
+    // The three values section 7 quotes are the code's own: the badge count, the threshold, and the tags.
+    const expected = words(
+      [
+        "The walk is the rig's too: on the plain cell (no reduce, no theme) it presses Tab through the tab order,",
+        "up to",
+        String(driverCap()),
+        "Tabs, screenshots the region of every element it reaches focused and blurred, and measures the difference",
+        "with pixelmatch. Under",
+        String(FOCUS_DIFF_MIN),
+        "px the element shows no visible focus indicator and W-45 refuses at its selector; a traversal that traps on",
+        "one element, or reaches nothing, is `not-evaluated`, and the computed outline and box-shadow ride along in",
+        "the finding as explanation only, never as the decision. A text caret is painted clear because it is not a",
+        "focus indicator. The walk does not enter frames: when focus lands on an",
+        tagList(),
+        'the cell is `not-evaluated`, naming it ("focus entered iframe#f; content inside frames is not walked"),',
+        "because the content inside a frame is not walked and a ring on the frame element says nothing about it. A",
+        "break the walk measured refuses first: `not-evaluated` is the verdict only when nothing broke, and then the",
+        "reason names the frame or the trap. Focus inside a shadow root is resolved to the deepest element before",
+        "anything is decided, so a shadow host never stands in for what is inside it.",
+      ].join(" "),
     );
-  });
-  it("names the same frame tags the driver refuses to enter, element for element", () => {
-    const driverTags = /export const FOCUS_FRAME_TAGS = \[(.*?)\]/u.exec(driver());
-    const fromDriver = (driverTags?.[1] ?? "")
-      .split(",")
-      .map((one) => one.trim().replaceAll('"', ""))
-      .filter((one) => one !== "");
-    const fromDoc = [...walkParagraph().matchAll(/`([a-z]+)`/gu)]
-      .map((match) => match[1] ?? "")
-      .filter((one) => ["iframe", "frame", "object", "embed"].includes(one));
-    expect(fromDriver).toEqual(["iframe", "frame", "object", "embed"]);
-    expect(fromDoc).toEqual(fromDriver);
-  });
-  it("says a trap or a walk that reaches nothing is not-evaluated, and the caret is not an indicator", () => {
-    const paragraph = walkParagraph();
-    expect(paragraph).toContain("traps on one element");
-    expect(paragraph).toContain("`not-evaluated`");
-    expect(paragraph).toContain("caret is painted clear");
-    expect(paragraph).toContain("explanation only");
+    expect(paragraph).toEqual(expected);
   });
 });

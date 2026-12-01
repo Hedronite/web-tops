@@ -47,8 +47,12 @@ const didNotReturn = (cell: FocusCell, facts: FocusFacts): string =>
 const metFrame = (cell: FocusCell, facts: FocusFacts): string =>
   `${where(cell)}: focus entered ${String(facts.frame)}; content inside frames is not walked`;
 /** Why the walk stopped early: at a frame, at a trap, at nothing reachable, or without coming back to its start. */
+/** A blur the element refused: focus did not come back, so the walk cannot measure it fairly. */
+const lostRefocus = (cell: FocusCell, facts: FocusFacts): string =>
+  `${where(cell)}: refocus did not return to ${String(facts.refocusLost)}`;
 const stopped = (cell: FocusCell, facts: FocusFacts): string | undefined => {
   if (facts.frame !== undefined) return metFrame(cell, facts);
+  if (facts.refocusLost !== undefined) return lostRefocus(cell, facts);
   return untrapped(cell, facts);
 };
 /** A walk that met no frame: a return decides nothing, and the other endings say why. */

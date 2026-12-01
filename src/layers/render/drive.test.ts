@@ -64,10 +64,13 @@ const FRAMED =
   '<!doctype html><html><head><style>iframe { width: 320px; height: 120px; border: 0; }</style></head><body><iframe id="f" srcdoc="<button id=in style=\'outline: 3px solid #000\'>inside</button>"></iframe></body></html>';
 /** QA's shadow-root frame probe: a ringed o1, a shadow host holding an iframe, then an unringed o2. */
 const SHADOW_FRAMED =
-  '<!doctype html><html><head><style>#o1 { outline: 3px solid #000; } #o2 { outline: none; }</style></head><body><button id="o1">one</button><div id="host"></div><button id="o2">two</button><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "open" }); const frame = document.createElement("iframe"); frame.id = "f"; frame.srcdoc = "<button id=in style=\'outline: 3px solid #000\'>inside</button>"; root.append(frame);</script></body></html>';
+  '<!doctype html><html><head><style>#o1:focus { outline: 3px solid #000; } #o2 { outline: none; }</style></head><body><button id="o1">one</button><div id="host"></div><button id="o2">two</button><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "open" }); const frame = document.createElement("iframe"); frame.id = "f"; frame.srcdoc = "<button id=in style=\'outline: 3px solid #000\'>inside</button>"; root.append(frame);</script></body></html>';
 /** Two tabbables in one shadow root: they must both be measured, never read as a trap. */
 const SHADOW_PAIR =
   '<!doctype html><html><head><style>button { outline: 3px solid #000; }</style></head><body><div id="host"></div><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "open" }); for (const id of ["s1", "s2"]) { const one = document.createElement("button"); one.id = id; one.textContent = id; root.append(one); }</script></body></html>';
+/** QA's closed shadow root: a host whose root holds an iframe, then a ringless o2 behind it. */
+const CLOSED_FRAMED =
+  '<!doctype html><html><head><style>#o2 { outline: none; }</style></head><body><div id="host"></div><button id="o2">two</button><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "closed" }); const frame = document.createElement("iframe"); frame.id = "f"; frame.srcdoc = "<button style=\'outline: 3px solid #000\'>inside</button>"; root.append(frame);</script></body></html>';
 /** A tab order that cannot leave its second element: focus is pulled straight back, a trap. */
 const TRAPPED =
   '<!doctype html><html><head><style>button:focus { outline: 3px solid #000; }</style></head><body><button id="first">first</button><button id="held">held</button><script>const held = document.getElementById("held"); held.addEventListener("blur", () => held.focus());</script></body></html>';
@@ -81,6 +84,7 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/framed": FRAMED,
   "/shadow-framed": SHADOW_FRAMED,
   "/shadow-pair": SHADOW_PAIR,
+  "/closed-framed": CLOSED_FRAMED,
 };
 function pageFor(path: string, requests: number): string {
   if (path === "/never") return movingPage();
@@ -275,11 +279,21 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(run.code, run.stderr).toBe(0);
     const blocks = walkedBlocks(run);
     const noRing = at(blocks, 0);
+    console.log(
+      "DIAG noRing",
+      JSON.stringify({
+        returned: noRing.returned,
+        elements: noRing.elements.map((one) => [one.selector, one.pixels]),
+      }),
+    );
     const ring = at(blocks, 1);
     const trapped = at(blocks, 2);
     // The walk reached both tabbables and came back to the start.
     expect(noRing.returned).toBe(true);
-    expect(noRing.elements.map((element) => element.selector)).toEqual(["a#one", "button"]);
+    expect(noRing.elements.map((element) => element.selector)).toEqual([
+      "a#one",
+      "button:nth-of-type(1)",
+    ]);
     expect(ring.returned).toBe(true);
     // Nothing changes on focus without an indicator; a box-shadow ring changes a good many pixels.
     expect(noRing.elements.every((element) => element.pixels < FOCUS_DIFF_MIN)).toBe(true);
@@ -324,11 +338,11 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
       version: 1,
       cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
     });
-    // o2 was walked and has no ring, so the break outranks the frame; either way, never a pass.
-    expect(["refuse", "not-evaluated"]).toContain(judged.verdict);
-    if (judged.verdict === "refuse") {
-      expect(judged.findings[0]?.message).toContain("shows no visible focus indicator");
-    }
+    // o2 is never walked: the frame ends the walk, so the cell is unjudged, naming the frame.
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus entered iframe#f",
+    );
     const pair = await drive([
       { route: "/shadow-pair", width: 640, height: 480, reducedMotion: false },
     ]);
@@ -337,6 +351,21 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(both.elements.map((one) => one.selector)).toEqual(["button#s1", "button#s2"]);
     expect(both.trap).toBe(false);
   }, 240_000);
+  it("is not-evaluated when a closed shadow root hides a frame: focus never comes back, and the host is named", async () => {
+    const run = await drive([
+      { route: "/closed-framed", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.returned).toBe(false);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    const reason = judged.verdict === "not-evaluated" ? judged.reason : "";
+    expect(reason).toContain("refocus did not return to div#host");
+  }, 120_000);
   it("applies an attribute theme before the page loads, so its layout differs from the same page without one", async () => {
     const run = await drive([
       { route: "/stable", width: 640, height: 480, reducedMotion: false },
