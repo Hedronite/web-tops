@@ -342,8 +342,7 @@ describe("the motion judge", () => {
       cells: [cell(facts({ animations: [{ name: "pulse", target: "div.dot", allow: null }] }))],
     });
     const note = judged.verdict === "pass" ? judged.note : "";
-    expect(note).toContain("pulse runs on div.dot with reduce emulated");
-    expect(note).not.toContain("acknowledged");
+    expect(note).toMatch(/pulse runs on div\.dot with reduce emulated$/u);
   });
   it("never passes a report whose only cell was not watched", () => {
     const judged = judgeMotion({

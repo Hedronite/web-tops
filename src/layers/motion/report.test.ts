@@ -130,4 +130,15 @@ describe("the motion report guard", () => {
     expect(isReport(withMedia({ backend: 7 }))).toBe(false);
     expect(isReport(withMedia({ adapter: "none" }))).toBe(false);
   });
+  it("accepts a canvas past the cap, and refuses a region that is not a region", () => {
+    const capped = {
+      ...facts,
+      media: [{ ...facts.media[0], capped: true }],
+    };
+    expect(isReport(cell(capped))).toBe(true);
+    expect(isReport(cell({ ...facts, regions: ["div"] }))).toBe(false);
+    expect(isReport(cell({ ...facts, regions: [{ selector: "div", changed: "yes" }] }))).toBe(
+      false,
+    );
+  });
 });
