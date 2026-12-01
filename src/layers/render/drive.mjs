@@ -181,8 +181,8 @@ const FOCUS_HELPERS = () => {
     }
     return node;
   };
-  const classesOf = (element) =>
-    element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+  /** A path names structure, never classes: a class can be renamed, and two siblings can share one. */
+  const classesOf = () => "";
   /** The name: the id when there is one, else the tag with its place among its siblings, so names are distinct. */
   /** One step of a path: the id when it has one, else its place among its same-tag siblings. */
   /** The place an element takes among its same-tag siblings, as `:nth-of-type`. */
@@ -221,22 +221,27 @@ const FOCUS_HELPERS = () => {
     return found === -1 ? seen.push(node) - 1 : found;
   };
   const isFrame = (node, tags) => tags.includes(node.tagName);
-  /** Whether focus left the top document into a frame: leaving the tab order also drops focus, so a frame must be there. */
-  const leftToFrame = () => {
-    const framed = document.querySelector("iframe, frame, object, embed") !== null;
-    return framed && document.hasFocus() === false ? { left: true } : null;
-  };
-  globalThis.__wt = { deepest, name, index, isFrame, leftToFrame, held: null };
+  /**
+   * Where focus is: the resolved element, "body" when the active element is the body, or "none" when the document lost
+   * it. Read in one pass so the walk never compares a stale activeElement with a fresh hasFocus.
+   */
+  function spot() {
+    const node = deepest(document.activeElement);
+    if (node !== null && node !== document.body) return { kind: "element", node };
+    return document.hasFocus() ? { kind: "body" } : { kind: "none" };
+  }
+  globalThis.__wt = { deepest, name, index, isFrame, spot, held: null };
 };
 /** The element focus is on, its identity index, its box, and the style that only ever explains a finding. */
 const focusedNow = (page) =>
   page.evaluate((tags) => {
-    const node = globalThis.__wt.deepest(document.activeElement);
-    if (node === null || node === document.body) return globalThis.__wt.leftToFrame();
-
+    const found = globalThis.__wt.spot();
+    if (found.kind !== "element") return { kind: found.kind };
+    const node = found.node;
     const rect = node.getBoundingClientRect();
     const style = getComputedStyle(node);
     return {
+      kind: "element",
       path: globalThis.__wt.name(node),
       index: globalThis.__wt.index(node),
       frame: globalThis.__wt.isFrame(node, tags),
@@ -292,10 +297,7 @@ const sameElement = (one, other) => other !== undefined && one === other;
  * What one Tab did: a step on the document itself is not an element, so the walk keeps going (the browser puts focus on
  * the document between the last element and the first); a return or a trap ends it, and anything else continues.
  */
-const stepOf = (now, state) => {
-  if (now === null) return "continue";
-  return reachedStep(now, state);
-};
+const stepOf = (now, state) => reachedStep(now, state);
 /** What a reached element does to the walk: a frame ends it, a return ends it, a repeat is a trap. */
 function reachedStep(now, state) {
   if (now.frame) return "frame";
@@ -328,11 +330,16 @@ async function walkFocus(page) {
   }
   return { state, step: "capped" };
 }
+/** The body holds focus after an element: the tab order was left, not wrapped. */
+const orphaned = (state) =>
+  state.previous === null ? undefined : endedAt(state, "orphaned", state.previous);
 /** One Tab, measured; the walk ends when the step says so, and otherwise the element is recorded. */
 async function tabOnce(page, state, viewport) {
   const now = await focusedNow(page);
-  if (now !== null && now.left === true)
-    return endedAt(state, "frame", state.previous ?? "a closed shadow root");
+  // The document lost focus: the browser wrapped to its own chrome, and the walk goes on.
+  if (now.kind === "none") return undefined;
+  // The body holds focus while the document has it: an element handed focus away, so the tab order was left.
+  if (now.kind === "body") return orphaned(state);
   return settled(page, state, now, viewport);
 }
 /** The step a reached element takes, or the measurement when the walk continues. */

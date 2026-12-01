@@ -76,7 +76,7 @@ const UNREACHED_FRAMES =
   '<!doctype html><html><head><style>a:focus { outline: 3px solid #000; } iframe { width: 10px; height: 10px; }</style></head><body><a id="one" href="#one">one</a><iframe hidden srcdoc="<button>hidden</button>"></iframe><iframe tabindex="-1" srcdoc="<button>sidelined</button>"></iframe><a id="two" href="#two">two</a></body></html>';
 /** A button that hands focus to the body when it takes it, so the tab order is left in the middle. */
 const TO_BODY =
-  '<!doctype html><html><head><style>button:focus { outline: 3px solid #000; } #o2 { outline: none; }</style></head><body><button id="mover">mover</button><button id="o2">two</button><script>document.getElementById("mover").addEventListener("focus", () => document.activeElement.blur());</script></body></html>';
+  '<!doctype html><html><head><style>#o1:focus { outline: 3px solid #000; } #mover { outline: none; } #o2 { outline: none; }</style></head><body><button id="o1">one</button><button id="mover">mover</button><button id="o2">two</button><script>document.getElementById("mover").addEventListener("focus", () => document.activeElement.blur());</script></body></html>';
 /** A list whose second link draws no indicator: the names must tell the two links apart. */
 const LIST_LINKS =
   '<!doctype html><html><head><style>a:focus { outline: 3px solid #000; } li.bare a:focus { outline: none; }</style></head><body><ul><li><a href="#a">first</a></li><li class="bare"><a href="#b">second</a></li></ul></body></html>';
@@ -376,6 +376,52 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(judged.verdict).toBe("not-evaluated");
     const reason = judged.verdict === "not-evaluated" ? judged.reason : "";
     expect(reason).toContain("refocus did not return to div#host");
+  }, 120_000);
+  it("walks normally past frames no Tab reaches: a hidden one and a tabindex=-1 one", async () => {
+    const run = await drive([
+      { route: "/unreached-frames", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.frame).toBeUndefined();
+    expect(block.returned).toBe(true);
+    expect(block.elements.map((one) => one.selector)).toEqual(["a#one", "a#two"]);
+    expect(
+      judgeFocus({
+        version: 1,
+        cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+      }).verdict,
+    ).toBe("pass");
+  }, 120_000);
+  it("is not-evaluated when a control hands focus to the body, naming what it left after", async () => {
+    const run = await drive([{ route: "/to-body", width: 640, height: 480, reducedMotion: false }]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.orphanedAfter).toBeDefined();
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus left the tab order after",
+    );
+  }, 120_000);
+  it("refuses a ringless link in a list, naming it by its own place in the document", async () => {
+    const run = await drive([
+      { route: "/list-links", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.returned).toBe(true);
+    const names = block.elements.map((one) => one.selector);
+    expect(new Set(names).size).toBe(names.length);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("refuse");
+    expect(judged.findings[0]?.message).toContain("li:nth-of-type(2) > a:nth-of-type(1)");
   }, 120_000);
   it("applies an attribute theme before the page loads, so its layout differs from the same page without one", async () => {
     const run = await drive([

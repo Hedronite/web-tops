@@ -44,22 +44,28 @@ describe("M5 G3: section 7 states the keyboard walk the code keeps", () => {
     // The three values section 7 quotes are the code's own: the badge count, the threshold, and the tags.
     const expected = words(
       [
-        "The walk is the rig's too: on the plain cell (no reduce, no theme) it presses Tab through the tab order,",
-        "up to",
-        String(driverCap()),
-        "Tabs, screenshots the region of every element it reaches focused and blurred, and measures the difference",
-        "with pixelmatch. Under",
-        String(FOCUS_DIFF_MIN),
-        "px the element shows no visible focus indicator and W-45 refuses at its selector; a traversal that traps on",
-        "one element, or reaches nothing, is `not-evaluated`, and the computed outline and box-shadow ride along in",
-        "the finding as explanation only, never as the decision. A text caret is painted clear because it is not a",
-        "focus indicator. The walk does not enter frames: when focus lands on an",
+        "The walk is the rig's too: on the plain cell (no reduce, no theme) it presses Tab through the tab order, up to",
+        String(driverCap()) +
+          " Tabs, screenshots the region of every element it reaches focused and blurred, and measures the difference",
+        "with pixelmatch. Under " +
+          String(FOCUS_DIFF_MIN) +
+          " px the element shows no visible focus indicator and W-45 refuses at its selector;",
+        "a traversal that traps on one element, or reaches nothing, is `not-evaluated`, and the computed outline and",
+        "box-shadow ride along in the finding as explanation only, never as the decision. A text caret is painted clear",
+        "because it is not a focus indicator. A finding names the element by structure alone: `tag#id` when it has an id,",
+        "else `tag:nth-of-type(n)` at each level down from its nearest named ancestor, so two links in different list",
+        "items never share a name and a class name never decides one. The walk does not enter frames: when focus lands",
+        "on an",
         tagList(),
-        'the cell is `not-evaluated`, naming it ("focus entered iframe#f; content inside frames is not walked"),',
-        "because the content inside a frame is not walked and a ring on the frame element says nothing about it. A",
-        "break the walk measured refuses first: `not-evaluated` is the verdict only when nothing broke, and then the",
-        "reason names the frame or the trap. Focus inside a shadow root is resolved to the deepest element before",
-        "anything is decided, so a shadow host never stands in for what is inside it.",
+        'the cell is `not-evaluated`, naming it ("focus entered iframe#f; content inside frames is not walked"), because',
+        "the content inside a frame is not walked and a ring on the frame element says nothing about it. A break the walk",
+        "measured refuses first: `not-evaluated` is the verdict only when nothing broke, and then the reason names the",
+        "frame or the trap. Two more endings are `not-evaluated` and never a pass: when a blur the element refuses leaves",
+        'focus somewhere else ("refocus did not return to <path>"), and when focus sits on the body while the document',
+        'still has it, which means a control handed focus away and the tab order was left ("focus left the tab order',
+        "after <path>\"). A wrap to the browser's own chrome leaves the document unfocused and the walk goes on. Focus",
+        "inside a shadow root is resolved to the deepest element before anything is decided; in a closed root the host",
+        "is all the walk can see, and that case fails closed through the refocus check.",
       ].join(" "),
     );
     expect(paragraph).toEqual(expected);
