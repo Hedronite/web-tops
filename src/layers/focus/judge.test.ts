@@ -174,6 +174,24 @@ describe("G3 W-45 focus", () => {
     expect(clean.verdict).toBe("not-evaluated");
     expect(clean.verdict === "not-evaluated" ? clean.reason : "").toContain("button#held");
   });
+  it("is not-evaluated when focus left the tab order, naming what it left after", () => {
+    const orphaned = {
+      returned: false,
+      trap: false,
+      tabs: 1,
+      first: "button#o1",
+      orphanedAfter: "button#o1",
+      elements: [element("button#o1", { index: 0, pixels: 40 })],
+    };
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 1280, status: 200, agreed: true, focus: orphaned }],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus left the tab order after button#o1",
+    );
+  });
   it("is not-evaluated when the refocus did not return, naming the element it was measuring", () => {
     const lost = {
       returned: false,
