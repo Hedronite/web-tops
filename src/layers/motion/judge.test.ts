@@ -168,6 +168,33 @@ describe("the motion judge", () => {
     });
     expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("; ");
   });
+  it("counts only what was painted and still, names two of them, and reads the smallest window", () => {
+    const painted = {
+      selector: "canvas#a",
+      kind: "canvas",
+      backend: "webgl",
+      adapter: null,
+      painted: true,
+      changed: false,
+      allow: null,
+    };
+    const other = { ...painted, selector: "canvas#b" };
+    const moved = { ...painted, selector: "canvas#c", changed: true };
+    const two = judgeMotion({
+      version: 1,
+      cells: [cell(facts({ media: [painted, other, moved] }))],
+    });
+    expect(two.verdict === "refuse" ? two.note : "").toContain("2 painted, still");
+    expect(two.verdict === "refuse" ? two.note : "").toContain("webgl, webgl");
+    const small = judgeMotion({
+      version: 1,
+      cells: [
+        cell(facts({ windowMs: 5000, media: [] })),
+        cell(facts({ windowMs: 2000, media: [] })),
+      ],
+    });
+    expect(small.verdict === "pass" ? small.note : "").toContain("across 2000 ms");
+  });
   it("is not evaluated when no cell carried motion facts", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(undefined)] });
     expect(judged.verdict).toBe("not-evaluated");
