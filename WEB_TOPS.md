@@ -756,9 +756,11 @@ blurred, and measures the difference with pixelmatch. Under 8 px the element sho
 indicator and W-45 refuses at its selector; a traversal that traps on one element, or reaches nothing, is
 `not-evaluated`, and the computed outline and box-shadow ride along in the finding as explanation only,
 never as the decision. A text caret is painted clear because it is not a focus indicator. A finding names the
-element by structure alone: `tag#id` when it has an id, else `tag:nth-of-type(n)` at each level down from its
-nearest named ancestor, so two links in different list items never share a name and a class name never decides
-one. The walk does
+element by structure alone. A step is `tag#id` when that id is unique in the element's own root, else
+`tag:nth-of-type(n)` counted over its parent node, so a shadow root's children are counted too. The path runs up
+to and including the nearest ancestor whose id is unique in its root (the ancestor is named, not skipped), and
+inside a shadow root it starts with the host's name and ` >> `, as in `div#host >> button:nth-of-type(1)`. No
+two elements in a document share a name, and a class name never decides one. The walk does
 not enter frames: when focus lands on an `iframe`, `frame`, `object` or `embed`, the cell is
 `not-evaluated`, naming it ("focus entered iframe#f; content inside frames is not walked"), because the
 content inside a frame is not walked and a ring on the frame element says nothing about it. A break the walk

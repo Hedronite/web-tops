@@ -80,6 +80,15 @@ const TO_BODY =
 /** A list whose second link draws no indicator: the names must tell the two links apart. */
 const LIST_LINKS =
   '<!doctype html><html><head><style>a:focus { outline: 3px solid #000; } li.bare a:focus { outline: none; }</style></head><body><ul><li><a href="#a">first</a></li><li class="bare"><a href="#b">second</a></li></ul></body></html>';
+/** Two named sections with plain buttons: the id ancestor is part of the name, so the twins cannot collide. */
+const NAMED_SECTIONS =
+  '<!doctype html><html><head><style>#a button:focus-visible { outline: 3px solid #000; } #b button:focus-visible { outline: none; }</style></head><body><section id="a"><button>one</button></section><section id="b"><button>two</button></section></body></html>';
+/** Two shadow hosts holding plain buttons: a shadow child has no parentElement, and the host names it. */
+const SHADOW_TWINS =
+  '<!doctype html><html><body><div id="h1"></div><div id="h2"></div><script>for (const id of ["h1", "h2"]) { const host = document.getElementById(id); const root = host.attachShadow({ mode: "open" }); const style = document.createElement("style"); style.textContent = id === "h1" ? "button:focus-visible { outline: 3px solid #000; }" : "button:focus-visible { outline: none; }"; const one = document.createElement("button"); one.textContent = id; root.append(style, one); }</script></body></html>';
+/** Two shadow hosts that each hold a button with the same id: the id is only unique inside its own root. */
+const SHADOW_SCOPED_IDS =
+  '<!doctype html><html><body><div id="h1"></div><div id="h2"></div><script>for (const id of ["h1", "h2"]) { const host = document.getElementById(id); const root = host.attachShadow({ mode: "open" }); const style = document.createElement("style"); style.textContent = id === "h1" ? "button:focus-visible { outline: 3px solid #000; }" : "button:focus-visible { outline: none; }"; const one = document.createElement("button"); one.id = "close"; one.textContent = id; root.append(style, one); }</script></body></html>';
 /** A tab order that cannot leave its second element: focus is pulled straight back, a trap. */
 const TRAPPED =
   '<!doctype html><html><head><style>button:focus { outline: 3px solid #000; }</style></head><body><button id="first">first</button><button id="held">held</button><script>const held = document.getElementById("held"); held.addEventListener("blur", () => held.focus());</script></body></html>';
@@ -97,6 +106,9 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/unreached-frames": UNREACHED_FRAMES,
   "/to-body": TO_BODY,
   "/list-links": LIST_LINKS,
+  "/named-sections": NAMED_SECTIONS,
+  "/shadow-twins": SHADOW_TWINS,
+  "/shadow-ids": SHADOW_SCOPED_IDS,
 };
 function pageFor(path: string, requests: number): string {
   if (path === "/never") return movingPage();
@@ -344,7 +356,7 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     ]);
     expect(framed.code, framed.stderr).toBe(0);
     const block = at(walkedBlocks(framed), 0);
-    expect(block.frame).toBe("iframe#f");
+    expect(block.frame).toBe("div#host >> iframe#f");
     const judged = judgeFocus({
       version: 1,
       cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
@@ -352,14 +364,17 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     // o2 is never walked: the frame ends the walk, so the cell is unjudged, naming the frame.
     expect(judged.verdict).toBe("not-evaluated");
     expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
-      "focus entered iframe#f",
+      "focus entered div#host >> iframe#f",
     );
     const pair = await drive([
       { route: "/shadow-pair", width: 640, height: 480, reducedMotion: false },
     ]);
     expect(pair.code, pair.stderr).toBe(0);
     const both = at(walkedBlocks(pair), 0);
-    expect(both.elements.map((one) => one.selector)).toEqual(["button#s1", "button#s2"]);
+    expect(both.elements.map((one) => one.selector)).toEqual([
+      "div#host >> button#s1",
+      "div#host >> button#s2",
+    ]);
     expect(both.trap).toBe(false);
   }, 240_000);
   it("is not-evaluated when a closed shadow root hides a frame: focus never comes back, and the host is named", async () => {
@@ -422,6 +437,58 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     });
     expect(judged.verdict).toBe("refuse");
     expect(judged.findings[0]?.message).toContain("li:nth-of-type(2) > a:nth-of-type(1)");
+  }, 120_000);
+  it("names the named ancestor, so two sections' buttons never collide", async () => {
+    const run = await drive([
+      { route: "/named-sections", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    const names = block.elements.map((one) => one.selector);
+    expect(names).toEqual([
+      "section#a > button:nth-of-type(1)",
+      "section#b > button:nth-of-type(1)",
+    ]);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("refuse");
+    expect(judged.findings[0]?.message).toContain("section#b > button:nth-of-type(1)");
+  }, 120_000);
+  it("names a shadow child through its host, so two components' buttons never collide", async () => {
+    const run = await drive([
+      { route: "/shadow-twins", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.elements.map((one) => one.selector)).toEqual([
+      "div#h1 >> button:nth-of-type(1)",
+      "div#h2 >> button:nth-of-type(1)",
+    ]);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("refuse");
+    expect(judged.findings[0]?.message).toContain("div#h2 >> button:nth-of-type(1)");
+  }, 120_000);
+  it("falls back from a shadow-scoped id, so two components' #close buttons never collide", async () => {
+    const run = await drive([
+      { route: "/shadow-ids", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.elements.map((one) => one.selector)).toEqual([
+      "div#h1 >> button#close",
+      "div#h2 >> button#close",
+    ]);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("refuse");
+    expect(judged.findings[0]?.message).toContain("div#h2 >> button#close");
   }, 120_000);
   it("applies an attribute theme before the page loads, so its layout differs from the same page without one", async () => {
     const run = await drive([

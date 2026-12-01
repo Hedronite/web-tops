@@ -181,39 +181,54 @@ const FOCUS_HELPERS = () => {
     }
     return node;
   };
-  /** A path names structure, never classes: a class can be renamed, and two siblings can share one. */
-  const classesOf = () => "";
   /** The name: the id when there is one, else the tag with its place among its siblings, so names are distinct. */
   /** One step of a path: the id when it has one, else its place among its same-tag siblings. */
-  /** The place an element takes among its same-tag siblings, as `:nth-of-type`. */
+  /** The place an element takes among its same-tag siblings, counted over its parent node (a shadow root included). */
   function nthOf(node) {
-    const siblings = [...(node.parentElement?.children ?? [])].filter(
-      (one) => one.tagName === node.tagName,
-    );
-    return `${classesOf(node)}:nth-of-type(${String(siblings.indexOf(node) + 1)})`;
+    const parent = node.parentNode;
+    const siblings = [...(parent?.children ?? [])].filter((one) => one.tagName === node.tagName);
+    return `:nth-of-type(${String(siblings.indexOf(node) + 1)})`;
   }
-  /** One step of a path: the id when it has one, else its place among its siblings. */
+  /** The id an element carries, when it is unique in its own root: a shadow-scoped id names nothing outside it. */
+  function uniqueId(node) {
+    if (node.id === "") return null;
+    const same = [...node.getRootNode().querySelectorAll(`[id="${node.id}"]`)];
+    return same.length === 1 ? `#${node.id}` : null;
+  }
+  /** One step: the id when it is unique in its root, else the tag with its place among its siblings. */
   function stepOf(node) {
     const tag = node.tagName.toLowerCase();
-    return node.id === "" ? `${tag}${nthOf(node)}` : `${tag}#${node.id}`;
+    return `${tag}${uniqueId(node) ?? nthOf(node)}`;
   }
-  /** The steps from a node up to the nearest one that names itself, nearest last. */
-  const climbs = (node) =>
-    node !== null && node !== undefined && node.id === "" && node.tagName !== "HTML";
-  function stepsToId(node) {
-    const steps = [];
-    let cursor = node;
-    while (climbs(cursor)) {
+  /** Whether a node's parent is a shadow root: the case that needs its host's name in front of it. */
+  const underShadow = (node) => node.parentNode !== null && node.parentNode.nodeType === 11;
+  /** A name inside a shadow root: the host's name, then ` >> `, then the steps from the root down. */
+  const scopedName = (node) =>
+    underShadow(node)
+      ? `${scopedName(node.parentNode.host)} >> ${stepsOf(node).join(" > ")}`
+      : stepsOf(node).join(" > ");
+  const named = (node) => uniqueId(node) !== null;
+  const climbsFurther = (node) =>
+    node.parentNode !== null && !underShadow(node) && node.tagName !== "BODY";
+  /** The steps up to and including the nearest ancestor whose id is unique in its root, or the root itself. */
+  function stepsOf(node) {
+    const steps = [stepOf(node)];
+    if (named(node)) return steps;
+    return climbAncestors(node, steps);
+  }
+  /** The steps above a node, stopping after the first ancestor that names itself. */
+  const climbable = (node) => node !== null && node.nodeType !== 11;
+  function climbAncestors(node, steps) {
+    let cursor = node.parentNode;
+    while (climbable(cursor)) {
       steps.unshift(stepOf(cursor));
-      cursor = cursor.parentElement;
+      if (named(cursor)) return steps;
+      if (!climbsFurther(cursor)) return steps;
+      cursor = cursor.parentNode;
     }
-    return { steps };
+    return steps;
   }
-  /** A document-unique name: the id step when there is one, else the steps down from the nearest named ancestor. */
-  function name(node) {
-    if (node.id !== "") return stepOf(node);
-    return stepsToId(node).steps.join(" > ");
-  }
+  const name = (node) => scopedName(node);
   const index = (node) => {
     const seen = globalThis.__wtSeen ?? [];
     globalThis.__wtSeen = seen;
