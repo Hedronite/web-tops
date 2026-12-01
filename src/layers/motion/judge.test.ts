@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { judgeMotion } from "./judge.ts";
-import type { MotionCell, MotionFacts } from "./types.ts";
+import type { MotionCell, MotionFacts, MotionMedia } from "./types.ts";
 const cell = (motion: MotionFacts | undefined): MotionCell => ({
   route: "/",
   width: 1280,
@@ -30,6 +30,11 @@ const moving = { ...still, changed: true };
 const flat = { ...still, painted: false };
 const verdictOf = (motion: MotionFacts | undefined): string =>
   judgeMotion({ version: 1, cells: [cell(motion)] }).verdict;
+/** The first finding's message for one media element, judged as the reader judges it. */
+function firstMessage(media: MotionMedia): string {
+  const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [media] }))] });
+  return judged.findings[0]?.message ?? "";
+}
 describe("the motion judge", () => {
   it("passes a still, painted canvas and names what it watched", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [still] }))] });
@@ -241,9 +246,8 @@ describe("the motion judge", () => {
     expect(finding?.message).toContain("/ at 1280 CSS px");
     expect(finding?.message).toContain("webgpu via Acme gpu-1 GPU");
     const bare = { ...webgpu, adapter: { vendor: null, architecture: null, description: null } };
-    const bareJudged = judgeMotion({ version: 1, cells: [cell(facts({ media: [bare] }))] });
-    expect(bareJudged.findings[0]?.message).toContain("(webgpu)");
-    expect(bareJudged.findings[0]?.message).not.toContain(" via ");
+    expect(firstMessage(bare)).toContain("(webgpu)");
+    expect(firstMessage(bare)).not.toContain(" via ");
   });
   it("requires an ack that exists, an adapter for a webgpu canvas, and no adapter for anything else", () => {
     const moved = {
