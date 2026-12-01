@@ -252,7 +252,7 @@ const FOCUS_HELPERS = () => {
 async function insideClosedRoot(session) {
   if (session === undefined) return false;
   const found = await session.send("Runtime.evaluate", {
-    expression: "document.activeElement",
+    expression: "globalThis.__wt.deepest(document.activeElement)",
     returnByValue: false,
   });
   const objectId = found.result.objectId;
@@ -269,10 +269,19 @@ const focusedNow = (page) =>
     const node = found.node;
     const rect = node.getBoundingClientRect();
     const style = getComputedStyle(node);
+    // Chromium focuses a scroll box at tabIndex -1: an overflow that lets it scroll, with something to scroll.
+    const scrollable = () => {
+      const moves = (overflow, room) => (overflow === "auto" || overflow === "scroll") && room > 0;
+      return (
+        moves(style.overflowY, node.scrollHeight - node.clientHeight) ||
+        moves(style.overflowX, node.scrollWidth - node.clientWidth)
+      );
+    };
     return {
       kind: "element",
       tabIndex: node.tabIndex,
       contentEditable: node.isContentEditable === true,
+      scroller: scrollable(),
       path: globalThis.__wt.name(node),
       index: globalThis.__wt.index(node),
       frame: globalThis.__wt.isFrame(node, tags),
@@ -338,9 +347,14 @@ const stepOf = (now, state) => reachedStep(now, state);
 /** What a reached element does to the walk: a frame ends it, a return ends it, a repeat is a trap. */
 function reachedStep(now, state) {
   if (now.frame) return "frame";
-  // An editable element can report -1 and still be reached by Tab: only a target the tab order cannot hold is script focus.
-  if (now.tabIndex < 0 && now.contentEditable !== true) return "script";
+  if (scriptFocus(now)) return "script";
   return orderStep(now, state);
+}
+/** A scroller and an editable reachable by Tab report -1: only a target the tab order cannot hold is script focus. */
+function scriptFocus(now) {
+  if (now.tabIndex >= 0) return false;
+  if (now.contentEditable === true) return false;
+  return now.scroller !== true;
 }
 /** What an element that is not a frame or a closed root does to the walk: a return, a trap, or nothing. */
 const orderStep = (now, state) => {
@@ -551,6 +565,14 @@ function midWalk(error, stayed) {
 /** The focus block a cell carries: a walk, or the reasons it could not be walked. */
 async function focusFacts(page, session) {
   const startedAt = page.url();
+  try {
+    return await walkedFacts(page, session, startedAt);
+  } finally {
+    await session?.detach().catch(() => undefined);
+  }
+}
+/** The block a walk wrote, or the failure it ended on. */
+async function walkedFacts(page, session, startedAt) {
   let walked;
   try {
     walked = await walkFocus(page, session);
