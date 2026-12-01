@@ -45,6 +45,8 @@ export interface MotionFacts {
   readonly pageChanged: boolean;
   /** The canvas and video elements watched, each with its frames compared. */
   readonly media: readonly MotionMedia[];
+  /** The error the window threw, when it could not finish: a failure is never read as a still page. */
+  readonly motionFailed?: string;
 }
 /** The report the rig writes, as this reader takes it: the cells, and the motion block of the reduced ones. */
 export interface MotionCell {

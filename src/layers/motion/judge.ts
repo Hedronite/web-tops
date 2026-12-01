@@ -127,6 +127,18 @@ function noteOf(cells: readonly MotionCell[]): string {
   );
   return `no animation, no requestAnimationFrame callback, and no canvas or video moved with reduce emulated across ${String(Math.min(...windows))} ms`;
 }
+/** The reduce cells the window never wrote a block for: a missing window is not-evaluated, never a pass. */
+const missingBlocks = (report: MotionReport): readonly string[] =>
+  report.cells
+    .filter((cell) => cell.reducedMotion && cell.motion === undefined)
+    .map((cell) => `${where(cell)}: the motion window produced no block, so nothing was judged`);
+/** The cells whose window failed, with the message it failed on. */
+const failedWindows = (cells: readonly MotionCell[]): readonly string[] =>
+  cells.flatMap((cell) =>
+    cell.motion?.motionFailed === undefined
+      ? []
+      : [`${where(cell)}: motion window failed: ${cell.motion.motionFailed}`],
+  );
 /** The frames that are missing, which make the law unjudged rather than passed. */
 const missingOf = (cells: readonly MotionCell[]): readonly string[] =>
   cells.flatMap((cell) =>
@@ -142,6 +154,12 @@ const missingOf = (cells: readonly MotionCell[]): readonly string[] =>
  */
 export function judgeMotion(report: MotionReport): MotionReading {
   const cells = watched(report);
+  const findings = cells.flatMap(cellBreaks);
+  const note = noteOf(cells);
+  if (findings.length > 0) return { verdict: "refuse", findings, note };
+  const unjudged = [...missingBlocks(report), ...failedWindows(cells), ...missingOf(cells)];
+  if (unjudged.length > 0)
+    return { verdict: "not-evaluated", findings: [], reason: unjudged.join("; ") };
   if (cells.length === 0) {
     return {
       verdict: "not-evaluated",
@@ -150,11 +168,5 @@ export function judgeMotion(report: MotionReport): MotionReading {
         "no cell carried motion facts: set `layers.rendered.reduced_motion`, which renders one with reduce emulated",
     };
   }
-  const findings = cells.flatMap(cellBreaks);
-  const note = noteOf(cells);
-  if (findings.length > 0) return { verdict: "refuse", findings, note };
-  const missing = missingOf(cells);
-  if (missing.length > 0)
-    return { verdict: "not-evaluated", findings: [], reason: missing.join("; ") };
   return { verdict: "pass", findings: [], note };
 }

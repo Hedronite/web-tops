@@ -544,10 +544,10 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     // The CSS loop runs, the rAF loop paints, and the canvas repaints: each finding names its cause.
     expect(messageOf(judgeBlock(blockAt(blocks, 0)))).toContain("with reduce emulated");
     expect(messageOf(judgeBlock(blockAt(blocks, 1)))).toContain("requestAnimationFrame");
-    expect(messageOf(judgeBlock(blockAt(blocks, 2)))).toContain("webgl");
+    expect(messageOf(judgeBlock(blockAt(blocks, 2)))).toContain("2d");
     // Every canvas finding records the backend, and the changing canvas had painted before it moved.
     const changing = mediaAt(blocks, 2);
-    expect(changing.backend).toBe("webgl");
+    expect(changing.backend).toBe("2d");
     expect(changing.painted).toBe(true);
     expect(changing.changed).toBe(true);
     // A still painted canvas changes nothing, and its frame holds more than one colour.

@@ -27,6 +27,19 @@ const MOTION_WINDOW_MS = 2000;
 /** Canvas and video elements beyond this count are not watched; a cell with more is a page to split. */
 const MOTION_MAX_MEDIA = 8;
 /** An init script that counts requestAnimationFrame callbacks, so a loop that paints is seen (W-43). */
+/** Record the context type each canvas asks for, and never change the answer. Read only, by construction. */
+const CONTEXT_RECORDER = () => {
+  const canvas = globalThis.HTMLCanvasElement.prototype;
+  const original = canvas.getContext;
+  const seen = new WeakMap();
+  globalThis.__webtopsBackend = seen;
+  canvas.getContext = function recorded(type, ...rest) {
+    const context = original.call(this, type, ...rest);
+    if (context !== null && seen.get(this) === undefined) seen.set(this, backendName(type));
+    return context;
+  };
+  const backendName = (type) => (type === "webgl2" ? "webgl" : type);
+};
 const RAF_COUNTER = () => {
   const raf = globalThis.requestAnimationFrame.bind(globalThis);
   globalThis.__webtopsRaf = 0;
@@ -641,7 +654,7 @@ const mediaElements = (page, motionAllow) =>
         element.classList.length > 0 ? `.${[...element.classList].slice(0, 2).join(".")}` : "";
       const nameOf = (element) =>
         `${element.tagName.toLowerCase()}${idOf(element)}${classesOf(element)}`;
-      const entryOf = (element) => allow.find((one) => element.matches(one.selector));
+      const entryOf = (element) => allow.find((one) => element.closest(one.selector) !== null);
       const allowed = (element) => {
         const entry = entryOf(element);
         if (entry === undefined) return null;
@@ -649,7 +662,8 @@ const mediaElements = (page, motionAllow) =>
       };
       const backendOf = (element) => {
         if (element.tagName !== "CANVAS") return null;
-        return element.getContext("webgpu") !== null ? "webgpu" : "webgl";
+        const recorded = globalThis.__webtopsBackend?.get(element);
+        return recorded ?? null;
       };
       return [...document.querySelectorAll("canvas, video")]
         .slice(0, limit)
@@ -780,6 +794,24 @@ const overflowOf = async (page, exempt) =>
   );
 
 /** The motion W-43 watches, on a cell rendered with reduce emulated: animations, rAF, and media frames. */
+/** The motion block of a cell, or the failure it ended on: any throw in the window is that cell's motion failure. */
+async function motionFacts(page, cell, motionAllow) {
+  try {
+    return await motionOf(page, cell, motionAllow);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      motion: {
+        windowMs: MOTION_WINDOW_MS,
+        animations: [],
+        raf: 0,
+        pageChanged: false,
+        media: [],
+        motionFailed: message.slice(0, 300),
+      },
+    };
+  }
+}
 async function motionOf(page, cell, motionAllow) {
   if (!cell.reducedMotion) return {};
   const animations = await animationsOf(page, motionAllow);
@@ -810,6 +842,7 @@ async function renderOnce(browser, cell, request) {
   });
   try {
     await applyTheme(context, cell.theme);
+    await context.addInitScript(CONTEXT_RECORDER);
     if (cell.reducedMotion) await context.addInitScript(RAF_COUNTER);
     await context.addInitScript(FOCUS_HELPERS);
     const page = await context.newPage();
@@ -827,7 +860,7 @@ async function renderOnce(browser, cell, request) {
       status: statusOf(response),
       facts,
       ...(await focusOf(page, cell)),
-      ...(await motionOf(page, cell, request.motionAllow)),
+      ...(await motionFacts(page, cell, request.motionAllow)),
     };
   } catch (error) {
     return {
@@ -908,7 +941,11 @@ try {
   mkdirSync(dirname(request.report), { recursive: true });
   writeFileSync(
     request.report,
-    `${JSON.stringify({ version: 1, origin, settle: SETTLE, cells }, null, 2)}\n`,
+    `${JSON.stringify(
+      { version: 1, origin, settle: SETTLE, exempt: request.exempt, cells },
+      null,
+      2,
+    )}\n`,
   );
   process.stdout.write(
     JSON.stringify({

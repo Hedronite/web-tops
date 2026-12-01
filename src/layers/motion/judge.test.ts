@@ -287,6 +287,8 @@ describe("the motion judge", () => {
   it("is not evaluated when no cell carried motion facts", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(undefined)] });
     expect(judged.verdict).toBe("not-evaluated");
-    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("reduced_motion");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "/ at 1280 CSS px: the motion window produced no block",
+    );
   });
 });

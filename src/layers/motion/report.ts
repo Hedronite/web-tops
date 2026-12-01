@@ -55,11 +55,13 @@ const mediaText: Guard = (value) => strings(["selector", "kind"])(value) && back
 const mediaAck: Guard = (value) => adapter(value) && acknowledgement(value);
 const isMedia: Guard = (value) =>
   mediaText(value) && mediaAck(value) && each(value, ["painted", "changed"], flag);
-const isFacts: Guard = (value) =>
-  each(value, ["windowMs", "raf"], count) &&
-  each(value, ["pageChanged"], flag) &&
-  every(value, "animations", isAnimation) &&
-  every(value, "media", isMedia);
+/** The failure a window can end on, when it has one, is its own message. */
+const failureOf: Guard = (value) => optional(value, "motionFailed", text);
+const countsOk: Guard = (value) =>
+  each(value, ["windowMs", "raf"], count) && each(value, ["pageChanged"], flag);
+const listsOk: Guard = (value) =>
+  every(value, "animations", isAnimation) && every(value, "media", isMedia);
+const isFacts: Guard = (value) => countsOk(value) && listsOk(value) && failureOf(value);
 /** A cell either carries a motion block the window wrote, or carries none at all. */
 const watchedOf: Guard = (value) => optional(value, "motion", isFacts);
 const isCell: Guard = (value) =>
