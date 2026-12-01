@@ -249,6 +249,19 @@ describe("the motion judge", () => {
     expect(firstMessage(bare)).toContain("(webgpu)");
     expect(firstMessage(bare)).not.toContain(" via ");
   });
+  it("skips an adapter field that is empty text, so no empty part is joined into the message", () => {
+    const emptyVendor = {
+      selector: "canvas#hero",
+      kind: "canvas",
+      backend: "webgpu",
+      adapter: { vendor: "", architecture: null, description: null },
+      painted: true,
+      changed: true,
+      allow: null,
+    };
+    expect(firstMessage(emptyVendor)).toContain("(webgpu)");
+    expect(firstMessage(emptyVendor)).not.toContain(" via ");
+  });
   it("requires an ack that exists, an adapter for a webgpu canvas, and no adapter for anything else", () => {
     const moved = {
       selector: "canvas#c",

@@ -40,7 +40,7 @@ const backendText = (media: MotionMedia): string =>
 const acked = (allow: MotionMedia["allow"]): boolean => allow !== null && allow !== undefined;
 /** A webgpu canvas needs an adapter to have painted anything: without one, its frames say nothing. */
 const adapterMissing = (media: MotionMedia): boolean =>
-  media.kind === "canvas" && media.backend === "webgpu" && (media.adapter ?? null) === null;
+  media.backend === "webgpu" && (media.adapter ?? null) === null;
 /** A canvas with no adapter, or a region that never painted, decides nothing: its frames are missing, not still. */
 function unjudgeable(media: MotionMedia): string | undefined {
   if (adapterMissing(media)) return `${media.selector} holds a webgpu context with no adapter`;
