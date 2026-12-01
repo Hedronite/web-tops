@@ -271,8 +271,9 @@ function clipOf(box, viewport) {
   const bottom = Math.min(viewport.height, Math.ceil(box.y + box.height + FOCUS_PAD));
   return { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
 }
+/** A screenshot of the region: the caret is hidden, so a text caret never reads as a focus indicator. */
 const shotOf = async (page, clip) =>
-  PNG.sync.read(await page.screenshot({ clip, timeout: SETTLE.timeoutMs }));
+  PNG.sync.read(await page.screenshot({ clip, timeout: SETTLE.timeoutMs, caret: "hide" }));
 /** Hold the element the keyboard just focused and blur it, so the same region can be compared unfocused. */
 const blurHeld = (page) =>
   page.evaluate(() => {
@@ -332,24 +333,8 @@ const whereOf = (now) => (now === null ? null : now.path);
 /** A walk that ended early, with the element it ended on when there is one. */
 const endedAt = (state, step, where) => ({ state, step, ...(where === null ? {} : { where }) });
 
-/**
- * A text caret is not a focus indicator, so it is painted clear before the comparison. It is an inline style on every
- * element, which no content policy blocks: a page whose `style-src` refuses a stylesheet still renders and still walks.
- */
-async function paintCaretClear(page) {
-  await page.evaluate(() => {
-    const paint = (root) => {
-      for (const one of root.querySelectorAll("*")) {
-        one.style.caretColor = "transparent";
-        if (one.shadowRoot) paint(one.shadowRoot);
-      }
-    };
-    paint(document);
-  });
-}
 /** Walk the tab order once, measuring each element's focus indicator, and stop on a return, a trap, or the cap. */
 async function walkFocus(page) {
-  await paintCaretClear(page);
   const viewport = viewportOf(page);
   const state = { first: null, previous: null, elements: [], tabs: 0 };
   for (let tab = 0; tab < FOCUS_MAX_TABS; tab += 1) {

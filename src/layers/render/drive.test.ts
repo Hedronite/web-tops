@@ -102,6 +102,18 @@ const SHARED_ID =
 const QUOTED_ID =
   '<!doctype html><html><head><style>button:focus-visible { outline: 3px solid #000; }</style></head><body><button id=\'say"hi\'>quoted</button><button id="after">after</button></body></html>';
 /** o1 is replaced by its clone between Tabs: the name repeats, the node does not. */
+/**
+ * x has no ring, so the walk must refuse at it. When b takes focus, x is replaced in place by a y that focuses itself:
+ * the second Tab stop carries x's name without being x, which is the name that must not buy a pass.
+ */
+const SWAPPED_ON_FOCUS =
+  '<!doctype html><html><head><style>#x:focus-visible { outline: none; } #b:focus-visible, #y:focus-visible { outline: 3px solid #000; }</style></head><body><button id="x">x</button><button id="b">b</button><script>const b = document.getElementById("b"); b.addEventListener("focus", () => { const x = document.getElementById("x"); const y = document.createElement("button"); y.id = "y"; y.textContent = "y"; x.replaceWith(y); y.focus(); });</script></body></html>';
+/** A ring that hangs on the presence of a style attribute: adding one anywhere would turn a pass into a false one. */
+const STYLE_ATTRIBUTE_RING =
+  '<!doctype html><html><head><style>button:focus-visible { outline: none; } button[style]:focus-visible { outline: 3px solid #000; }</style></head><body><button id="plain">plain</button><button id="styled" style="color: #000">styled</button></body></html>';
+/** A ring for every control that carries no style attribute: the walk must not give this one one. */
+const NOT_STYLE_RING =
+  '<!doctype html><html><head><style>button:focus-visible { outline: none; } button:not([style]):focus-visible { outline: 3px solid #000; }</style></head><body><button id="bare">bare</button></body></html>';
 const CLONED =
   '<!doctype html><html><head><style>#o1:focus-visible, #o2:focus-visible { outline: 3px solid #000; }</style></head><body><button id="o1">one</button><button id="o2">two</button><script>const o1 = document.getElementById("o1"); const o2 = document.getElementById("o2"); o2.addEventListener("focus", () => { const again = o1.cloneNode(true); o1.replaceWith(again); });</script></body></html>';
 /** A page whose policy allows no stylesheet at all: a ring comes from its own inline style, and the caret is still clear. */
@@ -137,6 +149,9 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/shared-id": SHARED_ID,
   "/quoted-id": QUOTED_ID,
   "/cloned": CLONED,
+  "/swapped-on-focus": SWAPPED_ON_FOCUS,
+  "/style-attribute-ring": STYLE_ATTRIBUTE_RING,
+  "/not-style-ring": NOT_STYLE_RING,
   "/csp-ringed": CSP_PAGE(true),
   "/csp-unringed": CSP_PAGE(false),
   "/navigates": NAVIGATES,
@@ -600,6 +615,35 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     const judged = judgeFocus({ version: 1, cells: [cell] });
     expect(judged.verdict).toBe("not-evaluated");
     expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("focus walk failed");
+  }, 120_000);
+  it("refuses a ringless control whose name a later stop carries, so a repeated name buys no pass", async () => {
+    const run = await drive([
+      { route: "/swapped-on-focus", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cells = reportOf(run).cells;
+    const judged = judgeFocus({ version: 1, cells });
+    expect(judged.verdict).toBe("refuse");
+    expect(
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "",
+    ).toContain("button#x");
+  }, 120_000);
+  it("judges a ring that hangs on a style attribute by the page's own attributes", async () => {
+    const run = await drive([
+      { route: "/style-attribute-ring", width: 640, height: 480, reducedMotion: false },
+      { route: "/not-style-ring", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cells = reportOf(run).cells;
+    const judged = judgeFocus({ version: 1, cells });
+    // The plain control has no style attribute, so it shows no ring and must be refused; the walk added none.
+    expect(judged.verdict).toBe("refuse");
+    expect(
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "",
+    ).toContain("button#plain");
+    expect(
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "",
+    ).not.toContain("button#bare");
   }, 120_000);
   it("judges a walk by identity: a clone that repeats the name is a different element", async () => {
     const run = await drive([{ route: "/cloned", width: 640, height: 480, reducedMotion: false }]);
