@@ -322,6 +322,34 @@ describe("the motion judge", () => {
       "canvas#hero is past the cap the window watches",
     );
   });
+  it("never passes a report whose only cell was not watched", () => {
+    const judged = judgeMotion({
+      version: 1,
+      cells: [{ route: "/plain", width: 1280, status: 200, agreed: true, reducedMotion: false }],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+  });
+  it("marks an acknowledged animation in its note", () => {
+    const judged = judgeMotion({
+      version: 1,
+      cells: [
+        cell(
+          facts({
+            animations: [
+              {
+                name: "spin",
+                target: "div.loader",
+                allow: { source: "layers.rendered.motion_allow", reason: "progress" },
+              },
+            ],
+          }),
+        ),
+      ],
+    });
+    expect(judged.verdict === "pass" ? judged.note : "").toContain(
+      "spin runs on div.loader with reduce emulated, acknowledged",
+    );
+  });
   it("says how to turn the window on when the report has no cells at all", () => {
     const judged = judgeMotion({ version: 1, cells: [] });
     expect(judged.verdict).toBe("not-evaluated");
