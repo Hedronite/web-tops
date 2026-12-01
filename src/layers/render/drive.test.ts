@@ -2,6 +2,9 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { FOCUS_DIFF_MIN, judgeFocus } from "../focus/judge.ts";
+import { isReport as isFocusReport } from "../focus/report.ts";
+import type { FocusFacts, FocusReport } from "../focus/types.ts";
 import { realExec } from "../../gate/exec.ts";
 import { cfg, tempProject } from "../../gate/testkit.ts";
 import type { LayerContext } from "../../gate/types.ts";
@@ -47,10 +50,188 @@ const flipPage = (requests: number): string =>
 /** Two pages wider than a 320 px viewport: a plain block, and a table that may scroll sideways by law. */
 const WIDE_PAGE = `${NARROW}<div class="gallery" style="width: 400px; height: 20px"></div></body></html>`;
 const TABLE_PAGE = `${NARROW}<table style="width: 400px"><tr><td>prices</td></tr></table></body></html>`;
+/** Two tabbables with no focus indicator of any kind: outline off, and nothing else drawn on focus. */
+const NO_RING =
+  '<!doctype html><html><head><style>a,button { outline: none; }</style></head><body><a id="one" href="#one">one</a><button>two</button></body></html>';
+/** The same page, whose focus indicator is a box shadow alone (no outline at all). */
+const BOX_SHADOW_RING =
+  '<!doctype html><html><head><style>a,button { outline: none; } button:focus-visible { box-shadow: 0 0 0 3px #000; } a:focus-visible { box-shadow: 0 0 0 3px #000; }</style></head><body><a id="one" href="#one">one</a><button>two</button></body></html>';
+/**
+ * QA's FOCUS-IFRAME probe: a focusable iframe whose content holds a ringed button. The walk cannot see inside the
+ * frame, so the cell must be unjudged, never passed.
+ */
+const FRAMED =
+  '<!doctype html><html><head><style>iframe { width: 320px; height: 120px; border: 0; }</style></head><body><iframe id="f" srcdoc="<button id=in style=\'outline: 3px solid #000\'>inside</button>"></iframe></body></html>';
+/** QA's shadow-root frame probe: a ringed o1, a shadow host holding an iframe, then an unringed o2. */
+const SHADOW_FRAMED =
+  '<!doctype html><html><head><style>#o1:focus { outline: 3px solid #000; } #o2 { outline: none; }</style></head><body><button id="o1">one</button><div id="host"></div><button id="o2">two</button><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "open" }); const frame = document.createElement("iframe"); frame.id = "f"; frame.srcdoc = "<button id=in style=\'outline: 3px solid #000\'>inside</button>"; root.append(frame);</script></body></html>';
+/** Two tabbables in one shadow root: they must both be measured, never read as a trap. */
+const SHADOW_PAIR =
+  '<!doctype html><html><head><style>button { outline: 3px solid #000; }</style></head><body><div id="host"></div><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "open" }); for (const id of ["s1", "s2"]) { const one = document.createElement("button"); one.id = id; one.textContent = id; root.append(one); }</script></body></html>';
+/** QA's closed shadow root: a host whose root holds an iframe, then a ringless o2 behind it. */
+const CLOSED_FRAMED =
+  '<!doctype html><html><head><style>#o2 { outline: none; }</style></head><body><div id="host"></div><button id="o2">two</button><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "closed" }); const frame = document.createElement("iframe"); frame.id = "f"; frame.srcdoc = "<button style=\'outline: 3px solid #000\'>inside</button>"; root.append(frame);</script></body></html>';
+/** A page whose frames are never reached: a hidden one and a tabindex=-1 one, beside two ringed links. */
+const UNREACHED_FRAMES =
+  '<!doctype html><html><head><style>a:focus { outline: 3px solid #000; } iframe { width: 10px; height: 10px; }</style></head><body><a id="one" href="#one">one</a><iframe hidden srcdoc="<button>hidden</button>"></iframe><iframe tabindex="-1" srcdoc="<button>sidelined</button>"></iframe><a id="two" href="#two">two</a></body></html>';
+/** A button that hands focus to the body when it takes it, so the tab order is left in the middle. */
+const TO_BODY =
+  '<!doctype html><html><head><style>#o1:focus { outline: 3px solid #000; } #mover { outline: none; } #o2 { outline: none; }</style></head><body><button id="o1">one</button><button id="mover">mover</button><button id="o2">two</button><script>document.getElementById("mover").addEventListener("focus", () => document.activeElement.blur());</script></body></html>';
+/** A list whose second link draws no indicator: the names must tell the two links apart. */
+const LIST_LINKS =
+  '<!doctype html><html><head><style>a:focus { outline: 3px solid #000; } li.bare a:focus { outline: none; }</style></head><body><ul><li><a href="#a">first</a></li><li class="bare"><a href="#b">second</a></li></ul></body></html>';
+/** Two named sections with plain buttons: the id ancestor is part of the name, so the twins cannot collide. */
+const NAMED_SECTIONS =
+  '<!doctype html><html><head><style>#a button:focus-visible { outline: 3px solid #000; } #b button:focus-visible { outline: none; }</style></head><body><section id="a"><button>one</button></section><section id="b"><button>two</button></section></body></html>';
+/** Two shadow hosts holding plain buttons: a shadow child has no parentElement, and the host names it. */
+const SHADOW_TWINS =
+  '<!doctype html><html><body><div id="h1"></div><div id="h2"></div><script>for (const id of ["h1", "h2"]) { const host = document.getElementById(id); const root = host.attachShadow({ mode: "open" }); const style = document.createElement("style"); style.textContent = id === "h1" ? "button:focus-visible { outline: 3px solid #000; }" : "button:focus-visible { outline: none; }"; const one = document.createElement("button"); one.textContent = id; root.append(style, one); }</script></body></html>';
+/** Two shadow hosts that each hold a button with the same id: the id is only unique inside its own root. */
+const SHADOW_SCOPED_IDS =
+  '<!doctype html><html><body><div id="h1"></div><div id="h2"></div><script>for (const id of ["h1", "h2"]) { const host = document.getElementById(id); const root = host.attachShadow({ mode: "open" }); const style = document.createElement("style"); style.textContent = id === "h1" ? "button:focus-visible { outline: 3px solid #000; }" : "button:focus-visible { outline: none; }"; const one = document.createElement("button"); one.id = "close"; one.textContent = id; root.append(style, one); }</script></body></html>';
+/** Two components whose buttons sit one div deep: the host prefix must reach them there. */
+const DEEP_TWINS =
+  '<!doctype html><html><body><div id="h1"></div><div id="h2"></div><script>for (const id of ["h1", "h2"]) { const host = document.getElementById(id); const root = host.attachShadow({ mode: "open" }); const style = document.createElement("style"); style.textContent = id === "h1" ? "button:focus-visible { outline: 3px solid #000; }" : "button:focus-visible { outline: none; }"; const wrap = document.createElement("div"); const one = document.createElement("button"); one.textContent = id; wrap.append(one); root.append(style, wrap); }</script></body></html>';
+/** The same, one div deep with a shared id: the id names nothing outside its own root. */
+const DEEP_SCOPED_IDS =
+  '<!doctype html><html><body><div id="h1"></div><div id="h2"></div><script>for (const id of ["h1", "h2"]) { const host = document.getElementById(id); const root = host.attachShadow({ mode: "open" }); const style = document.createElement("style"); style.textContent = id === "h1" ? "button:focus-visible { outline: 3px solid #000; }" : "button:focus-visible { outline: none; }"; const wrap = document.createElement("div"); const one = document.createElement("button"); one.id = "close"; one.textContent = id; wrap.append(one); root.append(style, wrap); }</script></body></html>';
+/** Two elements that share one id inside one root: the id is not unique, so neither may print it. */
+const SHARED_ID =
+  '<!doctype html><html><head><style>#a:focus-visible { outline: 3px solid #000; }</style></head><body><button id="dup">first</button><button id="dup">second</button></body></html>';
+/** A ringed control whose id holds a double quote: the name lookup must not throw on it. */
+const QUOTED_ID =
+  '<!doctype html><html><head><style>button:focus-visible { outline: 3px solid #000; }</style></head><body><button id=\'say"hi\'>quoted</button><button id="after">after</button></body></html>';
+/** o1 is replaced by its clone between Tabs: the name repeats, the node does not. */
+/**
+ * x has no ring, so the walk must refuse at it. When b takes focus, x is replaced in place by a y that focuses itself:
+ * the second Tab stop carries x's name without being x, which is the name that must not buy a pass.
+ */
+const SWAPPED_ON_FOCUS =
+  '<!doctype html><html><head><style>button:focus-visible { outline: none; } #b:focus-visible { outline: 3px solid #000; }</style></head><body><button>x</button><button id="b">b</button><script>const b = document.getElementById("b"); b.addEventListener("focus", () => { const x = b.previousElementSibling; const y = document.createElement("button"); y.textContent = "x"; y.addEventListener("blur", () => y.focus()); x.replaceWith(y); y.blur(); y.focus(); });</script></body></html>';
+/** A ring that hangs on the presence of a style attribute: adding one anywhere would turn a pass into a false one. */
+const STYLE_ATTRIBUTE_RING =
+  '<!doctype html><html><head><style>button:focus-visible { outline: none; } button[style]:focus-visible { outline: 3px solid #000; }</style></head><body><button id="plain">plain</button><button id="styled" style="color: #000">styled</button></body></html>';
+/** A ring for every control that carries no style attribute: the walk must not give this one one. */
+const NOT_STYLE_RING =
+  '<!doctype html><html><head><style>button:focus-visible { outline: none; } button:not([style]):focus-visible { outline: 3px solid #000; }</style></head><body><button id="bare">bare</button></body></html>';
+const NO_RING_EDITABLE =
+  '<!doctype html><html><head><style>input, [contenteditable] { outline: none; }</style></head><body><input id="field"><div id="ed" contenteditable="true">text</div></body></html>';
+/** An input whose own inline style pins the caret with !important: the sheet cannot hide it, and the walk must not write. */
+const INLINE_CARET =
+  '<!doctype html><html><head><style>button:focus-visible { outline: 3px solid #000; }</style></head><body><input id="pin" style="caret-color: red !important"><button id="good">good</button></body></html>';
+/** A zone the page watches for any mutation at all, and a ring outside it that the watcher removes if one fires. */
+const NO_MUTATIONS =
+  '<!doctype html><html><head><style>#zone input, #zone textarea, #zone [contenteditable] { outline: none; } #keeper:focus-visible { outline: 3px solid #000; } body[data-mutated] #keeper:focus-visible { outline: none; }</style></head><body><main id="zone"><input id="one"><textarea id="two"></textarea><div id="three" contenteditable="true">text</div><div id="host"></div></main><button id="keeper">keeper</button><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "open" }); const inner = document.createElement("input"); inner.id = "shadow"; root.append(inner); const observed = document.getElementById("zone"); new MutationObserver(() => { document.body.dataset.mutated = "1"; }).observe(observed, { attributes: true, childList: true, characterData: true, subtree: true });</script></body></html>';
+/** Rings that hang on a style attribute or on being editable: the walk must judge them by the page's own state. */
+const INPUT_STYLE_RING =
+  '<!doctype html><html><head><style>input:focus-visible { outline: none; } input[style]:focus-visible { outline: 3px solid #000; }</style></head><body><input id="field" style="color: #000"></body></html>';
+const EDITABLE_RING =
+  '<!doctype html><html><head><style>[contenteditable]:focus-visible { outline: 3px solid #000; }</style></head><body><div id="ed" contenteditable="true">text</div></body></html>';
+/** A shadow input whose own page rule pins the caret: the walk must not read a caret as a ring. */
+const SHADOW_CARET =
+  '<!doctype html><html><head><style>input { outline: none; }</style></head><body><div id="host"></div><script>const root = document.getElementById("host").attachShadow({ mode: "open" }); const inner = document.createElement("input"); inner.id = "inside"; root.append(inner);</script></body></html>';
+/** A page rule that pins the caret with a space before !important, and one that names an id the sheet excludes. */
+const CARET_RULE_PIN =
+  '<!doctype html><html><head><style>input { outline: none; } #t { caret-color: #00f ! important; }</style></head><body><input id="t"></body></html>';
+/** The id the sheet's chain leaves out, so its caret cannot be hidden and it is not judged. */
+const CARET_SKIP_ID =
+  '<!doctype html><html><head><style>input { outline: none; } #wt-z1 { caret-color: #f00 !important; }</style></head><body><input id="wt-z1"></body></html>';
+/** A shadow root that appears after the walk has started, and a page that drops every adopted sheet on first focus. */
+const LATE_ROOT =
+  '<!doctype html><html><head><style>input { outline: none; }</style></head><body><div id="host"></div><script>const host = document.getElementById("host"); host.attachShadow({ mode: "open" }).append(document.createElement("span")); document.addEventListener("focusin", () => { document.adoptedStyleSheets = []; }, { once: true });</script></body></html>';
+/** A host that is not focusable and holds a closed root: focus lands inside a root the walk cannot read. */
+const CLOSED_HOST =
+  '<!doctype html><html><head><style>input { outline: 3px solid #000; }</style></head><body><div id="host" tabindex="-1"></div><script>const root = document.getElementById("host").attachShadow({ mode: "closed" }); const inner = document.createElement("input"); root.append(inner); document.addEventListener("keydown", (event) => { if (event.key !== "Tab") return; event.preventDefault(); inner.focus(); });</script></body></html>';
+/** A closed, delegating root around an input that paints its own caret, on a host that is itself focusable. */
+const closedField = (tag: string): string =>
+  `<!doctype html><html><body><${tag} id="field" tabindex="0"></${tag}><script>const host = document.getElementById("field"); const root = host.attachShadow({ mode: "closed", delegatesFocus: true }); const inner = document.createElement("input"); inner.id = "inner"; inner.value = "x"; root.append(inner); document.addEventListener("keydown", (event) => { if (event.key !== "Tab") return; event.preventDefault(); inner.focus(); });</script></body></html>`;
+const CLOSED_DIV = closedField("div");
+const CLOSED_FIELD = closedField("my-field");
+/** A panel the script focuses, which no Tab reaches: the walk met focus outside the tab order. */
+const SCRIPT_PANEL =
+  '<!doctype html><html><head><style>#panel { outline: 3px solid #000; }</style></head><body><button id="first">first</button><div id="panel" tabindex="-1">panel</div><script>const panel = document.getElementById("panel"); let tabs = 0; document.addEventListener("keydown", (event) => { if (event.key !== "Tab") return; tabs += 1; if (tabs !== 2) return; event.preventDefault(); panel.focus(); });</script></body></html>';
+/** A page that changes its own url in the same document, which is not a navigation. */
+const SAME_DOCUMENT =
+  '<!doctype html><html><head><style>button:focus-visible { outline: 3px solid #000; }</style></head><body><button id="one">one</button><button id="two">two</button><script>const two = document.getElementById("two"); two.addEventListener("focus", () => { location.hash = "two"; history.pushState({}, "", "#pushed"); });</script></body></html>';
+/** A page that replaces the adopted sheet list during the walk. */
+const SHEET_SWAP =
+  '<!doctype html><html><head><style>input { outline: none; }</style></head><body><input id="field"><input id="second"><script>let tabs = 0; document.addEventListener("keydown", (event) => { if (event.key !== "Tab") return; tabs += 1; if (tabs !== 2) return; document.adoptedStyleSheets = [...document.adoptedStyleSheets, new CSSStyleSheet()]; });</script></body></html>';
+/** Rings on a checkbox and a range, which never show a caret: the caret check must not block them. */
+const NO_CARET_FIELDS =
+  '<!doctype html><html><head><style>input:focus-visible { outline: 3px solid #000; }</style></head><body><input id="check" type="checkbox"><input id="range" type="range"><select id="pick"><option>one</option></select></body></html>';
+/** A closed delegating root inside an open root: the host activeElement names is the open one. */
+/** An open shadow root holding a ringless input that pins its own caret: the sheet must reach the root. */
+const SHADOW_PINNED =
+  '<!doctype html><html><head><style>input { outline: none; }</style></head><body><div id="host"></div><script>const root = document.getElementById("host").attachShadow({ mode: "open" }); const inner = document.createElement("input"); inner.id = "t"; inner.style.caretColor = "red"; root.append(inner); const style = document.createElement("style"); style.textContent = "input { outline: none; }"; root.append(style);</script></body></html>';
+/** Scrollers Chromium tabs to: a ringed box that must pass, and a ringless code block that must refuse. */
+const SCROLL_PIN =
+  '<!doctype html><html><head><style>#box { overflow: auto; height: 60px; width: 200px; } #box:focus-visible { outline: 3px solid #000; } #code { display: block; overflow: auto; height: 60px; width: 200px; outline: none; }</style></head><body><div id="box" tabindex="0"><div style="height: 400px">tall</div></div><pre id="code"><code>one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen</code></pre></body></html>';
+const CLOSED_IN_OPEN =
+  '<!doctype html><html><head><style>input { outline: none; }</style></head><body><div id="outer"></div><script>const outer = document.getElementById("outer").attachShadow({ mode: "open" }); const field = document.createElement("x-f"); field.id = "field"; field.tabIndex = 0; outer.append(field); const closed = field.attachShadow({ mode: "closed", delegatesFocus: true }); const inner = document.createElement("input"); inner.id = "inner"; closed.append(inner); document.addEventListener("keydown", (event) => { if (event.key !== "Tab") return; event.preventDefault(); inner.focus(); });</script></body></html>';
+/** Scrollers Chromium focuses at tabIndex -1: a ringed scroll box, a ringless code block, an overflow table wrapper. */
+const SCROLLERS =
+  '<!doctype html><html><head><style>#box { overflow: auto; height: 60px; width: 200px; } #box:focus-visible { outline: 3px solid #000; } pre { overflow: auto; height: 60px; outline: none; } td { width: 400px; } .wrap { overflow: auto; width: 200px; outline: none; }</style></head><body><div id="box" tabindex="0"><div style="height: 400px">tall</div></div><pre id="code"><code>one two three four five six seven eight nine ten eleven twelve thirteen</code></pre><div class="wrap" tabindex="0"><table><tr><td>wide</td></tr></table></div></body></html>';
+const CLONED =
+  '<!doctype html><html><head><style>#o1:focus-visible, #o2:focus-visible { outline: 3px solid #000; }</style></head><body><button id="o1">one</button><button id="o2">two</button><script>const o1 = document.getElementById("o1"); const o2 = document.getElementById("o2"); o2.addEventListener("focus", () => { const again = o1.cloneNode(true); o1.replaceWith(again); });</script></body></html>';
+/** A page whose policy allows no stylesheet at all: a ring comes from its own inline style, and the caret is still clear. */
+const CSP_PAGE = (ringed: boolean): string =>
+  '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="style-src \'self\'"></head><body><button id="go" onfocus=\'' +
+  (ringed ? 'this.style.outline = "3px solid #000"' : 'this.style.outline = "none"') +
+  "'>go</button></body></html>";
+/** A control that leaves the page the moment it takes focus: the walk cannot measure it, and says so. */
+const NAVIGATES =
+  '<!doctype html><html><head><style>button:focus-visible { outline: 3px solid #000; }</style></head><body><a id="first" href="#first">first</a><button id="away" onfocus="location.href = \'/never\'">away</button></body></html>';
+/** A tab order that cannot leave its second element: focus is pulled straight back, a trap. */
+const TRAPPED =
+  '<!doctype html><html><head><style>button:focus { outline: 3px solid #000; }</style></head><body><button id="first">first</button><button id="held">held</button><script>const held = document.getElementById("held"); held.addEventListener("blur", () => held.focus());</script></body></html>';
 const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/wide": WIDE_PAGE,
   "/table": TABLE_PAGE,
   "/prescript": prescriptPage(),
+  "/no-ring": NO_RING,
+  "/box-shadow-ring": BOX_SHADOW_RING,
+  "/trapped": TRAPPED,
+  "/framed": FRAMED,
+  "/shadow-framed": SHADOW_FRAMED,
+  "/shadow-pair": SHADOW_PAIR,
+  "/closed-framed": CLOSED_FRAMED,
+  "/unreached-frames": UNREACHED_FRAMES,
+  "/to-body": TO_BODY,
+  "/list-links": LIST_LINKS,
+  "/named-sections": NAMED_SECTIONS,
+  "/shadow-twins": SHADOW_TWINS,
+  "/shadow-ids": SHADOW_SCOPED_IDS,
+  "/deep-twins": DEEP_TWINS,
+  "/deep-scoped-ids": DEEP_SCOPED_IDS,
+  "/shared-id": SHARED_ID,
+  "/quoted-id": QUOTED_ID,
+  "/cloned": CLONED,
+  "/swapped-on-focus": SWAPPED_ON_FOCUS,
+  "/no-ring-editable": NO_RING_EDITABLE,
+  "/inline-caret": INLINE_CARET,
+  "/no-mutations": NO_MUTATIONS,
+  "/input-style-ring": INPUT_STYLE_RING,
+  "/shadow-caret": SHADOW_CARET,
+  "/caret-rule": CARET_RULE_PIN,
+  "/caret-skip": CARET_SKIP_ID,
+  "/late-root": LATE_ROOT,
+  "/closed-host": CLOSED_HOST,
+  "/closed-div": CLOSED_DIV,
+  "/closed-field": CLOSED_FIELD,
+  "/script-panel": SCRIPT_PANEL,
+  "/same-document": SAME_DOCUMENT,
+  "/sheet-swap": SHEET_SWAP,
+  "/no-caret-fields": NO_CARET_FIELDS,
+  "/closed-in-open": CLOSED_IN_OPEN,
+  "/shadow-pinned": SHADOW_PINNED,
+  "/scroll-pin": SCROLL_PIN,
+  "/scrollers": SCROLLERS,
+  "/editable-ring": EDITABLE_RING,
+  "/style-attribute-ring": STYLE_ATTRIBUTE_RING,
+  "/not-style-ring": NOT_STYLE_RING,
+  "/csp-ringed": CSP_PAGE(true),
+  "/csp-unringed": CSP_PAGE(false),
+  "/navigates": NAVIGATES,
 };
 function pageFor(path: string, requests: number): string {
   if (path === "/never") return movingPage();
@@ -141,6 +322,23 @@ async function drive(cells: readonly Cell[]): Promise<Run> {
   );
   return { report, code: result.code, stdout: result.stdout, stderr: result.stderr };
 }
+/** The rig's report for a run, read strictly: the cells as the rig wrote them. */
+function reportOf(run: Run): FocusReport {
+  const parsed: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+  if (!isFocusReport(parsed)) throw new Error("the report is not the rig's");
+  return parsed;
+}
+function walkedBlocks(run: Run): readonly FocusFacts[] {
+  const parsed: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+  if (!isFocusReport(parsed)) throw new Error("the report is not the rig's");
+  return parsed.cells.flatMap((cell) => (cell.focus === undefined ? [] : [cell.focus]));
+}
+/** The block at `index`, or a failure that names the cell the walk did not reach. */
+function at(blocks: readonly FocusFacts[], index: number): FocusFacts {
+  const found = blocks[index];
+  if (found === undefined) throw new Error(`no focus block ${String(index)}`);
+  return found;
+}
 const attribute: CellTheme = { mechanism: "attribute", name: "data-theme", scheme: "dark" };
 describe.skipIf(insideStryker)("G1 the render driver", () => {
   it("settles a page, refuses one that never stops moving, and catches two renders that differ", async () => {
@@ -225,6 +423,508 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     for (const hash of hashes.slice(1)) expect(hash).not.toBe(baseline);
     expect(new Set(hashes).size).toBe(6);
   }, 180_000);
+  it("walks the tab order: no indicator fails, a box-shadow-only ring passes, and a trap is not evaluated", async () => {
+    const run = await drive([
+      { route: "/no-ring", width: 640, height: 480, reducedMotion: false },
+      { route: "/box-shadow-ring", width: 640, height: 480, reducedMotion: false },
+      { route: "/trapped", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const blocks = walkedBlocks(run);
+    const noRing = at(blocks, 0);
+    const ring = at(blocks, 1);
+    const trapped = at(blocks, 2);
+    // The walk reached both tabbables and came back to the start.
+    expect(noRing.returned).toBe(true);
+    expect(noRing.elements.map((element) => element.selector)).toEqual([
+      "a#one",
+      "body:nth-of-type(1) > button:nth-of-type(1)",
+    ]);
+    expect(ring.returned).toBe(true);
+    // Nothing changes on focus without an indicator; a box-shadow ring changes a good many pixels.
+    expect(noRing.elements.every((element) => element.pixels < FOCUS_DIFF_MIN)).toBe(true);
+    expect(ring.elements.every((element) => element.pixels >= FOCUS_DIFF_MIN)).toBe(true);
+    // The planted trap ends the walk on the element that holds it, and decides nothing.
+    expect(trapped.trap).toBe(true);
+    expect(trapped.returned).toBe(false);
+    expect(trapped.trapAt).toBe("button#held");
+    // The reader's verdict over the same report: refuse, pass, not-evaluated.
+    const judged = [noRing, ring, trapped].map((one) =>
+      judgeFocus({
+        version: 1,
+        cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: one }],
+      }),
+    );
+    expect(judged.map((one) => one.verdict)).toEqual(["refuse", "pass", "not-evaluated"]);
+    expect(judged[0]?.findings[0]?.message).toContain("a#one shows no visible focus indicator");
+  }, 180_000);
+  it("is not-evaluated when focus enters a frame: its content is not walked, and the frame is named", async () => {
+    const run = await drive([{ route: "/framed", width: 640, height: 480, reducedMotion: false }]);
+    expect(run.code, run.stderr).toBe(0);
+    const framed = at(walkedBlocks(run), 0);
+    expect(framed.frame).toBe("iframe#f");
+    expect(framed.returned).toBe(false);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: framed }],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus entered iframe#f; content inside frames is not walked",
+    );
+  }, 120_000);
+  it("resolves focus inside a shadow root: a frame there is named, and two tabbables there are both measured", async () => {
+    const framed = await drive([
+      { route: "/shadow-framed", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(framed.code, framed.stderr).toBe(0);
+    const block = at(walkedBlocks(framed), 0);
+    expect(block.frame).toBe("div#host >> iframe#f");
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    // o2 is never walked: the frame ends the walk, so the cell is unjudged, naming the frame.
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus entered div#host >> iframe#f",
+    );
+    const pair = await drive([
+      { route: "/shadow-pair", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(pair.code, pair.stderr).toBe(0);
+    const both = at(walkedBlocks(pair), 0);
+    expect(both.elements.map((one) => one.selector)).toEqual([
+      "div#host >> button#s1",
+      "div#host >> button#s2",
+    ]);
+    expect(both.trap).toBe(false);
+  }, 240_000);
+  it("is not-evaluated when a closed shadow root hides a frame: focus never comes back, and the host is named", async () => {
+    const run = await drive([
+      { route: "/closed-framed", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.returned).toBe(false);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    const reason = judged.verdict === "not-evaluated" ? judged.reason : "";
+    // Focus went inside a root the walk cannot read, and the host it sat on is named either way.
+    expect(reason).toMatch(
+      /(refocus did not return to|focus is inside a closed shadow root of) div#host/u,
+    );
+  }, 120_000);
+  it("walks normally past frames no Tab reaches: a hidden one and a tabindex=-1 one", async () => {
+    const run = await drive([
+      { route: "/unreached-frames", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.frame).toBeUndefined();
+    expect(block.returned).toBe(true);
+    expect(block.elements.map((one) => one.selector)).toEqual(["a#one", "a#two"]);
+    expect(
+      judgeFocus({
+        version: 1,
+        cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+      }).verdict,
+    ).toBe("pass");
+  }, 120_000);
+  it("is not-evaluated when a control hands focus to the body, naming what it left after", async () => {
+    const run = await drive([{ route: "/to-body", width: 640, height: 480, reducedMotion: false }]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.orphanedAfter).toBeDefined();
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus left the tab order after",
+    );
+  }, 120_000);
+  it("refuses a ringless link in a list, naming it by its own place in the document", async () => {
+    const run = await drive([
+      { route: "/list-links", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.returned).toBe(true);
+    const names = block.elements.map((one) => one.selector);
+    expect(new Set(names).size).toBe(names.length);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("refuse");
+    expect(judged.findings[0]?.message).toContain("li:nth-of-type(2) > a:nth-of-type(1)");
+  }, 120_000);
+  it("names the named ancestor, so two sections' buttons never collide", async () => {
+    const run = await drive([
+      { route: "/named-sections", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    const names = block.elements.map((one) => one.selector);
+    expect(names).toEqual([
+      "section#a > button:nth-of-type(1)",
+      "section#b > button:nth-of-type(1)",
+    ]);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("refuse");
+    expect(judged.findings[0]?.message).toContain("section#b > button:nth-of-type(1)");
+  }, 120_000);
+  it("names a shadow child through its host, so two components' buttons never collide", async () => {
+    const run = await drive([
+      { route: "/shadow-twins", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.elements.map((one) => one.selector)).toEqual([
+      "div#h1 >> button:nth-of-type(1)",
+      "div#h2 >> button:nth-of-type(1)",
+    ]);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("refuse");
+    expect(judged.findings[0]?.message).toContain("div#h2 >> button:nth-of-type(1)");
+  }, 120_000);
+  it("falls back from a shadow-scoped id, so two components' #close buttons never collide", async () => {
+    const run = await drive([
+      { route: "/shadow-ids", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.elements.map((one) => one.selector)).toEqual([
+      "div#h1 >> button#close",
+      "div#h2 >> button#close",
+    ]);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("refuse");
+    expect(judged.findings[0]?.message).toContain("div#h2 >> button#close");
+  }, 120_000);
+  it("prefixes the host at any depth, so deep shadow twins never collide", async () => {
+    const run = await drive([
+      { route: "/deep-twins", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.elements.map((one) => one.selector)).toEqual([
+      "div#h1 >> div:nth-of-type(1) > button:nth-of-type(1)",
+      "div#h2 >> div:nth-of-type(1) > button:nth-of-type(1)",
+    ]);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("refuse");
+    expect(judged.findings[0]?.message).toContain(
+      "div#h2 >> div:nth-of-type(1) > button:nth-of-type(1)",
+    );
+  }, 120_000);
+  it("prefixes the host at any depth for a shadow-scoped id too", async () => {
+    const run = await drive([
+      { route: "/deep-scoped-ids", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.elements.map((one) => one.selector)).toEqual([
+      "div#h1 >> button#close",
+      "div#h2 >> button#close",
+    ]);
+  }, 120_000);
+  it("falls back from an id that is not unique in its root, so neither twin prints it", async () => {
+    const run = await drive([
+      { route: "/shared-id", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    const names = block.elements.map((one) => one.selector);
+    expect(names.some((one) => one.includes("#dup"))).toBe(false);
+    expect(new Set(names).size).toBe(names.length);
+  }, 120_000);
+  it("walks a route whose id holds a double quote, and names it without throwing", async () => {
+    const run = await drive([
+      { route: "/quoted-id", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.walkFailed).toBeUndefined();
+    expect(block.elements.length).toBeGreaterThanOrEqual(2);
+  }, 120_000);
+  it("renders and walks a page whose policy refuses every stylesheet", async () => {
+    const run = await drive([
+      { route: "/csp-ringed", width: 640, height: 480, reducedMotion: false },
+      { route: "/csp-unringed", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cells = reportOf(run).cells.filter((cell) => cell.route.startsWith("/csp-"));
+    expect(cells.map((cell) => [cell.route, cell.status, cell.agreed])).toEqual([
+      ["/csp-ringed", 200, true],
+      ["/csp-unringed", 200, true],
+    ]);
+    expect(cells.filter((cell) => cell.focus !== undefined).map((cell) => cell.route)).toEqual([
+      "/csp-ringed",
+      "/csp-unringed",
+    ]);
+    expect(judgeFocus({ version: 1, cells }).verdict).toBe("refuse");
+  }, 120_000);
+  it("ends the walk with its own error when the page leaves under it, and judges nothing on it", async () => {
+    const run = await drive([
+      { route: "/navigates", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cell = reportOf(run).cells[0];
+    if (cell === undefined) throw new Error("the rig wrote no cell");
+    expect(cell.status).toBe(200);
+    expect(cell.agreed).toBe(true);
+    expect(cell.focus?.walkFailed).toContain("the page navigated during the walk");
+    const judged = judgeFocus({ version: 1, cells: [cell] });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("focus walk failed");
+  }, 120_000);
+  it("refuses a ringless input and a ringless editable, so a caret shown is never a pass", async () => {
+    const run = await drive([
+      { route: "/no-ring-editable", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const judged = judgeFocus({ version: 1, cells: reportOf(run).cells });
+    expect(judged.verdict).toBe("refuse");
+    const said =
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
+    expect(said).toContain("input#field");
+    expect(said).toContain("div#ed");
+  }, 120_000);
+  it("refuses a ringless shadow input that pins its own caret, because the sheet reaches the root", async () => {
+    const run = await drive([
+      { route: "/shadow-pinned", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const judged = judgeFocus({ version: 1, cells: reportOf(run).cells });
+    expect(judged.verdict).toBe("refuse");
+    const said =
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
+    expect(said).toContain("div#host >> input#t");
+  }, 120_000);
+  it("measures a scroller: the ringed box passes, the ringless code block refuses", async () => {
+    const run = await drive([
+      { route: "/scroll-pin", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.orphanedAfter).toBeUndefined();
+    expect(block.elements.map((one) => one.selector)).toContain("div#box");
+    const judged = judgeFocus({ version: 1, cells: reportOf(run).cells });
+    expect(judged.verdict).toBe("refuse");
+    const said =
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
+    expect(said).toContain("pre#code");
+    expect(said).not.toContain("div#box");
+  }, 120_000);
+  it("sees a closed root nested inside an open one, where activeElement names the open host", async () => {
+    const run = await drive([
+      { route: "/closed-in-open", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cell = reportOf(run).cells[0];
+    expect(cell?.focus?.closedShadow).toBe("div#outer >> x-f#field");
+  }, 120_000);
+  it("judges a scroller reached at a negative tabindex by its ring, instead of ending the walk", async () => {
+    const run = await drive([
+      { route: "/scrollers", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.orphanedAfter).toBeUndefined();
+    const judged = judgeFocus({ version: 1, cells: reportOf(run).cells });
+    expect(judged.verdict).toBe("refuse");
+    const said =
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
+    // The wrapper is reached at a negative tabindex and judged by its ring; the ringless one is refused.
+    expect(said).toContain("div:nth-of-type(2)");
+    expect(said).not.toContain("div#box");
+  }, 120_000);
+  it("is not-evaluated when a focusable host holds a closed delegating root, whatever its tabindex", async () => {
+    const run = await drive([
+      { route: "/closed-div", width: 640, height: 480, reducedMotion: false },
+      { route: "/closed-field", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cells = reportOf(run).cells;
+    expect(cells.map((cell) => cell.focus?.closedShadow)).toEqual(["div#field", "my-field#field"]);
+    const judged = judgeFocus({ version: 1, cells });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus is inside a closed shadow root of",
+    );
+  }, 120_000);
+  it("calls script focus outside the tab order what it is", async () => {
+    const run = await drive([
+      { route: "/script-panel", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cell = reportOf(run).cells[0];
+    if (cell === undefined) throw new Error("the rig wrote no cell");
+    expect(cell.focus?.orphanedAfter).toBe("div#panel");
+    const judged = judgeFocus({ version: 1, cells: [cell] });
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus left the tab order after div#panel",
+    );
+  }, 120_000);
+  it("keeps walking when the page changes its url in the same document", async () => {
+    const run = await drive([
+      { route: "/same-document", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.walkFailed).toBeUndefined();
+    expect(block.returned).toBe(true);
+  }, 120_000);
+  it("names the caret, not the sheet, when a page replaces the adopted lists under the walk", async () => {
+    const run = await drive([
+      { route: "/sheet-swap", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cell = reportOf(run).cells[0];
+    expect(cell?.focus?.walkFailed).toMatch(/the caret could not be hidden/u);
+  }, 120_000);
+  it("does not treat a checkbox, a range or a select as a field that shows a caret", async () => {
+    const run = await drive([
+      { route: "/no-caret-fields", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.caretBlocked).toBeUndefined();
+  }, 120_000);
+  it("leaves an element that pins its own caret !important unjudged, and judges the rest", async () => {
+    const run = await drive([
+      { route: "/inline-caret", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cells = reportOf(run).cells;
+    const judged = judgeFocus({ version: 1, cells });
+    expect(judged.verdict).toBe("not-evaluated");
+    const said = judged.verdict === "not-evaluated" ? judged.reason : "";
+    expect(said).toContain("the caret could not be hidden on input#pin");
+  }, 120_000);
+  it("never passes a caret it could not hide: a page rule, a late root, or an id the sheet skips", async () => {
+    const run = await drive([
+      { route: "/shadow-caret", width: 640, height: 480, reducedMotion: false },
+      { route: "/caret-skip", width: 640, height: 480, reducedMotion: false },
+      { route: "/late-root", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cells = reportOf(run).cells;
+    const judged = judgeFocus({ version: 1, cells });
+    expect(judged.verdict).not.toBe("pass");
+    const said =
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
+    expect(said).not.toContain("input#inside");
+    expect(said).not.toContain("input#wt-z1");
+  }, 120_000);
+  it("refuses a page-pinned input whose caret the sheet still hides", async () => {
+    const run = await drive([
+      { route: "/caret-rule", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const judged = judgeFocus({ version: 1, cells: reportOf(run).cells });
+    expect(judged.verdict).toBe("refuse");
+    const said =
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
+    expect(said).toContain("input#t");
+  }, 120_000);
+  it("is not-evaluated when focus sits inside a closed root it cannot read", async () => {
+    const run = await drive([
+      { route: "/closed-host", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cell = reportOf(run).cells[0];
+    if (cell === undefined) throw new Error("the rig wrote no cell");
+    expect(cell.focus?.closedShadow).toBeDefined();
+    const judged = judgeFocus({ version: 1, cells: [cell] });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus is inside a closed shadow root of",
+    );
+  }, 120_000);
+  it("changes nothing the page can see: a watch over the walked zone records no mutation", async () => {
+    const run = await drive([
+      { route: "/no-mutations", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const judged = judgeFocus({ version: 1, cells: reportOf(run).cells });
+    const said =
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
+    // The zone's controls have no ring and are refused; the keeper keeps its ring, so nothing in the zone moved.
+    expect(said).toContain("input#one");
+    expect(said).toContain("textarea#two");
+    expect(said).toContain("div#three");
+    expect(said).not.toContain("button#keeper");
+  }, 120_000);
+  it("judges an input and an editable by their own style and editability, not by anything the walk wrote", async () => {
+    const run = await drive([
+      { route: "/input-style-ring", width: 640, height: 480, reducedMotion: false },
+      { route: "/editable-ring", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const judged = judgeFocus({ version: 1, cells: reportOf(run).cells });
+    expect(judged.verdict).not.toBe("refuse");
+  }, 120_000);
+  it("refuses a ringless control whose name a later stop carries, so a repeated name buys no pass", async () => {
+    const run = await drive([
+      { route: "/swapped-on-focus", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cells = reportOf(run).cells;
+    const judged = judgeFocus({ version: 1, cells });
+    expect(judged.verdict).toBe("refuse");
+    expect(
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "",
+    ).toContain("button");
+  }, 120_000);
+  it("judges a ring that hangs on a style attribute by the page's own attributes", async () => {
+    const run = await drive([
+      { route: "/style-attribute-ring", width: 640, height: 480, reducedMotion: false },
+      { route: "/not-style-ring", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cells = reportOf(run).cells;
+    const judged = judgeFocus({ version: 1, cells });
+    // The plain control has no style attribute, so it shows no ring and must be refused; the walk added none.
+    expect(judged.verdict).toBe("refuse");
+    expect(
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "",
+    ).toContain("button#plain");
+    expect(
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "",
+    ).not.toContain("button#bare");
+  }, 120_000);
+  it("judges a walk by identity: a clone that repeats the name is a different element", async () => {
+    const run = await drive([{ route: "/cloned", width: 640, height: 480, reducedMotion: false }]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    // The clone takes o1's place when o2 takes focus, so the name comes back and the node does not: no return.
+    expect(block.returned).toBe(false);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("did not return");
+  }, 120_000);
   it("applies an attribute theme before the page loads, so its layout differs from the same page without one", async () => {
     const run = await drive([
       { route: "/stable", width: 640, height: 480, reducedMotion: false },

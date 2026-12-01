@@ -14,6 +14,7 @@ describe("G4 the artifact each tool's reader reads", () => {
     expect(artifactOf({ tool: "bytes", name: "page-js-bytes" })).toBe("bytes-json");
     expect(artifactOf({ tool: "html-validate", name: "html-validate" })).toBe("html-report");
     expect(artifactOf({ tool: "route-bytes", name: "route-js-bytes" })).toBe("route-bytes-json");
+    expect(artifactOf({ tool: "focus", name: "visible-focus" })).toBe("render-report");
     expect(artifactOf({ tool: "reflow", name: "no-horizontal-scroll" })).toBe("render-report");
   });
 
@@ -56,6 +57,7 @@ describe("G4 the artifact each tool's reader reads", () => {
       "bytes",
       "dependency-cruiser",
       "eslint",
+      "focus",
       "html-validate",
       "knip",
       "lock",

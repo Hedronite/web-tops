@@ -750,6 +750,30 @@ attribute is set to the scheme; for `class`, the class `<name>-<scheme>` is adde
 matrix, the settle rule and every cell's renders, including the elements that reach past the viewport
 and the exempt selector that covers each, and W-43 to W-46 read that report.
 
+**The keyboard walk.** The walk is the rig's too: on the plain cell (no reduce, no theme) it presses Tab
+through the tab order, up to 200 Tabs, screenshots the region of every element it reaches focused and
+blurred, and measures the difference with pixelmatch. Under 8 px the element shows no visible focus
+indicator and W-45 refuses at its selector; a traversal that traps on one element, or reaches nothing, is
+`not-evaluated`, and the computed outline and box-shadow ride along in the finding as explanation only,
+never as the decision. The walk hides the text caret with one constructed stylesheet it adopts into the document and every open shadow root it can reach before each measurement, and puts every adopted list back exactly when it ends, so the walk makes no DOM mutation: no attribute, no style, no node. It verifies rather than assumes: a text-entry element whose caret still shows is not evaluated ("the caret could not be hidden on its path"), and a focused element whose node the browser reports with a closed shadow root is not evaluated at the host ("focus is inside a closed shadow root of the host"), read with a read-only devtools call whatever its tabindex, and the session is detached when the walk ends; the rest of the page is still judged. A scroll box reached at a negative tabindex is measured like any other element, never read as leaving the tab order. Before any measurement the walk checks that it is still on the same document, so a hash or a history change carries on while a new document ends it. A finding names the
+element by structure alone. A step is `tag#id` when that id is unique in the element's own root, else
+`tag:nth-of-type(n)` counted over its parent node, so a shadow root's children are counted too. The path runs up
+to and including the nearest ancestor whose id is unique in its root (the ancestor is named, not skipped), and
+at any depth inside a shadow root it starts with the host's name and ` >> `, chaining as `outer >> inner >>
+path`, as in `div#host >> div:nth-of-type(1) > button:nth-of-type(1)`. No
+two elements in a document share a name, and a class name never decides one. The walk does
+not enter frames: when focus lands on an `iframe`, `frame`, `object` or `embed`, the cell is
+`not-evaluated`, naming it ("focus entered iframe#f; content inside frames is not walked"), because the
+content inside a frame is not walked and a ring on the frame element says nothing about it. A break the walk
+measured refuses first: `not-evaluated` is the verdict only when nothing broke, and then the reason names the
+frame or the trap. A walk that throws is `not-evaluated` with its own message ("focus walk failed: <message>"), and so is a plain
+cell the walk produced no block for, named by its route: a missing walk never falls through to pass. Two more
+endings are `not-evaluated` and never a pass: when a blur the element refuses
+leaves focus somewhere else ("refocus did not return to <path>"), and when focus sits on the body while the
+document still has it, which means a control handed focus away and the tab order was left ("focus left the tab
+order after <path>"). A wrap to the browser's own chrome leaves the document unfocused and the walk goes on.
+Focus inside a shadow root is resolved to the deepest element before anything is decided; in a closed root the
+host is all the walk can see, and that case fails closed through the refocus check.
 **Canvas and WebGL pages under Playwright.** Headless Chromium on CI has no GPU. Pages that
 draw with WebGL need `--use-angle=swiftshader --enable-unsafe-swiftshader`, and their first
 frame is slow enough that CI needs longer expect and test timeouts than a laptop. WebGPU needs
@@ -896,7 +920,7 @@ These tables are generated from `laws/W-NN.yaml` (§8.3). Edit the file, not the
 | W-42 | Text and non-text contrast hold in **every** theme and color scheme the project ships: 4.5:1 for text, 3:1 for large text and for UI parts and focus indicators. Each pair is measured against its nearest painted background | R | an: theme reader over the token source and the class pairs in markup | |
 | W-43 | Motion honors `prefers-reduced-motion`: with reduce emulated, no canvas keeps rendering frames on its own and no CSS animation keeps running unless essential; anything that moves for more than 5 s has a visible pause (WCAG 2.2.2) | R | an: Playwright emulation, canvas frame counters, `document.getAnimations()` | |
 | W-44 | Pointer targets are at least 24 × 24 CSS px (WCAG 2.5.8); a control wrapped in its label counts the label; inline links in text are exempt | R | an: rendered | |
-| W-45 | Every element reached by keyboard shows a visible focus indicator | R | an: Tab through the page, read computed outline and box-shadow | |
+| W-45 | Every element reached by keyboard changes visibly when it is focused | R | an: Tab through the page, and the region of each element it reaches, focused against unfocused | |
 | W-46 | Pages reflow at 320 CSS px with no horizontal scroll (WCAG 1.4.10); tables, code and maps exempt | R | an: the render rig's report at 320 CSS px | |
 
 LuminosiTS's `lumin-ui` skill implements all five against its catalog and is the reference for
@@ -1293,7 +1317,7 @@ The law twins are in `fixtures/laws/W-NN/{bad,clean}/`: a bad and a clean twin p
 
 The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site` and `examples/web-app` gate themselves.
 
-Not yet in the tree: `src/layers/focus/`, `src/layers/motion/`, `src/layers/themes/`, `src/layers/contrast/`, `src/layers/custom/` (the M5 rendered and theme readers) and `src/report/html/` (the M5 HTML report).
+Not yet in the tree: `src/layers/motion/`, `src/layers/themes/`, `src/layers/contrast/`, `src/layers/custom/` (the M5 readers) and `src/report/html/` (the M5 HTML report).
 Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any release.
 
 ---

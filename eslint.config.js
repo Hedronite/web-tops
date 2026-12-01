@@ -99,6 +99,7 @@ export default defineConfig(
         document: "readonly",
         HTMLElement: "readonly",
         MutationObserver: "readonly",
+        getComputedStyle: "readonly",
         setTimeout: "readonly",
       },
     },

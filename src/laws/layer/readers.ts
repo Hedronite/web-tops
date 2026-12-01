@@ -5,6 +5,7 @@ import { bytesReader, routeBytesReader } from "../../laws/readers/bytes.ts";
 import { bunReader } from "../../laws/readers/bun.ts";
 import { depcruiseReader } from "../../laws/readers/depcruise.ts";
 import { eslintReader } from "../../laws/readers/eslint.ts";
+import { focusReader } from "../../laws/readers/focus.ts";
 import { htmlValidateReader } from "../../laws/readers/html-validate.ts";
 import { knipReader } from "../../laws/readers/knip.ts";
 import { lockReader } from "../../laws/readers/lock.ts";
@@ -28,6 +29,7 @@ export function defaultReaders(): ReadonlyMap<string, LawReader> {
     ["bytes", bytesReader],
     ["dependency-cruiser", depcruiseReader],
     ["eslint", eslintReader],
+    ["focus", focusReader],
     ["html-validate", htmlValidateReader],
     ["knip", knipReader],
     ["lock", lockReader],
@@ -62,6 +64,7 @@ function gate6Artifacts(): ReadonlyMap<string, string> {
     ["route-bytes", "route-bytes-json"],
     ["axe", "axe-report"],
     ["bytes", "bytes-json"],
+    ["focus", "render-report"],
     ["reflow", "render-report"],
   ]);
 }

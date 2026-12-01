@@ -13,6 +13,14 @@ All notable changes to this project are listed here. The protocol version and th
   defaults (`table`, `pre`, `code`), a rendered layer whose `widths` leave out 320 is refused by `check`
   with its pointer, and the guard that reads git's porcelain answer treats a blank reply as the
   equivalence it is, with the proof in the ledger.
+- W-45 has a reader (M5 G3): the render rig walks the tab order of each rendered cell once (the plain
+  cell, no reduce, no theme), screenshots the region of every element it reaches focused and blurred,
+  and measures the difference with pixelmatch. Under 8 px the element shows no focus indicator and the
+  law refuses at its selector; a traversal that traps, or reaches nothing, is not-evaluated and the
+  walk is capped at 200 Tabs, so a trap can never hang the gate. The computed outline and box-shadow
+  ride along in the finding as explanation only, never as the decision, and a text caret is painted
+  clear because it is not a focus indicator. W-45 is judged `m5`, both browser examples enable
+  `layers.rendered`, and the law's title now says what the walk measures.
 
 Milestone M5 opens (G0). The theme contract and the WebGPU proof are ruled: theme custom properties are optional, and `tokens` selects W-42's sentinel trace where their absence gives a per-theme render, with the mode named in the report; there is no self-hosted runner, so the W-43 canvas leg runs on the adapter CI gets and records it, and no adapter, a canvas that never painted, or a clear-only frame is `not-evaluated`, never a pass.
 - Section 16 records both rulings (Q7, Q11) and closes O5 and O8; section 7 states them where the layers are described.
