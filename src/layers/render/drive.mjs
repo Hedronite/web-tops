@@ -16,6 +16,10 @@ const { chromium } = load(request.tools.playwright);
 const SETTLE = request.settle;
 /** Pixels a keyboard-reachable element's region is padded by, so a ring drawn outside its box is compared too. */
 const FOCUS_PAD = 4;
+/** Elements that take focus but hold content the walk does not enter (WEB_TOPS.md section 7). */
+export const FOCUS_FRAME_TAGS = ["iframe", "frame", "object", "embed"].map((one) =>
+  one.toUpperCase(),
+);
 /** A walk that has not come back to its start after this many Tabs is a trap, not a pass (W-45). */
 const FOCUS_MAX_TABS = 200;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -161,16 +165,30 @@ const colorScheme = (theme) =>
 
 /** The focused element: its path and box, and the computed outline and box shadow, which only ever explain a finding. */
 const focusedNow = async (page) =>
-  page.evaluate(() => {
+  page.evaluate((tags) => {
     const pathOf = (element) => {
       const id = element.id === "" ? "" : `#${element.id}`;
       const classes =
         element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
       return `${element.tagName.toLowerCase()}${id}${classes}`;
     };
-    const active = document.activeElement;
+    /** The deepest element that holds focus: a shadow host only stands for what is inside it. */
+    const nestedFocus = (node) =>
+      node.shadowRoot === null || node.shadowRoot === undefined
+        ? null
+        : node.shadowRoot.activeElement;
+    const deepest = (element) => {
+      let node = element;
+      let inner = node === null ? null : nestedFocus(node);
+      while (inner !== null) {
+        node = inner;
+        inner = nestedFocus(node);
+      }
+      return node;
+    };
+    const active = deepest(document.activeElement);
     if (active === null || active === document.body) return null;
-    const frame = ["IFRAME", "FRAME", "OBJECT", "EMBED"].includes(active.tagName);
+    const frame = tags.includes(active.tagName);
     const rect = active.getBoundingClientRect();
     const style = getComputedStyle(active);
     return {
@@ -180,7 +198,7 @@ const focusedNow = async (page) =>
       boxShadow: style.boxShadow,
       frame,
     };
-  });
+  }, FOCUS_FRAME_TAGS);
 
 /** The region to compare: the element's box grown by the padding, clamped to the viewport it is painted in. */
 function clipOf(box, viewport) {
@@ -197,7 +215,20 @@ const shotOf = async (page, clip) =>
 /** Hold the element the keyboard just focused and blur it, so the same region can be compared unfocused. */
 const blurHeld = (page) =>
   page.evaluate(() => {
-    const active = document.activeElement;
+    const nestedFocus = (node) =>
+      node.shadowRoot === null || node.shadowRoot === undefined
+        ? null
+        : node.shadowRoot.activeElement;
+    const deepest = (element) => {
+      let node = element;
+      let inner = node === null ? null : nestedFocus(node);
+      while (inner !== null) {
+        node = inner;
+        inner = nestedFocus(node);
+      }
+      return node;
+    };
+    const active = deepest(document.activeElement);
     if (active === null) return false;
     globalThis.__webtopsFocus = active;
     active.blur();

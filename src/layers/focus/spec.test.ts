@@ -31,16 +31,22 @@ describe("M5 G3: section 7 states the keyboard walk the code keeps", () => {
   it("states the same 8 px threshold the judge holds, not a number of its own", () => {
     expect(walkParagraph()).toContain(`Under ${String(FOCUS_DIFF_MIN)} px`);
   });
-  it("says frames are not walked, and a cell that meets one is not-evaluated, naming it", () => {
-    const paragraph = walkParagraph();
-    expect(paragraph).toContain("does not enter frames");
-    expect(paragraph).toContain("`not-evaluated`");
-    expect(paragraph).toContain("focus entered iframe#f; content inside frames is not walked");
-    // The tags the doc names are the tags the walk refuses to enter.
-    const driverSource = driver();
-    for (const tag of ["IFRAME", "FRAME", "OBJECT", "EMBED"]) {
-      expect(driverSource).toContain(`"${tag}"`);
-    }
+  it("states the frame sentence exactly, with not-evaluated and the message a finding prints", () => {
+    expect(walkParagraph()).toContain(
+      'when focus lands on an `iframe`, `frame`, `object` or `embed`, the cell is `not-evaluated`, naming it ("focus entered iframe#f; content inside frames is not walked")',
+    );
+  });
+  it("names the same frame tags the driver refuses to enter, element for element", () => {
+    const driverTags = /export const FOCUS_FRAME_TAGS = \[(.*?)\]/u.exec(driver());
+    const fromDriver = (driverTags?.[1] ?? "")
+      .split(",")
+      .map((one) => one.trim().replaceAll('"', ""))
+      .filter((one) => one !== "");
+    const fromDoc = [...walkParagraph().matchAll(/`([a-z]+)`/gu)]
+      .map((match) => match[1] ?? "")
+      .filter((one) => ["iframe", "frame", "object", "embed"].includes(one));
+    expect(fromDriver).toEqual(["iframe", "frame", "object", "embed"]);
+    expect(fromDoc).toEqual(fromDriver);
   });
   it("says a trap or a walk that reaches nothing is not-evaluated, and the caret is not an indicator", () => {
     const paragraph = walkParagraph();

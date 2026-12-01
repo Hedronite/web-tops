@@ -62,9 +62,15 @@ const BOX_SHADOW_RING =
  */
 const FRAMED =
   '<!doctype html><html><head><style>iframe { width: 320px; height: 120px; border: 0; }</style></head><body><iframe id="f" srcdoc="<button id=in style=\'outline: 3px solid #000\'>inside</button>"></iframe></body></html>';
+/** QA's shadow-root frame probe: a ringed o1, a shadow host holding an iframe, then an unringed o2. */
+const SHADOW_FRAMED =
+  '<!doctype html><html><head><style>#o1 { outline: 3px solid #000; } #o2 { outline: none; }</style></head><body><button id="o1">one</button><div id="host"></div><button id="o2">two</button><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "open" }); const frame = document.createElement("iframe"); frame.id = "f"; frame.srcdoc = "<button id=in style=\'outline: 3px solid #000\'>inside</button>"; root.append(frame);</script></body></html>';
+/** Two tabbables in one shadow root: they must both be measured, never read as a trap. */
+const SHADOW_PAIR =
+  '<!doctype html><html><head><style>button { outline: 3px solid #000; }</style></head><body><div id="host"></div><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "open" }); for (const id of ["s1", "s2"]) { const one = document.createElement("button"); one.id = id; one.textContent = id; root.append(one); }</script></body></html>';
 /** A tab order that cannot leave its second element: focus is pulled straight back, a trap. */
 const TRAPPED =
-  '<!doctype html><html><body><button id="first">first</button><button id="held">held</button><script>const held = document.getElementById("held"); held.addEventListener("blur", () => held.focus());</script></body></html>';
+  '<!doctype html><html><head><style>button:focus { outline: 3px solid #000; }</style></head><body><button id="first">first</button><button id="held">held</button><script>const held = document.getElementById("held"); held.addEventListener("blur", () => held.focus());</script></body></html>';
 const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/wide": WIDE_PAGE,
   "/table": TABLE_PAGE,
@@ -73,6 +79,8 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/box-shadow-ring": BOX_SHADOW_RING,
   "/trapped": TRAPPED,
   "/framed": FRAMED,
+  "/shadow-framed": SHADOW_FRAMED,
+  "/shadow-pair": SHADOW_PAIR,
 };
 function pageFor(path: string, requests: number): string {
   if (path === "/never") return movingPage();
@@ -305,6 +313,30 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
       "focus entered iframe#f; content inside frames is not walked",
     );
   }, 120_000);
+  it("resolves focus inside a shadow root: a frame there is named, and two tabbables there are both measured", async () => {
+    const framed = await drive([
+      { route: "/shadow-framed", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(framed.code, framed.stderr).toBe(0);
+    const block = at(walkedBlocks(framed), 0);
+    expect(block.frame).toBe("iframe#f");
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    // o2 was walked and has no ring, so the break outranks the frame; either way, never a pass.
+    expect(["refuse", "not-evaluated"]).toContain(judged.verdict);
+    if (judged.verdict === "refuse") {
+      expect(judged.findings[0]?.message).toContain("shows no visible focus indicator");
+    }
+    const pair = await drive([
+      { route: "/shadow-pair", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(pair.code, pair.stderr).toBe(0);
+    const both = at(walkedBlocks(pair), 0);
+    expect(both.elements.map((one) => one.selector)).toEqual(["button#s1", "button#s2"]);
+    expect(both.trap).toBe(false);
+  }, 240_000);
   it("applies an attribute theme before the page loads, so its layout differs from the same page without one", async () => {
     const run = await drive([
       { route: "/stable", width: 640, height: 480, reducedMotion: false },

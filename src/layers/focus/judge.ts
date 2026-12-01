@@ -25,8 +25,15 @@ const refusal = (cell: FocusCell, element: FocusElement): RawFinding => ({
   message: `${where(cell)}: ${element.selector} shows no visible focus indicator (${String(element.pixels)} px changed; computed outline ${element.outline}, box-shadow ${element.boxShadow})`,
 });
 /** An element that does not change on focus is a place W-45 refuses, at the selector that names it. */
+/** The elements a trap's held element cannot be measured on: blurring it is refused, so its pixels say nothing. */
+const heldByTrap = (cell: FocusCell): ((element: FocusElement) => boolean) => {
+  const facts = cell.focus;
+  const held = facts?.trap === true ? facts.trapAt : undefined;
+  return (element) => element.selector !== held;
+};
 const breaks = (cell: FocusCell): readonly RawFinding[] =>
   (cell.focus?.elements ?? [])
+    .filter(heldByTrap(cell))
     .filter((element) => element.pixels < FOCUS_DIFF_MIN)
     .map((element) => refusal(cell, element));
 const trapped = (cell: FocusCell, facts: FocusFacts): string =>
@@ -69,16 +76,16 @@ export function judgeFocus(report: FocusReport): FocusReading {
       reason: "no cell was walked with the keyboard",
     };
   }
+  // A break the walk measured refuses, whatever ended the walk; a frame or a trap only decides when nothing broke.
+  const findings = cells.flatMap(breaks);
+  if (findings.length > 0) return { verdict: "refuse", findings };
   const unjudgeable = cells.flatMap((cell) => unjudged(cell) ?? []);
   if (unjudgeable.length > 0) {
     return { verdict: "not-evaluated", findings: [], reason: unjudgeable.join("; ") };
   }
-  const findings = cells.flatMap(breaks);
-  return findings.length > 0
-    ? { verdict: "refuse", findings }
-    : { verdict: "pass", findings: [], note: noteOf(cells) };
+  return { verdict: "pass", findings: [], note: noteOf(cells) };
 }
-/** A trap, or a page the keyboard reached nothing on, decides nothing: the walk is the evidence, and it is missing. */
+/** The reason a walk that met a frame, a trap or nothing ended early gives, when nothing broke. */
 function unjudged(cell: FocusCell): string | undefined {
   const facts = cell.focus;
   return facts === undefined ? undefined : stopped(cell, facts);

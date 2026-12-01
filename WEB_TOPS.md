@@ -758,7 +758,10 @@ indicator and W-45 refuses at its selector; a traversal that traps on one elemen
 never as the decision. A text caret is painted clear because it is not a focus indicator. The walk does
 not enter frames: when focus lands on an `iframe`, `frame`, `object` or `embed`, the cell is
 `not-evaluated`, naming it ("focus entered iframe#f; content inside frames is not walked"), because the
-content inside a frame is not walked and a ring on the frame element says nothing about it.
+content inside a frame is not walked and a ring on the frame element says nothing about it. A break the walk
+measured refuses first: `not-evaluated` is the verdict only when nothing broke, and then the reason names the
+frame or the trap. Focus inside a shadow root is resolved to the deepest element before anything is decided,
+so a shadow host never stands in for what is inside it.
 **Canvas and WebGL pages under Playwright.** Headless Chromium on CI has no GPU. Pages that
 draw with WebGL need `--use-angle=swiftshader --enable-unsafe-swiftshader`, and their first
 frame is slow enough that CI needs longer expect and test timeouts than a laptop. WebGPU needs
