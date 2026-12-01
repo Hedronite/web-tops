@@ -56,6 +56,12 @@ const NO_RING =
 /** The same page, whose focus indicator is a box shadow alone (no outline at all). */
 const BOX_SHADOW_RING =
   '<!doctype html><html><head><style>a,button { outline: none; } button:focus-visible { box-shadow: 0 0 0 3px #000; } a:focus-visible { box-shadow: 0 0 0 3px #000; }</style></head><body><a id="one" href="#one">one</a><button>two</button></body></html>';
+/**
+ * QA's FOCUS-IFRAME probe: a focusable iframe whose content holds a ringed button. The walk cannot see inside the
+ * frame, so the cell must be unjudged, never passed.
+ */
+const FRAMED =
+  '<!doctype html><html><head><style>iframe { width: 320px; height: 120px; border: 0; }</style></head><body><iframe id="f" srcdoc="<button id=in style=\'outline: 3px solid #000\'>inside</button>"></iframe></body></html>';
 /** A tab order that cannot leave its second element: focus is pulled straight back, a trap. */
 const TRAPPED =
   '<!doctype html><html><body><button id="first">first</button><button id="held">held</button><script>const held = document.getElementById("held"); held.addEventListener("blur", () => held.focus());</script></body></html>';
@@ -66,6 +72,7 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/no-ring": NO_RING,
   "/box-shadow-ring": BOX_SHADOW_RING,
   "/trapped": TRAPPED,
+  "/framed": FRAMED,
 };
 function pageFor(path: string, requests: number): string {
   if (path === "/never") return movingPage();
@@ -283,6 +290,21 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(judged.map((one) => one.verdict)).toEqual(["refuse", "pass", "not-evaluated"]);
     expect(judged[0]?.findings[0]?.message).toContain("a#one shows no visible focus indicator");
   }, 180_000);
+  it("is not-evaluated when focus enters a frame: its content is not walked, and the frame is named", async () => {
+    const run = await drive([{ route: "/framed", width: 640, height: 480, reducedMotion: false }]);
+    expect(run.code, run.stderr).toBe(0);
+    const framed = at(walkedBlocks(run), 0);
+    expect(framed.frame).toBe("iframe#f");
+    expect(framed.returned).toBe(false);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: framed }],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus entered iframe#f; content inside frames is not walked",
+    );
+  }, 120_000);
   it("applies an attribute theme before the page loads, so its layout differs from the same page without one", async () => {
     const run = await drive([
       { route: "/stable", width: 640, height: 480, reducedMotion: false },

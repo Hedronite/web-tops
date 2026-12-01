@@ -755,7 +755,10 @@ through the tab order, up to 200 Tabs, screenshots the region of every element i
 blurred, and measures the difference with pixelmatch. Under 8 px the element shows no visible focus
 indicator and W-45 refuses at its selector; a traversal that traps on one element, or reaches nothing, is
 `not-evaluated`, and the computed outline and box-shadow ride along in the finding as explanation only,
-never as the decision. A text caret is painted clear because it is not a focus indicator.
+never as the decision. A text caret is painted clear because it is not a focus indicator. The walk does
+not enter frames: when focus lands on an `iframe`, `frame`, `object` or `embed`, the cell is
+`not-evaluated`, naming it ("focus entered iframe#f; content inside frames is not walked"), because the
+content inside a frame is not walked and a ring on the frame element says nothing about it.
 **Canvas and WebGL pages under Playwright.** Headless Chromium on CI has no GPU. Pages that
 draw with WebGL need `--use-angle=swiftshader --enable-unsafe-swiftshader`, and their first
 frame is slow enough that CI needs longer expect and test timeouts than a laptop. WebGPU needs

@@ -170,6 +170,7 @@ const focusedNow = async (page) =>
     };
     const active = document.activeElement;
     if (active === null || active === document.body) return null;
+    const frame = ["IFRAME", "FRAME", "OBJECT", "EMBED"].includes(active.tagName);
     const rect = active.getBoundingClientRect();
     const style = getComputedStyle(active);
     return {
@@ -177,6 +178,7 @@ const focusedNow = async (page) =>
       box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
       outline: `${style.outlineStyle} ${style.outlineWidth}`,
       boxShadow: style.boxShadow,
+      frame,
     };
   });
 
@@ -228,9 +230,14 @@ const backAtStart = (now, state) => state.first !== null && now.path === state.f
  */
 const stepOf = (now, state) => {
   if (now === null) return "continue";
+  return reachedStep(now, state);
+};
+/** What a reached element does to the walk: a frame ends it, a return ends it, a repeat is a trap. */
+function reachedStep(now, state) {
+  if (now.frame) return "frame";
   if (backAtStart(now, state)) return "returned";
   return now.path === state.previous ? "trap" : "continue";
-};
+}
 /** One measured element joins the walk: the first one becomes the start the return is looked for. */
 function record(state, element) {
   state.elements.push(element);
@@ -264,6 +271,13 @@ async function walkFocus(page) {
   return { state, step: "capped" };
 }
 
+/** The element a trap held or the frame the walk met, named on the step that ended the walk. */
+function namedBy(walked) {
+  if (walked.where === undefined) return {};
+  if (walked.step === "trap") return { trapAt: walked.where };
+  if (walked.step === "frame") return { frame: walked.where };
+  return {};
+}
 /** The focus block a cell carries: a walk, or the reasons it could not be walked. */
 async function focusFacts(page) {
   // A text caret is not a focus indicator, so it is painted clear for the comparison.
@@ -275,7 +289,7 @@ async function focusFacts(page) {
     trap: walked.step === "trap",
     tabs: state.tabs,
     first: state.first,
-    ...(walked.step === "trap" && walked.where !== undefined ? { trapAt: walked.where } : {}),
+    ...namedBy(walked),
     elements: state.elements,
   };
 }

@@ -21,6 +21,8 @@ export interface FocusFacts {
   readonly first: string | null;
   /** The element a trap holds, when there is one. */
   readonly trapAt?: string;
+  /** The frame the walk met, when focus entered one: its content is not walked, so the cell is unjudged. */
+  readonly frame?: string;
   /** Every element reached, in the order the keyboard reached them. */
   readonly elements: readonly FocusElement[];
 }

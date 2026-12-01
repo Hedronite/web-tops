@@ -31,6 +31,17 @@ describe("M5 G3: section 7 states the keyboard walk the code keeps", () => {
   it("states the same 8 px threshold the judge holds, not a number of its own", () => {
     expect(walkParagraph()).toContain(`Under ${String(FOCUS_DIFF_MIN)} px`);
   });
+  it("says frames are not walked, and a cell that meets one is not-evaluated, naming it", () => {
+    const paragraph = walkParagraph();
+    expect(paragraph).toContain("does not enter frames");
+    expect(paragraph).toContain("`not-evaluated`");
+    expect(paragraph).toContain("focus entered iframe#f; content inside frames is not walked");
+    // The tags the doc names are the tags the walk refuses to enter.
+    const driverSource = driver();
+    for (const tag of ["IFRAME", "FRAME", "OBJECT", "EMBED"]) {
+      expect(driverSource).toContain(`"${tag}"`);
+    }
+  });
   it("says a trap or a walk that reaches nothing is not-evaluated, and the caret is not an indicator", () => {
     const paragraph = walkParagraph();
     expect(paragraph).toContain("traps on one element");

@@ -36,11 +36,20 @@ const reachedNothing = (cell: FocusCell): string =>
 const didNotReturn = (cell: FocusCell, facts: FocusFacts): string =>
   `${where(cell)}: the walk did not return to ${String(facts.first)} in ${String(facts.tabs)} tabs`;
 /** A walk that ended early: at a trap, at nothing reachable, or without coming back to its start. */
+/** A walk that met a frame: its content is not walked, so the cell decides nothing (WEB_TOPS.md section 7). */
+const metFrame = (cell: FocusCell, facts: FocusFacts): string =>
+  `${where(cell)}: focus entered ${String(facts.frame)}; content inside frames is not walked`;
+/** Why the walk stopped early: at a frame, at a trap, at nothing reachable, or without coming back to its start. */
 const stopped = (cell: FocusCell, facts: FocusFacts): string | undefined => {
+  if (facts.frame !== undefined) return metFrame(cell, facts);
+  return untrapped(cell, facts);
+};
+/** A walk that met no frame: a return decides nothing, and the other endings say why. */
+function untrapped(cell: FocusCell, facts: FocusFacts): string | undefined {
   if (facts.returned) return undefined;
   if (facts.trap) return trapped(cell, facts);
   return facts.first === null ? reachedNothing(cell) : didNotReturn(cell, facts);
-};
+}
 /** The indicator W-45 measured the least: the note says how much, so a pass is not a bare word. */
 function noteOf(cells: readonly FocusCell[]): string {
   const pixels = cells.flatMap((cell) => (cell.focus?.elements ?? []).map((one) => one.pixels));
