@@ -224,6 +224,49 @@ describe("the motion judge", () => {
     expect(judged.verdict).toBe("refuse");
     expect(judged.findings[0]?.message).toContain("3 requestAnimationFrame callbacks painted");
   });
+  it("names the backend and its adapter parts, and the rule, in the finding it refuses with", () => {
+    const webgpu = {
+      selector: "canvas#hero",
+      kind: "canvas",
+      backend: "webgpu",
+      adapter: { vendor: "Acme", architecture: "gpu-1", description: "GPU" },
+      painted: true,
+      changed: true,
+      allow: null,
+    };
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [webgpu] }))] });
+    expect(judged.verdict).toBe("refuse");
+    const finding = judged.findings[0];
+    expect(finding?.rule).toBe("motion");
+    expect(finding?.message).toContain("/ at 1280 CSS px");
+    expect(finding?.message).toContain("webgpu via Acme gpu-1 GPU");
+    const bare = { ...webgpu, adapter: { vendor: null, architecture: null, description: null } };
+    const bareJudged = judgeMotion({ version: 1, cells: [cell(facts({ media: [bare] }))] });
+    expect(bareJudged.findings[0]?.message).toContain("(webgpu)");
+    expect(bareJudged.findings[0]?.message).not.toContain(" via ");
+  });
+  it("requires an ack that exists, an adapter for a webgpu canvas, and no adapter for anything else", () => {
+    const moved = {
+      selector: "canvas#c",
+      kind: "canvas",
+      backend: "webgl",
+      adapter: null,
+      painted: true,
+      changed: true,
+    };
+    expect(judgeMotion({ version: 1, cells: [cell(facts({ media: [moved] }))] }).verdict).toBe(
+      "refuse",
+    );
+    const still = { ...moved, changed: false };
+    const video = { ...still, selector: "video#v", kind: "video", backend: null };
+    expect(
+      judgeMotion({ version: 1, cells: [cell(facts({ media: [still, video] }))] }).verdict,
+    ).toBe("pass");
+    const noAdapter = { ...still, backend: "webgpu" };
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [noAdapter] }))] });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("no adapter");
+  });
   it("is not evaluated when no cell carried motion facts", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(undefined)] });
     expect(judged.verdict).toBe("not-evaluated");
