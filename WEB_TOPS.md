@@ -749,12 +749,20 @@ attribute is set to the scheme; for `class`, the class `<name>-<scheme>` is adde
 `media`, the scheme is emulated as `prefers-color-scheme`. The rig judges no law itself: it writes the
 matrix, the settle rule and every cell's renders, including the elements that reach past the viewport
 and the exempt selector that covers each, and W-43 to W-46 read that report. The motion
-window is the rig's too: on a cell rendered with reduce emulated, it counts the animations still
-running in `document.getAnimations()`, counts the `requestAnimationFrame` callbacks an init script
-saw, and screenshots each canvas and video twice, 2 s apart, so W-43 reads whether anything changed
-visibly with no input. Motion a project declares essential is the one thing that window lets run,
-and only through `layers.rendered.motion_allow`: the selector and the reason together, the reason
-being the acknowledgement the finding carries.
+window is the rig's too: on a cell rendered with reduce emulated it samples the whole viewport eleven
+times across 2 s, one sample every 200 ms, so a change that hides between two frames cannot pass, and
+it reads each canvas and video's own frames over the same window. The decision is the visible change:
+a region that differs in the last steps of the window is refused, named by the smallest element whose
+border box holds the whole change, unless an allowlisted element covers it. Running animations and
+`requestAnimationFrame` counts are explanation only, named in the note; a change that stopped before
+the end, with nothing running at the end, moves nothing. A canvas's backend is the context the page
+itself asked for, recorded by a wrapper that never changes the answer; a 2d canvas is painted when its
+pixels differ from a blank one of its size, and any other canvas is painted when its content box holds
+more than one colour. A canvas past the cap the window watches is not-evaluated by name, and a window
+that throws is not-evaluated with its message. Motion a project declares essential is the one thing
+that window lets run, and only through `layers.rendered.motion_allow`: a selector and the reason
+together, the selector covering the element and its descendants, and the reason being the
+acknowledgement the finding carries; an entry that matches nothing is a note.
 
 **The keyboard walk.** The walk is the rig's too: on the plain cell (no reduce, no theme) it presses Tab
 through the tab order, up to 200 Tabs, screenshots the region of every element it reaches focused and

@@ -31,7 +31,10 @@ const watched = (changed: boolean): string =>
           windowMs: 2000,
           animations: [],
           raf: 0,
-          pageChanged: false,
+          pageChanged: changed,
+          samples: 11,
+          regions: changed ? [{ selector: "canvas#hero", changed: true, allow: null }] : [],
+          runningAtEnd: false,
           media: [
             {
               selector: "canvas#hero",
@@ -56,7 +59,7 @@ describe("W-43's reader", () => {
   it("refuses the report of a cell whose canvas moved, and passes one that stayed still", async () => {
     const moved = await read(artifact(watched(true)));
     expect(moved.verdict).toBe("refuse");
-    expect(moved.findings[0]?.message).toContain("changes over 2000 ms");
+    expect(moved.findings[0]?.message).toContain("changes across the last 2000 ms");
     const still = await read(artifact(watched(false)));
     expect(still.verdict).toBe("pass");
     expect(still.note).toContain("painted, still");

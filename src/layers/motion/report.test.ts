@@ -74,7 +74,15 @@ describe("the motion report guard", () => {
     ).toBe(true);
   });
   it("refuses every field a judge would read, when it is missing or mistyped", () => {
-    for (const key of ["windowMs", "raf", "animations", "media", "pageChanged", "samples", "regions"]) {
+    for (const key of [
+      "windowMs",
+      "raf",
+      "animations",
+      "media",
+      "pageChanged",
+      "samples",
+      "regions",
+    ]) {
       expect(isReport(cell(without(key))), key).toBe(false);
     }
     expect(isReport(cell({ ...facts, pageChanged: "yes" }))).toBe(false);

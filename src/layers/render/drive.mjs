@@ -826,7 +826,8 @@ async function mediaFacts(page, elements, all) {
 }
 /** Where the changed pixels lie, and the point at their centre; undefined when the frames match. */
 function changeCentre(before, after) {
-  if (!sameSize(before, after)) return { left: 0, top: 0, right: after.width, bottom: after.height };
+  if (!sameSize(before, after))
+    return { left: 0, top: 0, right: after.width, bottom: after.height };
   return changedBox(before, after);
 }
 /** The box the changed pixels cover, or undefined when the frames match. */
@@ -889,14 +890,19 @@ const regionAt = (page, box, motionAllow) =>
         .filter((one) => one !== document.body && one !== document.documentElement)
         .flatMap((seed) => {
           const chain = [];
-          for (let node = seed; node !== null && node !== document.body; node = node.parentElement) {
+          for (
+            let node = seed;
+            node !== null && node !== document.body;
+            node = node.parentElement
+          ) {
             chain.push(node);
           }
           return chain;
         })
         .filter(holds);
       const found = holders.sort(
-        (one, other) => one.getBoundingClientRect().width * one.getBoundingClientRect().height -
+        (one, other) =>
+          one.getBoundingClientRect().width * one.getBoundingClientRect().height -
           other.getBoundingClientRect().width * other.getBoundingClientRect().height,
       )[0];
       const node = found ?? document.body;

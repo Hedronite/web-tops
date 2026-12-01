@@ -23,19 +23,22 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
   it("names the reduced cell, the three arms, and the window the driver actually watches", () => {
     const paragraph = motionParagraph();
     expect(paragraph).toContain("on a cell rendered with reduce emulated");
-    expect(paragraph).toContain("document.getAnimations()");
+    expect(paragraph).toContain("eleven");
+    expect(paragraph).toContain("200 ms");
     expect(paragraph).toContain("requestAnimationFrame");
     expect(paragraph).toContain("canvas and video");
-    expect(paragraph).toContain(`${String(windowMs() / 1000)} s apart`);
+    expect(paragraph).toContain(`${String(windowMs() / 1000)} s`);
   });
   it("says the visible change is what is read, with no input", () => {
     const paragraph = motionParagraph();
-    expect(paragraph).toContain("whether anything changed visibly with no input");
+    expect(paragraph).toContain("The decision is the visible change");
+    expect(paragraph).toContain("explanation only");
+    expect(paragraph).toContain("stopped before");
   });
   it("names the allowlist as the one door essential motion passes through, with its reason as the ack", () => {
     const paragraph = motionParagraph();
     expect(paragraph).toContain("layers.rendered.motion_allow");
-    expect(paragraph).toContain("the selector and the reason together");
+    expect(paragraph).toContain("a selector and the reason together");
     expect(paragraph).toContain("acknowledgement");
   });
 });
