@@ -294,6 +294,11 @@ describe("the motion judge", () => {
     expect(judged.verdict).toBe("not-evaluated");
     expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("no adapter");
   });
+  it("says how to turn the window on when the report has no cells at all", () => {
+    const judged = judgeMotion({ version: 1, cells: [] });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("reduced_motion");
+  });
   it("is not evaluated when no cell carried motion facts", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(undefined)] });
     expect(judged.verdict).toBe("not-evaluated");
