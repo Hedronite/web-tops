@@ -51,6 +51,12 @@ describe("G3 the render report is read strictly for focus", () => {
     expect(isReport(cellWith({ reducedMotion: "no" }))).toBe(false);
     expect(isReport(cellWith({ theme: 5 }))).toBe(false);
   });
+  it("accepts the names of elements whose caret could not be hidden, and refuses anything but names", () => {
+    expect(isReport(focusWith({ caretBlocked: ["input#pin"] }))).toBe(true);
+    expect(isReport(focusWith({ caretBlocked: [] }))).toBe(true);
+    expect(isReport(focusWith({ caretBlocked: "input#pin" }))).toBe(false);
+    expect(isReport(focusWith({ caretBlocked: [1] }))).toBe(false);
+  });
   it("refuses a walk failure that is not text, so a failed walk is never silently read as fine", () => {
     expect(isReport(focusWith({ walkFailed: 5 }))).toBe(false);
     expect(isReport(focusWith({ walkFailed: "CSS.escape is not a function" }))).toBe(true);

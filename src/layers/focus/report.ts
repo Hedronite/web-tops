@@ -39,8 +39,20 @@ const namedText = (value: unknown, key: string): boolean => {
 };
 const factsShape = (value: unknown): boolean =>
   booleans(value, ["returned", "trap"]) && numbers(value, ["tabs"]);
+/** `caretBlocked` is there only when at least one element could not be measured, and is then a list of names. */
+const caretBlockedOk = (value: unknown): boolean => {
+  const found = field(value, "caretBlocked");
+  return (
+    found === undefined || (Array.isArray(found) && found.every((one) => typeof one === "string"))
+  );
+};
 function isFacts(value: unknown): value is FocusFacts {
-  return factsShape(value) && namedOk(value) && everyOf(value, "elements", isElement);
+  return (
+    factsShape(value) &&
+    namedOk(value) &&
+    caretBlockedOk(value) &&
+    everyOf(value, "elements", isElement)
+  );
 }
 /** The optional names a walk may leave: the element a trap holds, and the frame it met. */
 const trapIndexOk = (value: unknown): boolean => {

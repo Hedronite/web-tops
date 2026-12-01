@@ -233,6 +233,34 @@ describe("G3 W-45 focus", () => {
       "/unagreed at 1280 CSS px: the walk produced no block",
     );
   });
+  it("is not-evaluated, naming the element, when its own inline style pins the caret with !important", () => {
+    const pinned = {
+      returned: true,
+      trap: false,
+      tabs: 2,
+      first: "input#pin",
+      caretBlocked: ["input#pin"],
+      elements: [],
+    };
+    const judged = judgeFocus({
+      version: 1,
+      cells: [
+        {
+          route: "/form",
+          width: 1280,
+          status: 200,
+          agreed: true,
+          reducedMotion: false,
+          theme: null,
+          focus: pinned,
+        },
+      ],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "inline !important caret-color on input#pin; the caret cannot be hidden without writing to the page",
+    );
+  });
   it("is not-evaluated when a walk failed, with the walk's own message", () => {
     const failed = {
       returned: false,

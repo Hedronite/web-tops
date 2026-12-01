@@ -86,6 +86,7 @@ export function judgeFocus(report: FocusReport): FocusReading {
   const unjudgeable = [
     ...missingBlocks(report),
     ...failedWalks(cells),
+    ...blockedCarets(cells),
     ...cells.flatMap((cell) => unjudged(cell) ?? []),
   ];
   if (unjudgeable.length > 0) {
@@ -104,6 +105,15 @@ function missingBlocks(report: FocusReport): readonly string[] {
       (cell) =>
         `${cell.route} at ${String(cell.width)} CSS px: the walk produced no block, so nothing was judged`,
     );
+}
+/** The elements whose own inline `!important` caret-color could not be hidden: they were not judged. */
+function blockedCarets(cells: readonly FocusCell[]): readonly string[] {
+  return cells.flatMap((cell) =>
+    (cell.focus?.caretBlocked ?? []).map(
+      (path) =>
+        `${where(cell)}: inline !important caret-color on ${path}; the caret cannot be hidden without writing to the page`,
+    ),
+  );
 }
 /** The walks that threw: their own message rides along, so a failure is never a settle timeout in disguise. */
 function failedWalks(cells: readonly FocusCell[]): readonly string[] {

@@ -253,8 +253,10 @@ const focusedNow = (page) =>
     const node = found.node;
     const rect = node.getBoundingClientRect();
     const style = getComputedStyle(node);
+    const inline = node.getAttribute("style") ?? "";
     return {
       kind: "element",
+      caretBlocked: /caret-color\s*:[^;]*!important/iu.test(inline),
       path: globalThis.__wt.name(node),
       index: globalThis.__wt.index(node),
       frame: globalThis.__wt.isFrame(node, tags),
@@ -271,9 +273,14 @@ function clipOf(box, viewport) {
   const bottom = Math.min(viewport.height, Math.ceil(box.y + box.height + FOCUS_PAD));
   return { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
 }
-/** A screenshot of the region: the caret is hidden, so a text caret never reads as a focus indicator. */
+/**
+ * A screenshot of the region. The caret is left as the page paints it: the walk hides it with a stylesheet it adopts
+ * itself, because the screenshot's own caret handling writes to the focused element's style attribute.
+ */
 const shotOf = async (page, clip) =>
-  PNG.sync.read(await page.screenshot({ clip, timeout: SETTLE.timeoutMs, caret: "hide" }));
+  PNG.sync.read(await page.screenshot({ clip, timeout: SETTLE.timeoutMs, caret: "initial" }));
+/** The rule that hides the caret. The id chain gives it a specificity no author rule and no class of element beats. */
+const CARET_RULE = `*${Array.from({ length: 8 }, (_unused, one) => `:not(#wt-z${String(one + 1)})`).join("")} { caret-color: transparent !important; }`;
 /** Hold the element the keyboard just focused and blur it, so the same region can be compared unfocused. */
 const blurHeld = (page) =>
   page.evaluate(() => {
@@ -333,16 +340,48 @@ const whereOf = (now) => (now === null ? null : now.path);
 /** A walk that ended early, with the element it ended on when there is one. */
 const endedAt = (state, step, where) => ({ state, step, ...(where === null ? {} : { where }) });
 
+/** Adopt one constructed sheet into every root, so the caret is hidden without a node, an attribute or a style write. */
+const adoptCaretSheet = (page) =>
+  page.evaluate((rule) => {
+    const sheet = new globalThis.CSSStyleSheet();
+    sheet.replaceSync(rule);
+    const roots = [document];
+    const walk = (root) => {
+      for (const one of root.querySelectorAll("*")) {
+        if (one.shadowRoot === null) continue;
+        roots.push(one.shadowRoot);
+        walk(one.shadowRoot);
+      }
+    };
+    walk(document);
+    for (const root of roots) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    globalThis.__wtCaret = { sheet, roots };
+  }, CARET_RULE);
+/** Take the sheet back out of every root, so the page is left as it was found. */
+const removeCaretSheet = (page) =>
+  page.evaluate(() => {
+    const kept = globalThis.__wtCaret;
+    if (kept === undefined) return;
+    for (const root of kept.roots) {
+      root.adoptedStyleSheets = root.adoptedStyleSheets.filter((one) => one !== kept.sheet);
+    }
+    delete globalThis.__wtCaret;
+  });
 /** Walk the tab order once, measuring each element's focus indicator, and stop on a return, a trap, or the cap. */
 async function walkFocus(page) {
+  await adoptCaretSheet(page);
   const viewport = viewportOf(page);
-  const state = { first: null, previous: null, elements: [], tabs: 0 };
-  for (let tab = 0; tab < FOCUS_MAX_TABS; tab += 1) {
-    await page.keyboard.press("Tab");
-    const ended = await tabOnce(page, state, viewport);
-    if (ended !== undefined) return ended;
+  const state = { first: null, previous: null, elements: [], tabs: 0, caretBlocked: [] };
+  try {
+    for (let tab = 0; tab < FOCUS_MAX_TABS; tab += 1) {
+      await page.keyboard.press("Tab");
+      const ended = await tabOnce(page, state, viewport);
+      if (ended !== undefined) return ended;
+    }
+    return { state, step: "capped" };
+  } finally {
+    await removeCaretSheet(page);
   }
-  return { state, step: "capped" };
 }
 /** The body holds focus after an element: the tab order was left, not wrapped. */
 const orphaned = (state) =>
@@ -362,8 +401,21 @@ async function settled(page, state, now, viewport) {
   if (step !== "continue") return endedAt(state, step, whereOf(now));
   return now === null ? undefined : measured(page, state, now, viewport);
 }
+/**
+ * An element whose own inline style pins the caret with `!important`: the sheet cannot beat it, and writing to the page
+ * to hide it is exactly what the walk must not do, so this element is not judged. The walk goes on.
+ */
+function blocked(state, now) {
+  state.caretBlocked.push(now.path);
+  if (state.firstIndex === undefined) state.firstIndex = now.index;
+  state.previous = now.path;
+  state.previousIndex = now.index;
+  state.tabs += 1;
+  return undefined;
+}
 /** The pixels of one element, and its place in the walk unless the blur it needs was refused. */
 async function measured(page, state, now, viewport) {
+  if (now.caretBlocked === true) return blocked(state, now);
   const pixels = await focusPixels(page, clipOf(now.box, viewport));
   // A blur the element refuses leaves focus somewhere else: the measurement is not the element's, so the walk ends.
   if ((await refocusIndex(page)) !== now.index) return endedAt(state, "refocus", now.path);
@@ -398,6 +450,8 @@ function failedWalk(error) {
     walkFailed: message.slice(0, 300),
   };
 }
+/** The walk index a trap holds, when the walk ended in one: the judge filters that element out of the findings. */
+const trappedAt = (walked) => (walked.step === "trap" ? walked.state.previousIndex : undefined);
 /** The focus block a cell carries: a walk, or the reasons it could not be walked. */
 async function focusFacts(page) {
   let walked;
@@ -407,7 +461,7 @@ async function focusFacts(page) {
     return failedWalk(error);
   }
   const { state } = walked;
-  const trapIndex = walked.step === "trap" ? state.previousIndex : undefined;
+  const trapIndex = trappedAt(walked);
   return {
     returned: walked.step === "returned",
     trap: walked.step === "trap",
@@ -415,6 +469,7 @@ async function focusFacts(page) {
     first: state.first,
     ...(trapIndex === undefined ? {} : { trapIndex }),
     ...namedBy(walked),
+    ...(state.caretBlocked.length === 0 ? {} : { caretBlocked: state.caretBlocked }),
     elements: state.elements,
   };
 }

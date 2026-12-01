@@ -755,7 +755,7 @@ through the tab order, up to 200 Tabs, screenshots the region of every element i
 blurred, and measures the difference with pixelmatch. Under 8 px the element shows no visible focus
 indicator and W-45 refuses at its selector; a traversal that traps on one element, or reaches nothing, is
 `not-evaluated`, and the computed outline and box-shadow ride along in the finding as explanation only,
-never as the decision. The screenshot hides the text caret, so it is never read as a focus indicator, and the walk changes nothing on the page it measures: no attribute, no style, no node. A finding names the
+never as the decision. The walk hides the text caret with one constructed stylesheet it adopts into the document and every open shadow root and removes again, so the caret is never read as a focus indicator and the walk makes no DOM mutation: no attribute, no style, no node. An element whose own inline style pins `caret-color` with `!important` is not evaluated ("the caret cannot be hidden without writing to the page"), and the rest of the page is still judged. A finding names the
 element by structure alone. A step is `tag#id` when that id is unique in the element's own root, else
 `tag:nth-of-type(n)` counted over its parent node, so a shadow root's children are counted too. The path runs up
 to and including the nearest ancestor whose id is unique in its root (the ancestor is named, not skipped), and

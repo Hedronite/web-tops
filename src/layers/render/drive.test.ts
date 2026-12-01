@@ -107,13 +107,26 @@ const QUOTED_ID =
  * the second Tab stop carries x's name without being x, which is the name that must not buy a pass.
  */
 const SWAPPED_ON_FOCUS =
-  '<!doctype html><html><head><style>#x:focus-visible { outline: none; } #b:focus-visible, #y:focus-visible { outline: 3px solid #000; }</style></head><body><button id="x">x</button><button id="b">b</button><script>const b = document.getElementById("b"); b.addEventListener("focus", () => { const x = document.getElementById("x"); const y = document.createElement("button"); y.id = "y"; y.textContent = "y"; x.replaceWith(y); y.focus(); });</script></body></html>';
+  '<!doctype html><html><head><style>#x:focus-visible { outline: none; } #b:focus-visible { outline: 3px solid #000; }</style></head><body><button id="x">x</button><button id="b">b</button><script>const b = document.getElementById("b"); b.addEventListener("focus", () => { const x = document.getElementById("x"); const y = document.createElement("button"); y.textContent = "x"; x.replaceWith(y); y.blur(); y.focus(); });</script></body></html>';
 /** A ring that hangs on the presence of a style attribute: adding one anywhere would turn a pass into a false one. */
 const STYLE_ATTRIBUTE_RING =
   '<!doctype html><html><head><style>button:focus-visible { outline: none; } button[style]:focus-visible { outline: 3px solid #000; }</style></head><body><button id="plain">plain</button><button id="styled" style="color: #000">styled</button></body></html>';
 /** A ring for every control that carries no style attribute: the walk must not give this one one. */
 const NOT_STYLE_RING =
   '<!doctype html><html><head><style>button:focus-visible { outline: none; } button:not([style]):focus-visible { outline: 3px solid #000; }</style></head><body><button id="bare">bare</button></body></html>';
+const NO_RING_EDITABLE =
+  '<!doctype html><html><head><style>input, [contenteditable] { outline: none; }</style></head><body><input id="field"><div id="ed" contenteditable="true">text</div></body></html>';
+/** An input whose own inline style pins the caret with !important: the sheet cannot hide it, and the walk must not write. */
+const INLINE_CARET =
+  '<!doctype html><html><head><style>button:focus-visible { outline: 3px solid #000; }</style></head><body><input id="pin" style="caret-color: red !important"><button id="good">good</button></body></html>';
+/** A zone the page watches for any mutation at all, and a ring outside it that the watcher removes if one fires. */
+const NO_MUTATIONS =
+  '<!doctype html><html><head><style>#zone input, #zone textarea, #zone [contenteditable] { outline: none; } #keeper:focus-visible { outline: 3px solid #000; } body[data-mutated] #keeper:focus-visible { outline: none; }</style></head><body><main id="zone"><input id="one"><textarea id="two"></textarea><div id="three" contenteditable="true">text</div><div id="host"></div></main><button id="keeper">keeper</button><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "open" }); const inner = document.createElement("input"); inner.id = "shadow"; root.append(inner); const observed = document.getElementById("zone"); new MutationObserver(() => { document.body.dataset.mutated = "1"; }).observe(observed, { attributes: true, childList: true, characterData: true, subtree: true });</script></body></html>';
+/** Rings that hang on a style attribute or on being editable: the walk must judge them by the page's own state. */
+const INPUT_STYLE_RING =
+  '<!doctype html><html><head><style>input:focus-visible { outline: none; } input[style]:focus-visible { outline: 3px solid #000; }</style></head><body><input id="field" style="color: #000"></body></html>';
+const EDITABLE_RING =
+  '<!doctype html><html><head><style>[contenteditable]:focus-visible { outline: 3px solid #000; }</style></head><body><div id="ed" contenteditable="true">text</div></body></html>';
 const CLONED =
   '<!doctype html><html><head><style>#o1:focus-visible, #o2:focus-visible { outline: 3px solid #000; }</style></head><body><button id="o1">one</button><button id="o2">two</button><script>const o1 = document.getElementById("o1"); const o2 = document.getElementById("o2"); o2.addEventListener("focus", () => { const again = o1.cloneNode(true); o1.replaceWith(again); });</script></body></html>';
 /** A page whose policy allows no stylesheet at all: a ring comes from its own inline style, and the caret is still clear. */
@@ -150,6 +163,11 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/quoted-id": QUOTED_ID,
   "/cloned": CLONED,
   "/swapped-on-focus": SWAPPED_ON_FOCUS,
+  "/no-ring-editable": NO_RING_EDITABLE,
+  "/inline-caret": INLINE_CARET,
+  "/no-mutations": NO_MUTATIONS,
+  "/input-style-ring": INPUT_STYLE_RING,
+  "/editable-ring": EDITABLE_RING,
   "/style-attribute-ring": STYLE_ATTRIBUTE_RING,
   "/not-style-ring": NOT_STYLE_RING,
   "/csp-ringed": CSP_PAGE(true),
@@ -615,6 +633,53 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     const judged = judgeFocus({ version: 1, cells: [cell] });
     expect(judged.verdict).toBe("not-evaluated");
     expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("focus walk failed");
+  }, 120_000);
+  it("refuses a ringless input and a ringless editable, so a caret shown is never a pass", async () => {
+    const run = await drive([
+      { route: "/no-ring-editable", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const judged = judgeFocus({ version: 1, cells: reportOf(run).cells });
+    expect(judged.verdict).toBe("refuse");
+    const said =
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
+    expect(said).toContain("input#field");
+    expect(said).toContain("div#ed");
+  }, 120_000);
+  it("leaves an element that pins its own caret !important unjudged, and judges the rest", async () => {
+    const run = await drive([
+      { route: "/inline-caret", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cells = reportOf(run).cells;
+    const judged = judgeFocus({ version: 1, cells });
+    expect(judged.verdict).toBe("not-evaluated");
+    const said = judged.verdict === "not-evaluated" ? judged.reason : "";
+    expect(said).toContain("inline !important caret-color on input#pin");
+    expect(said).toContain("cannot be hidden without writing to the page");
+  }, 120_000);
+  it("changes nothing the page can see: a watch over the walked zone records no mutation", async () => {
+    const run = await drive([
+      { route: "/no-mutations", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const judged = judgeFocus({ version: 1, cells: reportOf(run).cells });
+    const said =
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
+    // The zone's controls have no ring and are refused; the keeper keeps its ring, so nothing in the zone moved.
+    expect(said).toContain("input#one");
+    expect(said).toContain("textarea#two");
+    expect(said).toContain("div#three");
+    expect(said).not.toContain("button#keeper");
+  }, 120_000);
+  it("judges an input and an editable by their own style and editability, not by anything the walk wrote", async () => {
+    const run = await drive([
+      { route: "/input-style-ring", width: 640, height: 480, reducedMotion: false },
+      { route: "/editable-ring", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const judged = judgeFocus({ version: 1, cells: reportOf(run).cells });
+    expect(judged.verdict).not.toBe("refuse");
   }, 120_000);
   it("refuses a ringless control whose name a later stop carries, so a repeated name buys no pass", async () => {
     const run = await drive([
