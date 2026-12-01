@@ -195,6 +195,35 @@ describe("the motion judge", () => {
     });
     expect(small.verdict === "pass" ? small.note : "").toContain("across 2000 ms");
   });
+  it("tells a flat region apart from a loop over a flat one, and counts the callbacks it refused", () => {
+    const flat = {
+      selector: "canvas#flat",
+      kind: "canvas",
+      backend: "webgl",
+      adapter: null,
+      painted: false,
+      changed: false,
+      allow: null,
+    };
+    const looped = { ...flat, changed: true };
+    const stillFlat = judgeMotion({ version: 1, cells: [cell(facts({ media: [flat] }))] });
+    const loopFlat = judgeMotion({ version: 1, cells: [cell(facts({ media: [looped] }))] });
+    expect(stillFlat.verdict === "not-evaluated" ? stillFlat.reason : "").toContain(
+      "its region is flat",
+    );
+    expect(loopFlat.verdict === "not-evaluated" ? loopFlat.reason : "").toContain(
+      "its loop runs over a region that stays flat",
+    );
+  });
+  it("refuses a painting loop only when callbacks ran, and names how many", () => {
+    expect(verdictOf(facts({ raf: 0, pageChanged: true }))).toBe("pass");
+    const judged = judgeMotion({
+      version: 1,
+      cells: [cell(facts({ raf: 3, pageChanged: true }))],
+    });
+    expect(judged.verdict).toBe("refuse");
+    expect(judged.findings[0]?.message).toContain("3 requestAnimationFrame callbacks painted");
+  });
   it("is not evaluated when no cell carried motion facts", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(undefined)] });
     expect(judged.verdict).toBe("not-evaluated");
