@@ -46,6 +46,14 @@ describe("G3 the render report is read strictly for focus", () => {
     expect(isReport(focusWith({ returned: false, first: null, elements: [], tabs: 0 }))).toBe(true);
     expect(isReport(cellWith({ focus: undefined }))).toBe(true);
   });
+  it("refuses a trap index that is not a number, and an orphaned name that is not text", () => {
+    expect(
+      isReport(focusWith({ returned: false, trap: true, trapAt: "button#go", trapIndex: 1 })),
+    ).toBe(true);
+    expect(isReport(focusWith({ trapIndex: "1" }))).toBe(false);
+    expect(isReport(focusWith({ returned: false, orphanedAfter: "button#one" }))).toBe(true);
+    expect(isReport(focusWith({ orphanedAfter: 7 }))).toBe(false);
+  });
   it("accepts a walk whose refocus was refused, and refuses a refocus that is not a name", () => {
     expect(isReport(focusWith({ returned: false, refocusLost: "div#host" }))).toBe(true);
     expect(isReport(focusWith({ refocusLost: 7 }))).toBe(false);
