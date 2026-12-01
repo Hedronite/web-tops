@@ -294,6 +294,34 @@ describe("the motion judge", () => {
     expect(judged.verdict).toBe("not-evaluated");
     expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("no adapter");
   });
+  it("judges only the cells that carry a block, and names a window that failed", () => {
+    const judged = judgeMotion({
+      version: 1,
+      cells: [
+        { route: "/plain", width: 1280, status: 200, agreed: true, reducedMotion: false },
+        {
+          route: "/failed",
+          width: 1280,
+          status: 200,
+          agreed: true,
+          reducedMotion: true,
+          motion: facts({ motionFailed: "a clip failed" }),
+        },
+      ],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "motion window failed: a clip failed",
+    );
+  });
+  it("names a canvas past the cap as not evaluated, with its selector", () => {
+    const beyond = { ...still, capped: true, painted: false };
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [beyond] }))] });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "canvas#hero is past the cap the window watches",
+    );
+  });
   it("says how to turn the window on when the report has no cells at all", () => {
     const judged = judgeMotion({ version: 1, cells: [] });
     expect(judged.verdict).toBe("not-evaluated");
