@@ -130,6 +130,10 @@ describe("the motion report guard", () => {
     expect(isReport(withMedia({ backend: 7 }))).toBe(false);
     expect(isReport(withMedia({ adapter: "none" }))).toBe(false);
   });
+  it("refuses a failure that is not text, so a failed window is never read as a still page", () => {
+    expect(isReport(cell({ ...facts, motionFailed: 5 }))).toBe(false);
+    expect(isReport(cell({ ...facts, motionFailed: "a clip failed" }))).toBe(true);
+  });
   it("requires the fields the window always writes, one at a time", () => {
     const cappedNotFlag = { ...facts, media: [{ ...facts.media[0], capped: "yes" }] };
     expect(isReport(cell(cappedNotFlag))).toBe(false);
