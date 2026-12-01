@@ -136,6 +136,38 @@ describe("the motion judge", () => {
     });
     expect(both.verdict === "pass" ? both.note : "").toContain("; ");
   });
+  it("joins two missing frames with a semicolon when two places are unjudgeable", () => {
+    const judged = judgeMotion({
+      version: 1,
+      cells: [
+        cell(
+          facts({
+            media: [
+              {
+                selector: "canvas#a",
+                kind: "canvas",
+                backend: "webgl",
+                adapter: null,
+                painted: false,
+                changed: false,
+                allow: null,
+              },
+              {
+                selector: "canvas#b",
+                kind: "canvas",
+                backend: "webgl",
+                adapter: null,
+                painted: false,
+                changed: false,
+                allow: null,
+              },
+            ],
+          }),
+        ),
+      ],
+    });
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("; ");
+  });
   it("is not evaluated when no cell carried motion facts", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(undefined)] });
     expect(judged.verdict).toBe("not-evaluated");

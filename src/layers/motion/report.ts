@@ -6,15 +6,14 @@ const flag = (value: unknown): boolean => typeof value === "boolean";
 const count = (value: unknown): boolean => typeof value === "number";
 const fields = (value: unknown): readonly [unknown, (key: string) => unknown] =>
   isRecord(value) ? [value, (key: string) => Reflect.get(value, key)] : [value, () => undefined];
+/** A value that is not a record has no fields: `get` answers undefined, and the guard refuses it. */
 const every = (value: unknown, key: string, guard: Guard): boolean => {
-  const [record, get] = fields(value);
-  if (!isRecord(record)) return false;
+  const [, get] = fields(value);
   const list: unknown = get(key);
   return Array.isArray(list) && list.every(guard);
 };
 const each = (value: unknown, keys: readonly string[], guard: Guard): boolean => {
-  const [record, get] = fields(value);
-  if (!isRecord(record)) return false;
+  const [, get] = fields(value);
   return keys.every((key) => guard(get(key)));
 };
 const strings =

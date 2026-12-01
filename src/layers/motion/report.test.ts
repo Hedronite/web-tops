@@ -26,6 +26,22 @@ const without = (key: string): unknown =>
 const media = facts.media[0];
 const withMedia = (over: Record<string, unknown>): unknown =>
   cell({ ...facts, media: [{ ...media, ...over }] });
+describe("the optional keys and the version", () => {
+  it("accepts a video, whose backend is null, and refuses a version that is not 1", () => {
+    const video = {
+      selector: "video#hero",
+      kind: "video",
+      backend: null,
+      adapter: null,
+      painted: true,
+      changed: false,
+      allow: null,
+    };
+    expect(isReport(cell({ ...facts, media: [video] }))).toBe(true);
+    expect(isReport({ version: 2, cells: [] })).toBe(false);
+    expect(isReport({ cells: [] })).toBe(false);
+  });
+});
 describe("the record guards: what is not an object is refused, not skipped", () => {
   it("refuses a report, a cell, an animation or a media element that is not an object", () => {
     expect(isReport("nope")).toBe(false);
