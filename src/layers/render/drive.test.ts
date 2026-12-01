@@ -303,12 +303,6 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(run.code, run.stderr).toBe(0);
     const blocks = walkedBlocks(run);
     const noRing = at(blocks, 0);
-    console.log(
-      JSON.stringify({
-        returned: noRing.returned,
-        elements: noRing.elements.map((one) => [one.selector, one.pixels]),
-      }),
-    );
     const ring = at(blocks, 1);
     const trapped = at(blocks, 2);
     // The walk reached both tabbables and came back to the start.
