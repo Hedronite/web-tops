@@ -46,6 +46,15 @@ describe("G3 the render report is read strictly for focus", () => {
     expect(isReport(focusWith({ returned: false, first: null, elements: [], tabs: 0 }))).toBe(true);
     expect(isReport(cellWith({ focus: undefined }))).toBe(true);
   });
+  it("accepts a cell's motion and scheme, and refuses either when it is the wrong kind", () => {
+    expect(isReport(cellWith({ reducedMotion: false, theme: "rose-pine" }))).toBe(true);
+    expect(isReport(cellWith({ reducedMotion: "no" }))).toBe(false);
+    expect(isReport(cellWith({ theme: 5 }))).toBe(false);
+  });
+  it("refuses a walk failure that is not text, so a failed walk is never silently read as fine", () => {
+    expect(isReport(focusWith({ walkFailed: 5 }))).toBe(false);
+    expect(isReport(focusWith({ walkFailed: "CSS.escape is not a function" }))).toBe(true);
+  });
   it("refuses a trap index that is not a number, and an orphaned name that is not text", () => {
     expect(
       isReport(focusWith({ returned: false, trap: true, trapAt: "button#go", trapIndex: 1 })),

@@ -48,7 +48,10 @@ const trapIndexOk = (value: unknown): boolean => {
   return found === undefined || typeof found === "number";
 };
 const textNamesOk = (value: unknown): boolean =>
-  namedText(value, "frame") && namedText(value, "refocusLost") && namedText(value, "orphanedAfter");
+  namedText(value, "frame") &&
+  namedText(value, "refocusLost") &&
+  namedText(value, "orphanedAfter") &&
+  namedText(value, "walkFailed");
 const namedOk = (value: unknown): boolean =>
   startsOk(value) && trapOk(value) && trapIndexOk(value) && textNamesOk(value);
 /** A cell either carries a focus block the walk wrote, or carries none at all. */
@@ -56,13 +59,23 @@ const walkedOf = (value: unknown): boolean => {
   const focus: unknown = isRecord(value) ? Reflect.get(value, "focus") : undefined;
   return focus === undefined || isFacts(focus);
 };
+/** A key that may be absent: a boolean the walk knows, or a scheme name, or nothing at all. */
+const optionalBool = (value: unknown, key: string): boolean => {
+  const found = field(value, key);
+  return found === undefined || typeof found === "boolean";
+};
+const optionalText = (value: unknown, key: string): boolean => {
+  const found = field(value, key);
+  return found === undefined || found === null || typeof found === "string";
+};
+const cellShape = (value: unknown): boolean =>
+  strings(value, ["route"]) && numbers(value, ["width", "status"]) && booleans(value, ["agreed"]);
+const cellExtras = (value: unknown): boolean =>
+  optionalBool(value, "reducedMotion") && optionalText(value, "theme");
 function isCell(value: unknown): value is FocusCell {
-  return (
-    strings(value, ["route"]) &&
-    numbers(value, ["width", "status"]) &&
-    booleans(value, ["agreed"]) &&
-    walkedOf(value)
-  );
+  if (!cellShape(value)) return false;
+  if (!cellExtras(value)) return false;
+  return walkedOf(value);
 }
 /** The rig's report, read strictly: what W-45 reads must be there, and a cell the walk wrote must be its shape. */
 export function isReport(value: unknown): value is FocusReport {

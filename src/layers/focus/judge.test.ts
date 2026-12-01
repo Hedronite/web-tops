@@ -174,6 +174,109 @@ describe("G3 W-45 focus", () => {
     expect(clean.verdict).toBe("not-evaluated");
     expect(clean.verdict === "not-evaluated" ? clean.reason : "").toContain("button#held");
   });
+  it("asks for no block from a cell it never walked: a themed cell and a walked plain cell both leave the pass alone", () => {
+    const good = {
+      returned: true,
+      trap: false,
+      tabs: 1,
+      first: "a#one",
+      elements: [element("a#one", { index: 0, pixels: 40 })],
+    };
+    const judged = judgeFocus({
+      version: 1,
+      cells: [
+        {
+          route: "/plain",
+          width: 1280,
+          status: 200,
+          agreed: true,
+          reducedMotion: false,
+          theme: null,
+          focus: good,
+        },
+        {
+          route: "/themed",
+          width: 1280,
+          status: 200,
+          agreed: true,
+          reducedMotion: false,
+          theme: "rose-pine",
+        },
+        {
+          route: "/reduced",
+          width: 1280,
+          status: 200,
+          agreed: true,
+          reducedMotion: true,
+          theme: null,
+        },
+      ],
+    });
+    expect(judged.verdict).toBe("pass");
+  });
+  it("is not-evaluated when a walk failed, with the walk's own message", () => {
+    const failed = {
+      returned: false,
+      trap: false,
+      tabs: 0,
+      first: null,
+      elements: [],
+      walkFailed: "CSS.escape is not a function",
+    };
+    const judged = judgeFocus({
+      version: 1,
+      cells: [
+        {
+          route: "/quoted",
+          width: 1280,
+          status: 200,
+          agreed: true,
+          reducedMotion: false,
+          theme: null,
+          focus: failed,
+        },
+      ],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "focus walk failed: CSS.escape is not a function",
+    );
+  });
+  it("is not-evaluated for a plain cell with no focus block, naming its route, so a missing walk never passes", () => {
+    const good = {
+      returned: true,
+      trap: false,
+      tabs: 1,
+      first: "a#one",
+      elements: [element("a#one", { index: 0, pixels: 40 })],
+    };
+    const judged = judgeFocus({
+      version: 1,
+      cells: [
+        {
+          route: "/good",
+          width: 1280,
+          status: 200,
+          agreed: true,
+          reducedMotion: false,
+          theme: null,
+          focus: good,
+        },
+        {
+          route: "/missing",
+          width: 1280,
+          status: 200,
+          agreed: true,
+          reducedMotion: false,
+          theme: null,
+        },
+      ],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "/missing at 1280 CSS px: the walk produced no block",
+    );
+  });
   it("is not-evaluated when focus left the tab order, naming what it left after", () => {
     const orphaned = {
       returned: false,

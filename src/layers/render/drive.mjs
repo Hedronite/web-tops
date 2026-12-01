@@ -192,7 +192,8 @@ const FOCUS_HELPERS = () => {
   /** The id an element carries, when it is unique in its own root: a shadow-scoped id names nothing outside it. */
   function uniqueId(node) {
     if (node.id === "") return null;
-    const same = [...node.getRootNode().querySelectorAll(`[id="${node.id}"]`)];
+    const escaped = globalThis.CSS.escape(node.id);
+    const same = [...node.getRootNode().querySelectorAll(`[id="${escaped}"]`)];
     return same.length === 1 ? `#${node.id}` : null;
   }
   /** One step: the id when it is unique in its root, else the tag with its place among its siblings. */
@@ -200,32 +201,29 @@ const FOCUS_HELPERS = () => {
     const tag = node.tagName.toLowerCase();
     return `${tag}${uniqueId(node) ?? nthOf(node)}`;
   }
-  /** Whether a node's parent is a shadow root: the case that needs its host's name in front of it. */
-  const underShadow = (node) => node.parentNode !== null && node.parentNode.nodeType === 11;
-  /** A name inside a shadow root: the host's name, then ` >> `, then the steps from the root down. */
-  const scopedName = (node) =>
-    underShadow(node)
-      ? `${scopedName(node.parentNode.host)} >> ${stepsOf(node).join(" > ")}`
-      : stepsOf(node).join(" > ");
   const named = (node) => uniqueId(node) !== null;
-  const climbsFurther = (node) =>
-    node.parentNode !== null && !underShadow(node) && node.tagName !== "BODY";
-  /** The steps up to and including the nearest ancestor whose id is unique in its root, or the root itself. */
+  /** A node's root, which is a shadow root when the element sits inside one and the document otherwise. */
+  const rootOf = (node) => node.getRootNode();
+  /** The steps from a node up to the nearest ancestor with a unique id, or to the root it lives in. */
+  const climbs = (cursor, root) =>
+    cursor.parentNode !== null && cursor.parentNode !== root && cursor.tagName !== "BODY";
   function stepsOf(node) {
+    const root = rootOf(node);
     const steps = [stepOf(node)];
     if (named(node)) return steps;
-    return climbAncestors(node, steps);
-  }
-  /** The steps above a node, stopping after the first ancestor that names itself. */
-  const climbable = (node) => node !== null && node.nodeType !== 11;
-  function climbAncestors(node, steps) {
-    let cursor = node.parentNode;
-    while (climbable(cursor)) {
+    let cursor = node;
+    while (climbs(cursor, root)) {
+      cursor = cursor.parentNode;
       steps.unshift(stepOf(cursor));
       if (named(cursor)) return steps;
-      if (!climbsFurther(cursor)) return steps;
-      cursor = cursor.parentNode;
     }
+    return steps;
+  }
+  /** A name unique in the document: at any depth inside a shadow root, the host's name comes first. */
+  function scopedName(node) {
+    const root = rootOf(node);
+    const steps = stepsOf(node).join(" > ");
+    if (root instanceof globalThis.ShadowRoot) return `${scopedName(root.host)} >> ${steps}`;
     return steps;
   }
   const name = (node) => scopedName(node);
@@ -387,11 +385,28 @@ function namedBy(walked) {
   const key = NAMED_BY.get(walked.step);
   return key === undefined || walked.where === undefined ? {} : { [key]: walked.where };
 }
+/** A walk that threw: the block says so with its real message, so the cell is never silently passed. */
+function failedWalk(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  return {
+    returned: false,
+    trap: false,
+    tabs: 0,
+    first: null,
+    elements: [],
+    walkFailed: message.slice(0, 300),
+  };
+}
 /** The focus block a cell carries: a walk, or the reasons it could not be walked. */
 async function focusFacts(page) {
   // A text caret is not a focus indicator, so it is painted clear for the comparison.
   await page.addStyleTag({ content: "* { caret-color: transparent !important; }" });
-  const walked = await walkFocus(page);
+  let walked;
+  try {
+    walked = await walkFocus(page);
+  } catch (error) {
+    return failedWalk(error);
+  }
   const { state } = walked;
   const trapIndex = walked.step === "trap" ? state.previousIndex : undefined;
   return {

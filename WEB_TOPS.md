@@ -759,13 +759,16 @@ never as the decision. A text caret is painted clear because it is not a focus i
 element by structure alone. A step is `tag#id` when that id is unique in the element's own root, else
 `tag:nth-of-type(n)` counted over its parent node, so a shadow root's children are counted too. The path runs up
 to and including the nearest ancestor whose id is unique in its root (the ancestor is named, not skipped), and
-inside a shadow root it starts with the host's name and ` >> `, as in `div#host >> button:nth-of-type(1)`. No
+at any depth inside a shadow root it starts with the host's name and ` >> `, chaining as `outer >> inner >>
+path`, as in `div#host >> div:nth-of-type(1) > button:nth-of-type(1)`. No
 two elements in a document share a name, and a class name never decides one. The walk does
 not enter frames: when focus lands on an `iframe`, `frame`, `object` or `embed`, the cell is
 `not-evaluated`, naming it ("focus entered iframe#f; content inside frames is not walked"), because the
 content inside a frame is not walked and a ring on the frame element says nothing about it. A break the walk
 measured refuses first: `not-evaluated` is the verdict only when nothing broke, and then the reason names the
-frame or the trap. Two more endings are `not-evaluated` and never a pass: when a blur the element refuses
+frame or the trap. A walk that throws is `not-evaluated` with its own message ("focus walk failed: <message>"), and so is a plain
+cell the walk produced no block for, named by its route: a missing walk never falls through to pass. Two more
+endings are `not-evaluated` and never a pass: when a blur the element refuses
 leaves focus somewhere else ("refocus did not return to <path>"), and when focus sits on the body while the
 document still has it, which means a control handed focus away and the tab order was left ("focus left the tab
 order after <path>"). A wrap to the browser's own chrome leaves the document unfocused and the walk goes on.

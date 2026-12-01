@@ -27,6 +27,8 @@ export interface FocusFacts {
   readonly trapIndex?: number;
   /** The element the walk had reached when focus left the tab order for the body. */
   readonly orphanedAfter?: string;
+  /** The error the walk threw, when it failed before it could judge anything. */
+  readonly walkFailed?: string;
   /** The frame the walk met, when focus entered one: its content is not walked, so the cell is unjudged. */
   readonly frame?: string;
   /** The element the refocus did not return to, when a blur was refused: the walk cannot continue fairly. */
@@ -40,6 +42,9 @@ export interface FocusCell {
   readonly width: number;
   readonly status: number;
   readonly agreed: boolean;
+  /** True for a cell rendered with no reduce and no theme, the ones the walk must cover. */
+  readonly reducedMotion?: boolean;
+  readonly theme?: string | null;
   readonly focus?: FocusFacts;
 }
 /** The rig's report, narrowed to what W-45 reads: the cells, and the focus block of the ones it walked. */

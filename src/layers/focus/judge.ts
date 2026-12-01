@@ -14,6 +14,9 @@ export type FocusReading =
       readonly findings: readonly RawFinding[];
       readonly reason: string;
     };
+/** A cell the walk should have covered: no reduce emulated, and no theme. */
+const plain = (cell: FocusCell): boolean =>
+  cell.reducedMotion === false && (cell.theme ?? null) === null;
 const walkable = (cell: FocusCell): boolean => cell.focus !== undefined;
 /** The cells the rig walked, one per route and width; a cell without a walk (reduce, a theme) says nothing of focus. */
 const walked = (report: FocusReport): readonly FocusCell[] => report.cells.filter(walkable);
@@ -87,11 +90,32 @@ export function judgeFocus(report: FocusReport): FocusReading {
   // A break the walk measured refuses, whatever ended the walk; a frame or a trap only decides when nothing broke.
   const findings = cells.flatMap(breaks);
   if (findings.length > 0) return { verdict: "refuse", findings };
-  const unjudgeable = cells.flatMap((cell) => unjudged(cell) ?? []);
+  const unjudgeable = [
+    ...missingBlocks(report),
+    ...failedWalks(cells),
+    ...cells.flatMap((cell) => unjudged(cell) ?? []),
+  ];
   if (unjudgeable.length > 0) {
     return { verdict: "not-evaluated", findings: [], reason: unjudgeable.join("; ") };
   }
   return { verdict: "pass", findings: [], note: noteOf(cells) };
+}
+/** The plain cells the walk gave no block at all: a missing walk is never a pass. */
+function missingBlocks(report: FocusReport): readonly string[] {
+  return report.cells
+    .filter((cell) => plain(cell) && cell.focus === undefined && cell.agreed)
+    .map(
+      (cell) =>
+        `${cell.route} at ${String(cell.width)} CSS px: the walk produced no block, so nothing was judged`,
+    );
+}
+/** The walks that threw: their own message rides along, so a failure is never a settle timeout in disguise. */
+function failedWalks(cells: readonly FocusCell[]): readonly string[] {
+  return cells.flatMap((cell) =>
+    cell.focus?.walkFailed === undefined
+      ? []
+      : [`${where(cell)}: focus walk failed: ${cell.focus.walkFailed}`],
+  );
 }
 /** The reason a walk that met a frame, a trap or nothing ended early gives, when nothing broke. */
 function unjudged(cell: FocusCell): string | undefined {

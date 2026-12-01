@@ -89,6 +89,21 @@ const SHADOW_TWINS =
 /** Two shadow hosts that each hold a button with the same id: the id is only unique inside its own root. */
 const SHADOW_SCOPED_IDS =
   '<!doctype html><html><body><div id="h1"></div><div id="h2"></div><script>for (const id of ["h1", "h2"]) { const host = document.getElementById(id); const root = host.attachShadow({ mode: "open" }); const style = document.createElement("style"); style.textContent = id === "h1" ? "button:focus-visible { outline: 3px solid #000; }" : "button:focus-visible { outline: none; }"; const one = document.createElement("button"); one.id = "close"; one.textContent = id; root.append(style, one); }</script></body></html>';
+/** Two components whose buttons sit one div deep: the host prefix must reach them there. */
+const DEEP_TWINS =
+  '<!doctype html><html><body><div id="h1"></div><div id="h2"></div><script>for (const id of ["h1", "h2"]) { const host = document.getElementById(id); const root = host.attachShadow({ mode: "open" }); const style = document.createElement("style"); style.textContent = id === "h1" ? "button:focus-visible { outline: 3px solid #000; }" : "button:focus-visible { outline: none; }"; const wrap = document.createElement("div"); const one = document.createElement("button"); one.textContent = id; wrap.append(one); root.append(style, wrap); }</script></body></html>';
+/** The same, one div deep with a shared id: the id names nothing outside its own root. */
+const DEEP_SCOPED_IDS =
+  '<!doctype html><html><body><div id="h1"></div><div id="h2"></div><script>for (const id of ["h1", "h2"]) { const host = document.getElementById(id); const root = host.attachShadow({ mode: "open" }); const style = document.createElement("style"); style.textContent = id === "h1" ? "button:focus-visible { outline: 3px solid #000; }" : "button:focus-visible { outline: none; }"; const wrap = document.createElement("div"); const one = document.createElement("button"); one.id = "close"; one.textContent = id; wrap.append(one); root.append(style, wrap); }</script></body></html>';
+/** Two elements that share one id inside one root: the id is not unique, so neither may print it. */
+const SHARED_ID =
+  '<!doctype html><html><head><style>#a:focus-visible { outline: 3px solid #000; }</style></head><body><button id="dup">first</button><button id="dup">second</button></body></html>';
+/** A ringed control whose id holds a double quote: the name lookup must not throw on it. */
+const QUOTED_ID =
+  '<!doctype html><html><head><style>button:focus-visible { outline: 3px solid #000; }</style></head><body><button id=\'say"hi\'>quoted</button><button id="after">after</button></body></html>';
+/** o1 is replaced by its clone between Tabs: the name repeats, the node does not. */
+const CLONED =
+  '<!doctype html><html><head><style>#o1:focus-visible, #o2:focus-visible { outline: 3px solid #000; }</style></head><body><button id="o1">one</button><button id="o2">two</button><script>const o1 = document.getElementById("o1"); o1.addEventListener("blur", () => { const again = o1.cloneNode(true); o1.replaceWith(again); });</script></body></html>';
 /** A tab order that cannot leave its second element: focus is pulled straight back, a trap. */
 const TRAPPED =
   '<!doctype html><html><head><style>button:focus { outline: 3px solid #000; }</style></head><body><button id="first">first</button><button id="held">held</button><script>const held = document.getElementById("held"); held.addEventListener("blur", () => held.focus());</script></body></html>';
@@ -109,6 +124,11 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/named-sections": NAMED_SECTIONS,
   "/shadow-twins": SHADOW_TWINS,
   "/shadow-ids": SHADOW_SCOPED_IDS,
+  "/deep-twins": DEEP_TWINS,
+  "/deep-scoped-ids": DEEP_SCOPED_IDS,
+  "/shared-id": SHARED_ID,
+  "/quoted-id": QUOTED_ID,
+  "/cloned": CLONED,
 };
 function pageFor(path: string, requests: number): string {
   if (path === "/never") return movingPage();
@@ -483,6 +503,67 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     });
     expect(judged.verdict).toBe("refuse");
     expect(judged.findings[0]?.message).toContain("div#h2 >> button#close");
+  }, 120_000);
+  it("prefixes the host at any depth, so deep shadow twins never collide", async () => {
+    const run = await drive([
+      { route: "/deep-twins", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.elements.map((one) => one.selector)).toEqual([
+      "div#h1 >> div:nth-of-type(1) > button:nth-of-type(1)",
+      "div#h2 >> div:nth-of-type(1) > button:nth-of-type(1)",
+    ]);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).toBe("refuse");
+    expect(judged.findings[0]?.message).toContain(
+      "div#h2 >> div:nth-of-type(1) > button:nth-of-type(1)",
+    );
+  }, 120_000);
+  it("prefixes the host at any depth for a shadow-scoped id too", async () => {
+    const run = await drive([
+      { route: "/deep-scoped-ids", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.elements.map((one) => one.selector)).toEqual([
+      "div#h1 >> button#close",
+      "div#h2 >> button#close",
+    ]);
+  }, 120_000);
+  it("falls back from an id that is not unique in its root, so neither twin prints it", async () => {
+    const run = await drive([
+      { route: "/shared-id", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    const names = block.elements.map((one) => one.selector);
+    expect(names.some((one) => one.includes("#dup"))).toBe(false);
+    expect(new Set(names).size).toBe(names.length);
+  }, 120_000);
+  it("walks a route whose id holds a double quote, and names it without throwing", async () => {
+    const run = await drive([
+      { route: "/quoted-id", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    expect(block.walkFailed).toBeUndefined();
+    expect(block.elements.length).toBeGreaterThanOrEqual(2);
+  }, 120_000);
+  it("judges a walk by identity: a clone that repeats the name is a different element", async () => {
+    const run = await drive([{ route: "/cloned", width: 640, height: 480, reducedMotion: false }]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = at(walkedBlocks(run), 0);
+    // The clone takes o1's place, so the same name comes back and the identity does not.
+    expect(block.returned).toBe(false);
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
+    });
+    expect(judged.verdict).not.toBe("pass");
   }, 120_000);
   it("applies an attribute theme before the page loads, so its layout differs from the same page without one", async () => {
     const run = await drive([
