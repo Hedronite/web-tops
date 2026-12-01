@@ -214,6 +214,25 @@ describe("G3 W-45 focus", () => {
     });
     expect(judged.verdict).toBe("pass");
   });
+  it("is not-evaluated for a plain cell the rig could not agree on and the walk gave no block, so a broken render never passes", () => {
+    const judged = judgeFocus({
+      version: 1,
+      cells: [
+        {
+          route: "/unagreed",
+          width: 1280,
+          status: 0,
+          agreed: false,
+          reducedMotion: false,
+          theme: null,
+        },
+      ],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "/unagreed at 1280 CSS px: the walk produced no block",
+    );
+  });
   it("is not-evaluated when a walk failed, with the walk's own message", () => {
     const failed = {
       returned: false,

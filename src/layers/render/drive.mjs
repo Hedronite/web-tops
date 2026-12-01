@@ -332,8 +332,24 @@ const whereOf = (now) => (now === null ? null : now.path);
 /** A walk that ended early, with the element it ended on when there is one. */
 const endedAt = (state, step, where) => ({ state, step, ...(where === null ? {} : { where }) });
 
+/**
+ * A text caret is not a focus indicator, so it is painted clear before the comparison. It is an inline style on every
+ * element, which no content policy blocks: a page whose `style-src` refuses a stylesheet still renders and still walks.
+ */
+async function paintCaretClear(page) {
+  await page.evaluate(() => {
+    const paint = (root) => {
+      for (const one of root.querySelectorAll("*")) {
+        one.style.caretColor = "transparent";
+        if (one.shadowRoot) paint(one.shadowRoot);
+      }
+    };
+    paint(document);
+  });
+}
 /** Walk the tab order once, measuring each element's focus indicator, and stop on a return, a trap, or the cap. */
 async function walkFocus(page) {
+  await paintCaretClear(page);
   const viewport = viewportOf(page);
   const state = { first: null, previous: null, elements: [], tabs: 0 };
   for (let tab = 0; tab < FOCUS_MAX_TABS; tab += 1) {
@@ -399,8 +415,6 @@ function failedWalk(error) {
 }
 /** The focus block a cell carries: a walk, or the reasons it could not be walked. */
 async function focusFacts(page) {
-  // A text caret is not a focus indicator, so it is painted clear for the comparison.
-  await page.addStyleTag({ content: "* { caret-color: transparent !important; }" });
   let walked;
   try {
     walked = await walkFocus(page);

@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FOCUS_DIFF_MIN, judgeFocus } from "../focus/judge.ts";
 import { isReport as isFocusReport } from "../focus/report.ts";
-import type { FocusFacts } from "../focus/types.ts";
+import type { FocusFacts, FocusReport } from "../focus/types.ts";
 import { realExec } from "../../gate/exec.ts";
 import { cfg, tempProject } from "../../gate/testkit.ts";
 import type { LayerContext } from "../../gate/types.ts";
@@ -103,7 +103,15 @@ const QUOTED_ID =
   '<!doctype html><html><head><style>button:focus-visible { outline: 3px solid #000; }</style></head><body><button id=\'say"hi\'>quoted</button><button id="after">after</button></body></html>';
 /** o1 is replaced by its clone between Tabs: the name repeats, the node does not. */
 const CLONED =
-  '<!doctype html><html><head><style>#o1:focus-visible, #o2:focus-visible { outline: 3px solid #000; }</style></head><body><button id="o1">one</button><button id="o2">two</button><script>const o1 = document.getElementById("o1"); o1.addEventListener("blur", () => { const again = o1.cloneNode(true); o1.replaceWith(again); });</script></body></html>';
+  '<!doctype html><html><head><style>#o1:focus-visible, #o2:focus-visible { outline: 3px solid #000; }</style></head><body><button id="o1">one</button><button id="o2">two</button><script>const o1 = document.getElementById("o1"); const o2 = document.getElementById("o2"); o2.addEventListener("focus", () => { const again = o1.cloneNode(true); o1.replaceWith(again); });</script></body></html>';
+/** A page whose policy allows no stylesheet at all: a ring comes from its own inline style, and the caret is still clear. */
+const CSP_PAGE = (ringed: boolean): string =>
+  '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="style-src \'self\'"></head><body><button id="go" onfocus=\'' +
+  (ringed ? 'this.style.outline = "3px solid #000"' : 'this.style.outline = "none"') +
+  "'>go</button></body></html>";
+/** A control that leaves the page the moment it takes focus: the walk cannot measure it, and says so. */
+const NAVIGATES =
+  '<!doctype html><html><head><style>button:focus-visible { outline: 3px solid #000; }</style></head><body><a id="first" href="#first">first</a><button id="away" onfocus="location.href = \'/never\'">away</button></body></html>';
 /** A tab order that cannot leave its second element: focus is pulled straight back, a trap. */
 const TRAPPED =
   '<!doctype html><html><head><style>button:focus { outline: 3px solid #000; }</style></head><body><button id="first">first</button><button id="held">held</button><script>const held = document.getElementById("held"); held.addEventListener("blur", () => held.focus());</script></body></html>';
@@ -129,6 +137,9 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/shared-id": SHARED_ID,
   "/quoted-id": QUOTED_ID,
   "/cloned": CLONED,
+  "/csp-ringed": CSP_PAGE(true),
+  "/csp-unringed": CSP_PAGE(false),
+  "/navigates": NAVIGATES,
 };
 function pageFor(path: string, requests: number): string {
   if (path === "/never") return movingPage();
@@ -218,6 +229,12 @@ async function drive(cells: readonly Cell[]): Promise<Run> {
     },
   );
   return { report, code: result.code, stdout: result.stdout, stderr: result.stderr };
+}
+/** The rig's report for a run, read strictly: the cells as the rig wrote them. */
+function reportOf(run: Run): FocusReport {
+  const parsed: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+  if (!isFocusReport(parsed)) throw new Error("the report is not the rig's");
+  return parsed;
 }
 function walkedBlocks(run: Run): readonly FocusFacts[] {
   const parsed: unknown = JSON.parse(readFileSync(run.report, "utf8"));
@@ -553,17 +570,49 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(block.walkFailed).toBeUndefined();
     expect(block.elements.length).toBeGreaterThanOrEqual(2);
   }, 120_000);
+  it("renders and walks a page whose policy refuses every stylesheet", async () => {
+    const run = await drive([
+      { route: "/csp-ringed", width: 640, height: 480, reducedMotion: false },
+      { route: "/csp-unringed", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cells = reportOf(run).cells.filter((cell) => cell.route.startsWith("/csp-"));
+    expect(cells.map((cell) => [cell.route, cell.status, cell.agreed])).toEqual([
+      ["/csp-ringed", 200, true],
+      ["/csp-unringed", 200, true],
+    ]);
+    expect(cells.filter((cell) => cell.focus !== undefined).map((cell) => cell.route)).toEqual([
+      "/csp-ringed",
+      "/csp-unringed",
+    ]);
+    expect(judgeFocus({ version: 1, cells }).verdict).toBe("refuse");
+  }, 120_000);
+  it("ends the walk with its own error when the page leaves under it, and judges nothing on it", async () => {
+    const run = await drive([
+      { route: "/navigates", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const cell = reportOf(run).cells[0];
+    if (cell === undefined) throw new Error("the rig wrote no cell");
+    expect(cell.status).toBe(200);
+    expect(cell.agreed).toBe(true);
+    expect(cell.focus?.walkFailed).toBeDefined();
+    const judged = judgeFocus({ version: 1, cells: [cell] });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("focus walk failed");
+  }, 120_000);
   it("judges a walk by identity: a clone that repeats the name is a different element", async () => {
     const run = await drive([{ route: "/cloned", width: 640, height: 480, reducedMotion: false }]);
     expect(run.code, run.stderr).toBe(0);
     const block = at(walkedBlocks(run), 0);
-    // The clone takes o1's place, so the same name comes back and the identity does not.
+    // The clone takes o1's place when o2 takes focus, so the name comes back and the node does not: no return.
     expect(block.returned).toBe(false);
     const judged = judgeFocus({
       version: 1,
       cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
     });
-    expect(judged.verdict).not.toBe("pass");
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("did not return");
   }, 120_000);
   it("applies an attribute theme before the page loads, so its layout differs from the same page without one", async () => {
     const run = await drive([

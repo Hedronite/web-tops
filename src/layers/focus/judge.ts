@@ -80,13 +80,6 @@ function noteOf(cells: readonly FocusCell[]): string {
  */
 export function judgeFocus(report: FocusReport): FocusReading {
   const cells = walked(report);
-  if (cells.length === 0) {
-    return {
-      verdict: "not-evaluated",
-      findings: [],
-      reason: "no cell was walked with the keyboard",
-    };
-  }
   // A break the walk measured refuses, whatever ended the walk; a frame or a trap only decides when nothing broke.
   const findings = cells.flatMap(breaks);
   if (findings.length > 0) return { verdict: "refuse", findings };
@@ -98,12 +91,15 @@ export function judgeFocus(report: FocusReport): FocusReading {
   if (unjudgeable.length > 0) {
     return { verdict: "not-evaluated", findings: [], reason: unjudgeable.join("; ") };
   }
-  return { verdict: "pass", findings: [], note: noteOf(cells) };
+  // No block and no reason left: either the rig walked nothing at all, or every walked element held.
+  return cells.length === 0
+    ? { verdict: "not-evaluated", findings: [], reason: "no cell was walked with the keyboard" }
+    : { verdict: "pass", findings: [], note: noteOf(cells) };
 }
 /** The plain cells the walk gave no block at all: a missing walk is never a pass. */
 function missingBlocks(report: FocusReport): readonly string[] {
   return report.cells
-    .filter((cell) => plain(cell) && cell.focus === undefined && cell.agreed)
+    .filter((cell) => plain(cell) && cell.focus === undefined)
     .map(
       (cell) =>
         `${cell.route} at ${String(cell.width)} CSS px: the walk produced no block, so nothing was judged`,
