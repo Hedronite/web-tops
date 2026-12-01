@@ -154,6 +154,24 @@ describe("G3 W-45 focus", () => {
     expect(clean.verdict).toBe("not-evaluated");
     expect(clean.verdict === "not-evaluated" ? clean.reason : "").toContain("button#held");
   });
+  it("is not-evaluated when the refocus did not return, naming the element it was measuring", () => {
+    const lost = {
+      returned: false,
+      trap: false,
+      tabs: 1,
+      first: "div#host",
+      refocusLost: "div#host",
+      elements: [{ selector: "div#host", pixels: 0, outline: "none 0px", boxShadow: "none" }],
+    };
+    const judged = judgeFocus({
+      version: 1,
+      cells: [{ route: "/", width: 1280, status: 200, agreed: true, focus: lost }],
+    });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
+      "refocus did not return to div#host",
+    );
+  });
   it("refuses when a break was measured and the walk then met a frame: a break outranks an ending", () => {
     const framed = {
       returned: false,

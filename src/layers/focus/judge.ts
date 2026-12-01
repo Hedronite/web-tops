@@ -26,14 +26,15 @@ const refusal = (cell: FocusCell, element: FocusElement): RawFinding => ({
 });
 /** An element that does not change on focus is a place W-45 refuses, at the selector that names it. */
 /** The elements a trap's held element cannot be measured on: blurring it is refused, so its pixels say nothing. */
-const heldByTrap = (cell: FocusCell): ((element: FocusElement) => boolean) => {
+const unmeasured = (cell: FocusCell): ((element: FocusElement) => boolean) => {
   const facts = cell.focus;
   const held = facts?.trap === true ? facts.trapAt : undefined;
-  return (element) => element.selector !== held;
+  const lost = facts?.refocusLost;
+  return (element) => element.selector !== held && element.selector !== lost;
 };
 const breaks = (cell: FocusCell): readonly RawFinding[] =>
   (cell.focus?.elements ?? [])
-    .filter(heldByTrap(cell))
+    .filter(unmeasured(cell))
     .filter((element) => element.pixels < FOCUS_DIFF_MIN)
     .map((element) => refusal(cell, element));
 const trapped = (cell: FocusCell, facts: FocusFacts): string =>
