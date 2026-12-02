@@ -1,3 +1,4 @@
+import type { EssentialMotion } from "../config/types.ts";
 import type { ExemptSelector } from "../config/types.ts";
 import type { ScopeResult } from "../diff/types.ts";
 import type { ClassName } from "../config/profiles.ts";
@@ -148,6 +149,8 @@ export interface RenderedSettings {
   readonly widths?: readonly number[];
   /** `layers.rendered.reduced_motion`: render each cell again with reduce emulated. */
   readonly reducedMotion: boolean;
+  /** `layers.rendered.motion_allow`: the motion a project declares essential, each with its reason (W-43). */
+  readonly motionAllow: readonly EssentialMotion[];
   /** `layers.rendered.exempt` over the protocol's defaults: what may overflow at 320 px, and why (W-46). */
   readonly exempt: readonly ExemptSelector[];
 }

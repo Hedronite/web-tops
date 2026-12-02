@@ -473,6 +473,18 @@
         "reduced_motion": {
           "type": "boolean"
         },
+        "motion_allow": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["selector", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "selector": { "type": "string", "pattern": "\\S" },
+              "reason": { "type": "string", "pattern": "\\S" }
+            }
+          }
+        },
         "exempt": {
           "type": "array",
           "items": {

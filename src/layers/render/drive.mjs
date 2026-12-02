@@ -22,6 +22,118 @@ export const FOCUS_FRAME_TAGS = ["iframe", "frame", "object", "embed"].map((one)
 );
 /** A walk that has not come back to its start after this many Tabs is a trap, not a pass (W-45). */
 const FOCUS_MAX_TABS = 200;
+/** The window W-43 watches: with reduce emulated and no input, nothing may visibly change across it. */
+const MOTION_WINDOW_MS = 2000;
+/** One sample every 200 ms across the window: about eleven, enough that a one-second blink cannot hide between two. */
+const MOTION_STEP_MS = 200;
+const MOTION_SAMPLES = 11;
+/** Canvas and video elements beyond this count are not watched; a cell with more is a page to split. */
+const MOTION_MAX_MEDIA = 8;
+/** An init script that counts requestAnimationFrame callbacks, so a loop that paints is seen (W-43). */
+/** Record the context type each canvas asks for, and never change the answer. Read only, by construction. */
+/** A blank PNG of a canvas's own size, as a data URL: a 2d canvas equal to it never painted. */
+const BLANK_CANVAS = () => {
+  const blankOf = (node) => {
+    const blank = document.createElement("canvas");
+    blank.width = node.width;
+    blank.height = node.height;
+    return blank.toDataURL();
+  };
+  globalThis.__webtopsTwoDimensional = (node) => {
+    if (globalThis.__webtopsBackend?.get(node) !== "2d") return null;
+    try {
+      return node.toDataURL() !== blankOf(node);
+    } catch {
+      return null;
+    }
+  };
+  globalThis.__webtopsPixels = (node) => {
+    try {
+      return node.toDataURL();
+    } catch {
+      return null;
+    }
+  };
+  globalThis.__webtopsDrawCount = (node) => globalThis.__webtopsDrawMap?.get(node) ?? null;
+  globalThis.__webtopsAdapterOf = (node) => globalThis.__webtopsAdapters?.get(node) ?? null;
+  const callIf = (helper, node) => (typeof helper === "function" ? helper(node) : null);
+  globalThis.__webtopsVideoState = (node) => ({
+    kind: "video",
+    painted: true,
+    moved: !node.paused && !node.ended,
+    clock: node.currentTime,
+  });
+  globalThis.__webtopsCanvasState = (node) => {
+    const pixels = callIf(globalThis.__webtopsPixels, node);
+    const draws = callIf(globalThis.__webtopsDrawCount, node);
+    const shown = callIf(globalThis.__webtopsTwoDimensional, node);
+    return {
+      kind: "canvas",
+      painted: shown === null ? draws !== null && draws > 0 : shown,
+      draws,
+      pixels,
+    };
+  };
+};
+const CONTEXT_RECORDER = () => {
+  const canvas = globalThis.HTMLCanvasElement.prototype;
+  const original = canvas.getContext;
+  const seen = new WeakMap();
+  const draws = new WeakMap();
+  const adapters = new WeakMap();
+  globalThis.__webtopsBackend = seen;
+  globalThis.__webtopsDrawMap = draws;
+  globalThis.__webtopsAdapters = adapters;
+  const backendName = (type) => (type === "webgl2" ? "webgl" : type);
+  const DRAW_CALLS = [
+    "drawArrays",
+    "drawElements",
+    "drawArraysInstanced",
+    "drawElementsInstanced",
+    "drawRangeElements",
+    "multiDrawArraysWEBGL",
+    "multiDrawElementsWEBGL",
+  ];
+  const wrapDraw = (context, name, node) => {
+    const call = context[name];
+    if (typeof call !== "function") return;
+    context[name] = function counted(...args) {
+      draws.set(node, (draws.get(node) ?? 0) + 1);
+      return call.apply(this, args);
+    };
+  };
+  const unmasked = (context, info, name, fallback) =>
+    (info === null ? null : context.getParameter(info[name])) ??
+    context.getParameter(fallback) ??
+    null;
+  const recordWebgl = (context, node) => {
+    draws.set(node, 0);
+    for (const name of DRAW_CALLS) wrapDraw(context, name, node);
+    const info = context.getExtension("WEBGL_debug_renderer_info");
+    adapters.set(node, {
+      vendor: unmasked(context, info, "UNMASKED_VENDOR_WEBGL", context.VENDOR),
+      renderer: unmasked(context, info, "UNMASKED_RENDERER_WEBGL", context.RENDERER),
+    });
+  };
+  const noteContext = (type, context, node) => {
+    if (seen.get(node) === undefined) seen.set(node, backendName(type));
+    if (type === "webgl" || type === "webgl2") recordWebgl(context, node);
+  };
+  const recorded = function recording(type, ...rest) {
+    const context = original.call(this, type, ...rest);
+    if (context !== null) noteContext(type, context, this);
+    return context;
+  };
+  canvas.getContext = recorded;
+};
+const RAF_COUNTER = () => {
+  const raf = globalThis.requestAnimationFrame.bind(globalThis);
+  globalThis.__webtopsRaf = 0;
+  globalThis.requestAnimationFrame = (callback) => {
+    globalThis.__webtopsRaf += 1;
+    return raf(callback);
+  };
+};
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The facts two renders must share, with the label a finding gives them. */
 const SHARED = [
@@ -75,37 +187,6 @@ function track(page) {
   page.on("requestfailed", landed);
   return state;
 }
-
-/** The elements that reach past the viewport, widest first, each with the exempt selector that covers it. */
-const overflowOf = async (page, exempt) =>
-  page.evaluate(
-    (selectors) => {
-      const pathOf = (element) => {
-        const id = element.id === "" ? "" : `#${element.id}`;
-        const classes =
-          element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
-        return `${element.tagName.toLowerCase()}${id}${classes}`;
-      };
-      const exemptFor = (element) => {
-        const found = selectors.find((selector) => element.closest(selector) !== null);
-        return found === undefined ? null : found;
-      };
-      const width = document.documentElement.clientWidth;
-      const rows = [];
-      for (const element of document.querySelectorAll("body *")) {
-        const rect = element.getBoundingClientRect();
-        if (rect.width === 0 || rect.right <= width + 1) continue;
-        rows.push({
-          selector: pathOf(element),
-          right: Math.round(rect.right),
-          width: Math.round(rect.width),
-          exempt: exemptFor(element),
-        });
-      }
-      return rows.sort((left, right) => right.right - left.right).slice(0, 8);
-    },
-    exempt.map((entry) => entry.selector),
-  );
 
 const sameLayout = (left, right) => SHARED.every(([key]) => left[key] === right[key]);
 /** How many samples in a row the layout has held: 0 when it moved, else one more than before. */
@@ -618,7 +699,649 @@ async function sessionFor(page) {
 const statusOf = (response) => (response === null ? 0 : response.status());
 
 /** One render of one cell: a fresh context, the window and media state, the theme, and the settle rule. */
-async function renderOnce(browser, cell, exempt) {
+/** The animations still running, each with the element it runs on and any acknowledgement it carries. */
+const animationsOf = (page, motionAllow) =>
+  page.evaluate((allow) => {
+    const idOf = (element) => (element.id ? `#${element.id}` : "");
+    const classesOf = (element) =>
+      element.classList.length > 0 ? `.${[...element.classList].slice(0, 2).join(".")}` : "";
+    const nameOf = (element) =>
+      `${element.tagName.toLowerCase()}${idOf(element)}${classesOf(element)}`;
+    const label = (element) => (element == null ? "the document" : nameOf(element));
+    const entryOf = (element) =>
+      element == null || typeof element.matches !== "function"
+        ? undefined
+        : allow.find((one) => element.closest(one.selector) !== null);
+    const allowed = (element) => {
+      const entry = entryOf(element);
+      if (entry === undefined) return null;
+      return { source: "layers.rendered.motion_allow", reason: entry.reason };
+    };
+    const animateName = (animation) =>
+      String(
+        animation.animationName ?? animation.transitionProperty ?? animation.id ?? "animation",
+      );
+    return document
+      .getAnimations()
+      .filter((animation) => animation.playState === "running")
+      .slice(0, 8)
+      .map((animation) => ({
+        name: animateName(animation),
+        target: label(animation.effect?.target),
+        allow: allowed(animation.effect?.target),
+      }));
+  }, motionAllow);
+/** Every canvas and video on the page by name, so one past the cap is named rather than silently dropped. */
+const mediaOpportunities = (page, motionAllow) =>
+  page.evaluate((allow) => {
+    const nameOf = (element) =>
+      `${element.tagName.toLowerCase()}${element.id === "" ? "" : `#${element.id}`}`;
+    const entryOf = (element) => allow.find((one) => element.closest(one.selector) !== null);
+    const allowOf = (element) => {
+      const entry = entryOf(element);
+      return entry === undefined
+        ? null
+        : { source: "layers.rendered.motion_allow", reason: entry.reason };
+    };
+    const backendOf = (element) =>
+      element.tagName === "CANVAS" ? (globalThis.__webtopsBackend?.get(element) ?? null) : null;
+    return [...document.querySelectorAll("canvas, video")].map((element) => ({
+      selector: nameOf(element),
+      kind: element.tagName.toLowerCase(),
+      backend: backendOf(element),
+      allow: allowOf(element),
+    }));
+  }, motionAllow);
+/** The canvas and video elements on the page, each with its backend, its acknowledgement and its box. */
+const mediaElements = (page, motionAllow) =>
+  page.evaluate(
+    ([limit, allow]) => {
+      const idOf = (element) => (element.id ? `#${element.id}` : "");
+      const classesOf = (element) =>
+        element.classList.length > 0 ? `.${[...element.classList].slice(0, 2).join(".")}` : "";
+      const nameOf = (element) =>
+        `${element.tagName.toLowerCase()}${idOf(element)}${classesOf(element)}`;
+      const entryOf = (element) => allow.find((one) => element.closest(one.selector) !== null);
+      const allowed = (element) => {
+        const entry = entryOf(element);
+        if (entry === undefined) return null;
+        return { source: "layers.rendered.motion_allow", reason: entry.reason };
+      };
+      const backendOf = (element) => {
+        if (element.tagName !== "CANVAS") return null;
+        const recorded = globalThis.__webtopsBackend?.get(element);
+        return recorded ?? null;
+      };
+      return [...document.querySelectorAll("canvas, video")]
+        .slice(0, limit)
+        .map((element, index) => {
+          const box = element.getBoundingClientRect();
+          const content = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          const inset = (side) =>
+            Number.parseFloat(style[`border${side}Width`]) +
+            Number.parseFloat(style[`padding${side}`]);
+          const leftEdge = content.x + inset("Left");
+          const topEdge = content.y + inset("Top");
+          return {
+            contentBox: {
+              x: leftEdge,
+              y: topEdge,
+              width: Math.max(0, content.right - inset("Right") - leftEdge),
+              height: Math.max(0, content.bottom - inset("Bottom") - topEdge),
+            },
+            index,
+            selector: nameOf(element),
+            kind: element.tagName.toLowerCase(),
+            backend: backendOf(element),
+            allow: allowed(element),
+            box: { x: box.x, y: box.y, width: box.width, height: box.height },
+          };
+        });
+    },
+    [MOTION_MAX_MEDIA, motionAllow],
+  );
+/** True when the element at `at` is a canvas, which is the only backend that can hold a webgpu context. */
+const isCanvasAt = (page, index) =>
+  page.evaluate(
+    (at) => [...document.querySelectorAll("canvas, video")][at]?.tagName === "CANVAS",
+    index,
+  );
+/** The adapter a webgpu canvas got, or null: the finding records it, and no adapter is not evaluated. */
+const adapterOf = async (page, index) => {
+  if (!(await isCanvasAt(page, index))) return null;
+  return page.evaluate(async () => {
+    const gpu = globalThis.navigator.gpu;
+    if (gpu === undefined) return null;
+    const adapter = await gpu.requestAdapter();
+    if (adapter === null) return null;
+    const info = adapter.info;
+    if (info === undefined) return {};
+    return { vendor: info.vendor, architecture: info.architecture, description: info.description };
+  });
+};
+const sameSize = (before, after) => before.width === after.width && before.height === after.height;
+const differsAt = (a, b, index) =>
+  a[index] !== b[index] || a[index + 1] !== b[index + 1] || a[index + 2] !== b[index + 2];
+/** How many RGBA values differ between two frames of the same size; 0 is a still region. */
+function changedPixels(before, after) {
+  if (!sameSize(before, after)) return Number.MAX_SAFE_INTEGER;
+  let changed = 0;
+  const a = before.data;
+  const b = after.data;
+  for (let index = 0; index < a.length; index += 4) changed += differsAt(a, b, index) ? 1 : 0;
+  return changed;
+}
+/** The RGBA word at a byte index, as a number: a crop is a plain array, so no Buffer method is assumed. */
+const colourAt = (data, index) =>
+  ((data[index] << 24) | (data[index + 1] << 16) | (data[index + 2] << 8) | data[index + 3]) >>> 0;
+/** Distinct colours, capped: one colour is a clear frame, and a clear frame was never painted. */
+function paintedFrame(frame) {
+  const colours = new Set();
+  for (let index = 0; index < frame.data.length; index += 4) {
+    colours.add(colourAt(frame.data, index));
+    if (colours.size > 1) return true;
+  }
+  return false;
+}
+/** A 2d canvas is painted when its pixels differ from a blank canvas of its size; null asks for the screenshot. */
+const paintedByPixels = (page, index) =>
+  page.evaluate((at) => {
+    const node = [...document.querySelectorAll("canvas, video")][at];
+    if (node === undefined || node.tagName !== "CANVAS") return null;
+    return globalThis.__webtopsTwoDimensional(node);
+  }, index);
+/** One watched element: read where the viewport shows it, by its own kind where it does not. */
+async function mediaFact(page, element, samples, states) {
+  const crop = viewportClip(element.contentBox ?? element.box, samples.at(0));
+  if (crop === undefined) return offscreenFact(page, element, states);
+  const crops = samples.map((frame) => cropOf(frame, crop));
+  const backend = await backendNow(page, element);
+  return {
+    selector: element.selector,
+    kind: element.kind,
+    backend,
+    adapter: await adapterNow(page, element, backend),
+    allow: element.allow,
+    painted: await paintedOf(page, element, crops.at(0)),
+    changed: crops.some((frame, at) => at > 0 && changedPixels(crops[at - 1], frame) > 0),
+  };
+}
+/** The part of a box the viewport shows, or undefined when the element is entirely off screen. */
+function viewportClip(box, frame) {
+  if (frame === undefined) return undefined;
+  const left = Math.max(0, Math.ceil(box.x));
+  const top = Math.max(0, Math.ceil(box.y));
+  const right = Math.min(frame.width, Math.floor(box.x + box.width));
+  const bottom = Math.min(frame.height, Math.floor(box.y + box.height));
+  return right - left < 1 || bottom - top < 1
+    ? undefined
+    : { x: left, y: top, width: right - left, height: bottom - top };
+}
+/** A viewport frame cropped to a clip, so media is compared without another screenshot. */
+function cropOf(frame, clip) {
+  const data = new Uint8Array(clip.width * clip.height * 4);
+  for (let row = 0; row < clip.height; row += 1) {
+    const from = ((clip.y + row) * frame.width + clip.x) * 4;
+    data.set(frame.data.subarray(from, from + clip.width * 4), row * clip.width * 4);
+  }
+  return { width: clip.width, height: clip.height, data };
+}
+/** The backend at the end of the window, so a canvas created late is not read as none. */
+const backendNow = (page, element) =>
+  page.evaluate((at) => {
+    const node = [...document.querySelectorAll("canvas, video")][at];
+    return node === undefined ? null : (globalThis.__webtopsBackend?.get(node) ?? null);
+  }, element.index);
+/** The adapter at the end of the window: the page's own context for webgl, the adapter request for webgpu. */
+async function adapterNow(page, element, backend) {
+  if (backend === "webgpu") return adapterOf(page, element.index);
+  if (backend !== "webgl") return null;
+  const own = await page.evaluate((at) => {
+    const node = [...document.querySelectorAll("canvas, video")][at];
+    return node === undefined ? null : (globalThis.__webtopsAdapterOf?.(node) ?? null);
+  }, element.index);
+  return own === null
+    ? null
+    : { vendor: own.vendor, architecture: own.renderer, description: null };
+}
+/** Painted: a 2d canvas by its pixels, any other by the content frame holding more than one colour. */
+async function paintedOf(page, element, frame) {
+  if (element.kind === "video") return true;
+  const pixels = await paintedByPixels(page, element.index);
+  if (pixels !== null) return pixels;
+  return drawnAndColoured(frame, await drawCountOf(page, element));
+}
+/** A frame counts as painted when it holds more than one colour, and a webgl canvas only after it drew. */
+const drawnAndColoured = (frame, draws) => {
+  const coloured = frame !== undefined && paintedFrame(frame);
+  return draws === null ? coloured : draws > 0 && coloured;
+};
+/** How many draw calls the page's own context made on this element, or null when it is not a webgl canvas. */
+const drawCountOf = (page, element) =>
+  page.evaluate((at) => {
+    const node = [...document.querySelectorAll("canvas, video")][at];
+    return node === undefined ? null : (globalThis.__webtopsDrawCount?.(node) ?? null);
+  }, element.index);
+/** An element the viewport never shows: read by its own kind across the window, never cropped. */
+async function offscreenFact(page, element, states) {
+  const backend = await backendNow(page, element);
+  const adapter = await adapterNow(page, element, backend);
+  const series = states.map((one) => one[element.index]).filter((one) => one !== undefined);
+  return offscreenByKind(element, backend, adapter, series);
+}
+/** A video passes unless it plays or its clock steps; a canvas is read by its pixels or its draw count. */
+function offscreenByKind(element, backend, adapter, series) {
+  const base = {
+    selector: element.selector,
+    kind: element.kind,
+    backend,
+    adapter,
+    allow: element.allow,
+    offscreen: true,
+  };
+  const last = series.at(-1);
+  if (last === undefined) return { ...base, painted: false, changed: false };
+  if (last.kind === "video") return { ...base, painted: true, changed: videoRan(series) };
+  return { ...base, ...canvasRan(series, backend) };
+}
+/** A video ran when it played at any sample, or its clock stepped. */
+const videoRan = (series) =>
+  series.some((one, at) => one.moved === true || (at > 0 && one.clock !== series[at - 1].clock));
+/** A 2d canvas ran when its pixels stepped; any other canvas ran when it drew more. */
+function canvasRan(series, backend) {
+  if (backend !== "2d") {
+    const draws = series.map((one) => one.draws ?? 0);
+    return { painted: draws.at(-1) > 0, changed: draws.at(-1) > draws[0] };
+  }
+  const pixels = series.map((one) => one.pixels);
+  const shown = series.some((one) => one.painted === true);
+  return { painted: shown, changed: stepped(pixels) };
+}
+/** Whether any consecutive reading differs. */
+const stepped = (list) => list.some((one, at) => at > 0 && one !== list[at - 1]);
+/** One fact per watched element, and one for every canvas past the cap, which is named and not watched. */
+async function mediaFacts(page, elements, all, samples, states) {
+  const media = [];
+  for (const element of elements) media.push(await mediaFact(page, element, samples, states));
+  for (const beyond of all.slice(elements.length)) media.push(cappedFact(beyond));
+  return media;
+}
+/** A canvas past the cap: named, never watched, never silently dropped. */
+const cappedFact = (beyond) => ({
+  selector: beyond.selector,
+  kind: beyond.kind,
+  backend: beyond.backend,
+  adapter: null,
+  allow: beyond.allow,
+  painted: false,
+  changed: false,
+  capped: true,
+});
+/** The side of one cluster cell: the grid decides what touches what, never what a box is. */
+const CLUSTER_CELL = 24;
+/** The changed cells between two frames, each with the exact extents of the pixels it saw. */
+function changedCells(before, after) {
+  const cells = new Map();
+  if (!sameSize(before, after)) {
+    cells.set("0,0", { left: 0, top: 0, right: before.width, bottom: before.height });
+    return cells;
+  }
+  for (let y = 0; y < before.height; y += 1) {
+    for (let x = 0; x < before.width; x += 1) markCell(before, after, x, y, cells);
+  }
+  return cells;
+}
+/** One changed pixel: its cell joins the map and its exact coordinates stretch that cell's extents. */
+function markCell(before, after, x, y, cells) {
+  if (!differsAt(before.data, after.data, (y * before.width + x) * 4)) return;
+  const key = `${Math.floor(x / CLUSTER_CELL)},${Math.floor(y / CLUSTER_CELL)}`;
+  cells.set(key, stretch(cells.get(key), x, y));
+}
+/** A cell's extents with one more pixel folded in; a new cell starts at that pixel. */
+function stretch(known, x, y) {
+  if (known === undefined) return { left: x, top: y, right: x, bottom: y };
+  return {
+    left: Math.min(known.left, x),
+    top: Math.min(known.top, y),
+    right: Math.max(known.right, x),
+    bottom: Math.max(known.bottom, y),
+  };
+}
+/** The exact pixel box of every connected group of changed cells. */
+function clustersOf(cells) {
+  const seen = new Set();
+  const boxes = [];
+  for (const start of cells.keys()) {
+    if (!seen.has(start)) boxes.push(growCluster(start, cells, seen));
+  }
+  return boxes;
+}
+/** One connected cluster from its first cell: the exact box its pixels cover. */
+function growCluster(start, cells, seen) {
+  const queue = [start];
+  const box = { left: Infinity, top: Infinity, right: -1, bottom: -1 };
+  seen.add(start);
+  while (queue.length > 0) spread(queue.pop(), cells, seen, queue, box);
+  return box;
+}
+/** Fold one cell's exact extents into the cluster, and queue the neighbours that join it. */
+function spread(cell, cells, seen, queue, box) {
+  const [gx, gy] = cell.split(",").map(Number);
+  fold(box, cells.get(cell));
+  for (const neighbour of NEIGHBOURS) {
+    const key = `${gx + neighbour[0]},${gy + neighbour[1]}`;
+    if (!cells.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    queue.push(key);
+  }
+}
+/** The box grown to hold one cell's extents. */
+const fold = (box, one) => {
+  box.left = Math.min(box.left, one.left);
+  box.top = Math.min(box.top, one.top);
+  box.right = Math.max(box.right, one.right);
+  box.bottom = Math.max(box.bottom, one.bottom);
+};
+const NEIGHBOURS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+/** The cluster boxes one step changed; empty when the frames match. */
+const stepBoxes = (before, after) => clustersOf(changedCells(before, after));
+/** The whole viewport as a frame, which is the page a motion window sees. */
+const pageFrame = async (page) => {
+  await adoptCaretSheet(page);
+  try {
+    return PNG.sync.read(await page.screenshot({ timeout: SETTLE.timeoutMs, caret: "initial" }));
+  } finally {
+    await removeCaretSheet(page);
+  }
+};
+/** The elements that reach past the viewport, widest first, each with the exempt selector that covers it. */
+const overflowOf = async (page, exempt) =>
+  page.evaluate(
+    (selectors) => {
+      const pathOf = (element) => {
+        const id = element.id === "" ? "" : `#${element.id}`;
+        const classes =
+          element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+        return `${element.tagName.toLowerCase()}${id}${classes}`;
+      };
+      const exemptFor = (element) => {
+        const found = selectors.find((selector) => element.closest(selector) !== null);
+        return found === undefined ? null : found;
+      };
+      const width = document.documentElement.clientWidth;
+      const rows = [];
+      for (const element of document.querySelectorAll("body *")) {
+        const rect = element.getBoundingClientRect();
+        if (rect.width === 0 || rect.right <= width + 1) continue;
+        rows.push({
+          selector: pathOf(element),
+          right: Math.round(rect.right),
+          width: Math.round(rect.width),
+          exempt: exemptFor(element),
+        });
+      }
+      return rows.sort((left, right) => right.right - left.right).slice(0, 8);
+    },
+    exempt.map((entry) => entry.selector),
+  );
+
+/** The motion W-43 watches, on a cell rendered with reduce emulated: animations, rAF, and media frames. */
+/** The motion block of a cell, or the failure it ended on: any throw in the window is that cell's motion failure. */
+async function motionFacts(page, cell, motionAllow) {
+  try {
+    return await motionOf(page, cell, motionAllow);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      motion: {
+        windowMs: MOTION_WINDOW_MS,
+        animations: [],
+        raf: 0,
+        pageChanged: false,
+        samples: 0,
+        regions: [],
+        runningAtEnd: false,
+        media: [],
+        motionFailed: message.slice(0, 300),
+      },
+    };
+  }
+}
+async function motionOf(page, cell, motionAllow) {
+  if (!cell.reducedMotion) return {};
+  const before = await windowStart(page, motionAllow);
+  const { frames: samples, layouts, states } = await sampled(page, motionAllow);
+  const rafAfter = await page.evaluate(() => globalThis.__webtopsRaf ?? 0);
+  const running = await animationsOf(page, motionAllow);
+  const regions = regionsOf(
+    samples,
+    layouts,
+    motionAllow,
+    running.length > 0,
+    scaleOf(samples, before.viewport),
+  );
+  const media = await mediaFacts(page, before.elements, before.all, samples, states);
+  return {
+    motion: {
+      windowMs: MOTION_WINDOW_MS,
+      animations: before.animations,
+      raf: rafAfter - before.raf,
+      pageChanged: samples.some((frame, at) => at > 0 && changedPixels(samples[at - 1], frame) > 0),
+      samples: samples.length,
+      regions,
+      // Ruling B: only motion still going at the end counts.
+      runningAtEnd: running.length > 0,
+      unmatchedAllow: before.unmatched,
+      media,
+    },
+  };
+}
+/** What the window records before it samples: the animations, the rAF count and the media it will watch. */
+async function windowStart(page, motionAllow) {
+  const unmatched = await unmatchedAllow(page, motionAllow);
+  return {
+    unmatched,
+    animations: await animationsOf(page, motionAllow),
+    raf: await page.evaluate(() => globalThis.__webtopsRaf ?? 0),
+    elements: await mediaElements(page, motionAllow),
+    viewport: viewportOf(page),
+    all: await mediaOpportunities(page, motionAllow),
+  };
+}
+/** The allow entries that match nothing; a selector the browser cannot parse ends the window as a failure. */
+const unmatchedAllow = (page, motionAllow) =>
+  page.evaluate((allow) => {
+    const missing = [];
+    for (const one of allow) {
+      let found;
+      try {
+        found = document.querySelector(one.selector);
+      } catch (error) {
+        throw new Error(`motion_allow selector is not a selector: ${String(error)}`, {
+          cause: error,
+        });
+      }
+      if (found === null) missing.push(one.selector);
+    }
+    return missing;
+  }, motionAllow);
+/** Every element's name, acknowledgement and border box, open shadow roots walked: what a cluster is named from. */
+const layoutOf = (page, motionAllow) =>
+  page.evaluate((allow) => {
+    const entries = [];
+    const name = (element) => {
+      const id = element.id === "" ? "" : `#${element.id}`;
+      const classes =
+        element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+      return `${element.tagName.toLowerCase()}${id}${classes}`;
+    };
+    const ackOf = (element) => {
+      const entry = allow.find((one) => element.closest(one.selector) !== null);
+      return entry === undefined
+        ? null
+        : { source: "layers.rendered.motion_allow", reason: entry.reason };
+    };
+    const record = (element) => {
+      const rect = element.getBoundingClientRect();
+      entries.push({
+        selector: name(element),
+        allow: ackOf(element),
+        box: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
+      });
+    };
+    const walk = (element) => {
+      if (element !== document.documentElement && element !== document.body) record(element);
+      if (element.shadowRoot !== null) visit(element.shadowRoot);
+    };
+    const visit = (root) => {
+      for (const element of root.querySelectorAll("*")) walk(element);
+    };
+    visit(document);
+    return entries;
+  }, motionAllow);
+/** The window's samples, one every step: the last two decide the regions, the whole run decides pageChanged. */
+async function sampled(page, motionAllow) {
+  const frames = [];
+  const layouts = [];
+  const states = [];
+  for (let index = 0; index < MOTION_SAMPLES; index += 1) {
+    layouts.push(await layoutOf(page, motionAllow));
+    frames.push(await pageFrame(page));
+    layouts.push(await layoutOf(page, motionAllow));
+    states.push(await mediaStates(page));
+    if (index < MOTION_SAMPLES - 1) await sleep(MOTION_STEP_MS);
+  }
+  return { frames, layouts, states };
+}
+/** Every canvas and video's own reading, in page order: the series an off-screen element is judged on. */
+const mediaStates = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("canvas, video")].map((node) =>
+      node.tagName === "VIDEO"
+        ? globalThis.__webtopsVideoState(node)
+        : globalThis.__webtopsCanvasState(node),
+    ),
+  );
+/**
+ * The regions the window changed. Every step is compared, so a slow step cannot hide between two samples, and the
+ * last step is what decides whether the motion is still going: a change that stopped before the end moves nothing.
+ */
+function regionsOf(samples, layouts, motionAllow, runningAtEnd, scale) {
+  const boxes = changedBoxes(samples);
+  if (boxes.length === 0 || settlesEarly(changedSteps(boxes), runningAtEnd, samples.length))
+    return [];
+  const names = new Map();
+  for (const one of boxes) {
+    const region = attributeCluster(one.box, one.last, layouts, scale);
+    names.set(region.selector, { ...region, changed: true });
+  }
+  return [...names.values()];
+}
+/** The smallest element whose box, in either frame of the step, holds the cluster within four pixels. */
+function attributeCluster(box, step, layouts, scale) {
+  const scaled = scaleBox(box, scale);
+  const coverage = [...coverageOf(layouts, step).values()];
+  const holders = coverage.filter((one) => holds(one.box, scaled));
+  if (holders.length === 0) return overlapped(coverage, scaled);
+  const smallest = holders.sort((one, other) => area(one.box) - area(other.box))[0];
+  return { selector: smallest.selector, changed: true, allow: smallest.allow };
+}
+/** The four layouts that bracket a step: both sides of the frame before it and both sides of the frame. */
+function framesAround(layouts, step) {
+  const at = (index) => layouts[index] ?? [];
+  return [...at(step * 2 - 2), ...at(step * 2 - 1), ...at(step * 2), ...at(step * 2 + 1)];
+}
+/** The smallest non-root element whose box overlaps the cluster, or the page when none does. */
+function overlapped(coverage, box) {
+  const sharing = coverage.filter((one) => overlaps(one.box, box));
+  if (sharing.length === 0) return { selector: "body", changed: true, allow: null };
+  const smallest = sharing.sort((one, other) => area(one.box) - area(other.box))[0];
+  return { selector: smallest.selector, changed: true, allow: smallest.allow };
+}
+/** Whether two boxes share any area. */
+const overlaps = (rect, box) => across(rect, box) && down(rect, box);
+/** Their horizontal spans intersect. */
+const across = (rect, box) => rect.left < box.right && rect.right > box.left;
+/** Their vertical spans intersect. */
+const down = (rect, box) => rect.top < box.bottom && rect.bottom > box.top;
+/** One entry per element, its box the union of the boxes it held in either frame of the step. */
+function coverageOf(layouts, step) {
+  const coverage = new Map();
+  for (const one of framesAround(layouts, step)) {
+    coverage.set(one.selector, mergeOne(coverage.get(one.selector), one));
+  }
+  return coverage;
+}
+/** One element's entry, with this frame's box folded into the box it already held. */
+const mergeOne = (known, one) => ({
+  selector: one.selector,
+  allow: known?.allow ?? one.allow,
+  box: known === undefined ? one.box : union(known.box, one.box),
+});
+/** The box that holds both, so an element that moved between frames is covered by one box. */
+const union = (one, other) => ({
+  left: Math.min(one.left, other.left),
+  top: Math.min(one.top, other.top),
+  right: Math.max(one.right, other.right),
+  bottom: Math.max(one.bottom, other.bottom),
+});
+/** Whether a rect holds the cluster, with four pixels of tolerance for rounding and transforms. */
+const holds = (rect, box) =>
+  rect.left <= box.left + CLUSTER_TOLERANCE &&
+  rect.top <= box.top + CLUSTER_TOLERANCE &&
+  rect.right >= box.right - CLUSTER_TOLERANCE &&
+  rect.bottom >= box.bottom - CLUSTER_TOLERANCE;
+/** The tolerance a cluster is attributed with, in CSS pixels. */
+const CLUSTER_TOLERANCE = 6;
+/** The area a rect covers, which decides the smallest holder. */
+const area = (rect) => Math.max(0, rect.right - rect.left) * Math.max(0, rect.bottom - rect.top);
+/** Screenshot pixels to CSS pixels: one to one unless the device pixel ratio differs. */
+const scaleOf = (samples, viewport) => {
+  const first = samples.at(0);
+  return first === undefined || first.width === 0 ? 1 : viewport.width / first.width;
+};
+/** A screenshot box in CSS pixels. */
+const scaleBox = (box, scale) => ({
+  left: box.left * scale,
+  top: box.top * scale,
+  right: box.right * scale,
+  bottom: box.bottom * scale,
+});
+/** Every cluster each step changed, in order: the last step decides whether the motion is still going. */
+function changedBoxes(samples) {
+  const boxes = [];
+  for (let index = 1; index < samples.length; index += 1) {
+    boxes.push(...stepClusters(samples, index, boxes[0]?.first));
+  }
+  return boxes;
+}
+/** One step's clusters, each carrying the step the motion started on. */
+function stepClusters(samples, index, started) {
+  const first = started ?? index;
+  return stepBoxes(samples[index - 1], samples[index]).map((box) => ({ box, first, last: index }));
+}
+/** The last steps of the window: a change seen inside this many is still going, however its period falls. */
+const TRAILING_STEPS = 4;
+/** The distinct steps that changed anything, in order. */
+const changedSteps = (boxes) =>
+  [...new Set(boxes.map((one) => one.last))].sort((one, other) => one - other);
+/**
+ * Ruling B, tightened: a change settles only when nothing runs at the end, it started with the window and never
+ * stopped and restarted, and it went quiet for the trailing four steps. A gap, a late start or a running animation
+ * refuses, at every phase.
+ */
+const settlesEarly = (steps, runningAtEnd, total) =>
+  !runningAtEnd &&
+  steps[0] <= 1 &&
+  steps.every((step, at) => at === 0 || step - steps[at - 1] === 1) &&
+  steps.at(-1) < total - TRAILING_STEPS;
+async function renderOnce(browser, cell, request) {
   const started = Date.now();
   const context = await browser.newContext({
     viewport: { width: cell.width, height: cell.height },
@@ -627,6 +1350,9 @@ async function renderOnce(browser, cell, exempt) {
   });
   try {
     await applyTheme(context, cell.theme);
+    await context.addInitScript(BLANK_CANVAS);
+    await context.addInitScript(CONTEXT_RECORDER);
+    if (cell.reducedMotion) await context.addInitScript(RAF_COUNTER);
     await context.addInitScript(FOCUS_HELPERS);
     const page = await context.newPage();
     const response = await page.goto(cell.url, { waitUntil: "load", timeout: SETTLE.timeoutMs });
@@ -636,10 +1362,15 @@ async function renderOnce(browser, cell, exempt) {
       elapsedMs: Date.now() - started,
       inFlight: outcome.inFlight,
       ...outcome.sample,
-      // This branch's focus walk and main's overflow recording are facts of the same render.
-      overflow: await overflowOf(page, exempt),
+      // G3's overflow recording rides on the same render as the motion window.
+      overflow: await overflowOf(page, request.exempt),
     };
-    return { status: statusOf(response), facts, ...(await focusOf(page, cell)) };
+    return {
+      status: statusOf(response),
+      facts,
+      ...(await focusOf(page, cell)),
+      ...(await motionFacts(page, cell, request.motionAllow)),
+    };
   } catch (error) {
     return {
       status: 0,
@@ -674,10 +1405,15 @@ function disagreement(facts) {
   return `its two renders disagree (${diffs.length === 0 ? "fonts or network differed" : diffs.join(", ")})`;
 }
 
+/** What one render saw per cell rather than per render: the keyboard walk and the motion window. */
+const singlesOf = (render) => ({
+  ...(render.focus === undefined ? {} : { focus: render.focus }),
+  ...(render.motion === undefined ? {} : { motion: render.motion }),
+});
 /** One cell: two renders, whether they agree, and the full facts either way. */
 async function renderCell(browser, cell, origin) {
-  const first = await renderOnce(browser, cell, request.exempt);
-  const second = await renderOnce(browser, cell, request.exempt);
+  const first = await renderOnce(browser, cell, request);
+  const second = await renderOnce(browser, cell, request);
   const facts = [first.facts, second.facts];
   const agreed = agreedFacts(facts);
   const row = {
@@ -689,8 +1425,8 @@ async function renderCell(browser, cell, origin) {
     status: first.status,
     agreed,
     renders: facts,
-    // The walk is a fact about the cell, not about one render: it is written once, beside the renders.
-    ...(first.focus === undefined ? {} : { focus: first.focus }),
+    // The walk and the motion window are facts about the cell, not about one render: they are written once.
+    ...singlesOf(first),
   };
   return agreed ? row : { ...row, reason: disagreement(facts) };
 }
@@ -714,7 +1450,11 @@ try {
   mkdirSync(dirname(request.report), { recursive: true });
   writeFileSync(
     request.report,
-    `${JSON.stringify({ version: 1, origin, settle: SETTLE, exempt: request.exempt, cells }, null, 2)}\n`,
+    `${JSON.stringify(
+      { version: 1, origin, settle: SETTLE, exempt: request.exempt, cells },
+      null,
+      2,
+    )}\n`,
   );
   process.stdout.write(
     JSON.stringify({

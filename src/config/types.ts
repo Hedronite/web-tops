@@ -33,6 +33,12 @@ export interface SizeLimitLayer extends PackageExportsLayer {
   readonly entries?: Readonly<Record<string, number>>;
 }
 
+/** Reserved for M4 and M5: validated, not read yet (section 9). */
+/** Motion a project declares essential (WCAG 2.2.2): the selector, and why it must move (W-43). */
+export interface EssentialMotion {
+  readonly selector: string;
+  readonly reason: string;
+}
 /** An exempt selector of W-46 (section 9): content that may scroll sideways, named with its reason. */
 export interface ExemptSelector {
   readonly selector: string;
@@ -43,6 +49,8 @@ export interface RenderedLayer extends LayerConfig {
   readonly routes?: readonly string[];
   readonly widths?: readonly number[];
   readonly reduced_motion?: boolean;
+  /** The motion W-43 lets run, each entry the allowlist and the acknowledgement in one (section 9). */
+  readonly motion_allow?: readonly EssentialMotion[];
   readonly exempt?: readonly ExemptSelector[];
 }
 

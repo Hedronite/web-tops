@@ -378,17 +378,24 @@ function sizeLimitSettings(config: WebTopsConfig): { readonly sizeLimit?: SizeLi
 type Layers = NonNullable<WebTopsConfig["layers"]>;
 const renderedOf = (config: WebTopsConfig): Layers["rendered"] => config.layers?.rendered;
 const reducedOf = (raw: Layers["rendered"]): boolean => raw?.reduced_motion === true;
+/** A render axis a project never declared stays undeclared in the gate's settings. */
+const routesAxis = (raw: Layers["rendered"]): Partial<RenderedSettings> =>
+  raw?.routes === undefined ? {} : { routes: raw.routes };
+const widthsAxis = (raw: Layers["rendered"]): Partial<RenderedSettings> =>
+  raw?.widths === undefined ? {} : { widths: raw.widths };
+const optionalAxes = (raw: Layers["rendered"]): Partial<RenderedSettings> => ({
+  ...routesAxis(raw),
+  ...widthsAxis(raw),
+});
 function renderedSettings(config: WebTopsConfig): { readonly rendered?: RenderedSettings } {
   const raw = renderedOf(config);
   if (raw === undefined) return {};
-  return {
-    rendered: {
-      reducedMotion: reducedOf(raw),
-      exempt: exemptSelectors(raw.exempt),
-      ...(raw.routes === undefined ? {} : { routes: raw.routes }),
-      ...(raw.widths === undefined ? {} : { widths: raw.widths }),
-    },
+  const declared = {
+    reducedMotion: reducedOf(raw),
+    motionAllow: raw.motion_allow ?? [],
+    exempt: exemptSelectors(raw.exempt),
   };
+  return { rendered: { ...declared, ...optionalAxes(raw) } };
 }
 /** The theme axis: `layers.themes` when it declares both a switch and its schemes; otherwise cells carry no theme. */
 const themesOf = (config: WebTopsConfig): Layers["themes"] => config.layers?.themes;

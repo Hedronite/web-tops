@@ -49,7 +49,7 @@ describe("G1 the render matrix", () => {
     const cells = matrixOf(
       contextFor({
         routes: ["/"],
-        rendered: { reducedMotion: true, exempt: [], widths: [320] },
+        rendered: { reducedMotion: true, motionAllow: [], widths: [320], exempt: [] },
       }),
       inventory,
     );
@@ -59,7 +59,7 @@ describe("G1 the render matrix", () => {
   it("prefers layers.rendered.routes over the project's routes", () => {
     const context = contextFor({
       routes: ["/", "/about/"],
-      rendered: { reducedMotion: false, exempt: [], routes: ["/only/"] },
+      rendered: { reducedMotion: false, motionAllow: [], routes: ["/only/"], exempt: [] },
     });
     expect(routesOf(context, inventory)).toEqual(["/only/"]);
   });
@@ -70,7 +70,7 @@ describe("G1 the render matrix", () => {
   it("adds one cell per declared scheme when the theme contract declares a switch and its schemes", () => {
     const context = contextFor({
       routes: ["/"],
-      rendered: { reducedMotion: false, exempt: [], widths: [320] },
+      rendered: { reducedMotion: false, motionAllow: [], widths: [320], exempt: [] },
       themes: { mechanism: "attribute", name: "data-theme", schemes: ["light", "dark"] },
     });
     const cells = matrixOf(context, inventory);
@@ -82,7 +82,7 @@ describe("G1 the render matrix", () => {
     const own = contextFor({
       class: "web-app",
       routes: ["/about/"],
-      rendered: { reducedMotion: false, routes: [], exempt: [] },
+      rendered: { reducedMotion: false, motionAllow: [], routes: [], exempt: [] },
     });
     expect(routesOf(own, inventory)).toEqual(["/about/"]);
     const none = contextFor({ class: "astro-site", routes: [] });
@@ -91,7 +91,7 @@ describe("G1 the render matrix", () => {
   it("falls through an empty declared list to the built pages, and treats no scheme as no theme", () => {
     const empty = contextFor({
       class: "astro-site",
-      rendered: { reducedMotion: false, routes: [], exempt: [] },
+      rendered: { reducedMotion: false, motionAllow: [], routes: [], exempt: [] },
     });
     expect(routesOf(empty, inventory)).toEqual(["/", "/docs/"]);
     const schemes = contextFor({
@@ -106,7 +106,12 @@ describe("G1 the render matrix", () => {
     expect(themesOf(context)).toEqual([undefined]);
     expect(motionsOf(context)).toEqual([false]);
     expect(
-      motionsOf(contextFor({ routes: ["/"], rendered: { reducedMotion: true, exempt: [] } })),
+      motionsOf(
+        contextFor({
+          routes: ["/"],
+          rendered: { reducedMotion: true, motionAllow: [], exempt: [] },
+        }),
+      ),
     ).toEqual([false, true]);
   });
   it("is the product of route, width, motion and theme, in that order", () => {

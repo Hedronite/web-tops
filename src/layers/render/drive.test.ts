@@ -340,6 +340,59 @@ function at(blocks: readonly FocusFacts[], index: number): FocusFacts {
   return found;
 }
 const attribute: CellTheme = { mechanism: "attribute", name: "data-theme", scheme: "dark" };
+/** The motion block as the rig writes it: counts, lists and flags, and nothing else read. */
+interface MotionBlock {
+  readonly windowMs: number;
+  readonly samples: number;
+  readonly regions: readonly unknown[];
+  readonly media: readonly unknown[];
+  readonly runningAtEnd: boolean;
+  readonly pageChanged: boolean;
+}
+/** A computed object, the only thing a parsed report promises. */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+const hasCounts = (value: Record<string, unknown>): boolean =>
+  typeof value["windowMs"] === "number" && typeof value["samples"] === "number";
+const hasLists = (value: Record<string, unknown>): boolean =>
+  Array.isArray(value["regions"]) && Array.isArray(value["media"]);
+const hasFlags = (value: Record<string, unknown>): boolean =>
+  typeof value["runningAtEnd"] === "boolean" && typeof value["pageChanged"] === "boolean";
+const isMotionBlock = (value: unknown): value is MotionBlock =>
+  isRecord(value) && hasCounts(value) && hasLists(value) && hasFlags(value);
+/** A cell of the rig's report, with the motion block it wrote. */
+interface MotionCell {
+  readonly motion: MotionBlock;
+}
+const isMotionCell = (value: unknown): value is MotionCell =>
+  isRecord(value) && isMotionBlock(value["motion"]);
+/** The rig's report, read strictly: every cell carries the block this test reads. */
+interface RigReport {
+  readonly cells: readonly MotionCell[];
+}
+const isRigReport = (value: unknown): value is RigReport =>
+  isRecord(value) && Array.isArray(value["cells"]) && value["cells"].every(isMotionCell);
+/** The motion block the rig wrote for the first cell. */
+function motionBlockOf(report: unknown): MotionBlock {
+  if (!isRigReport(report)) throw new Error("the report is not the rig's");
+  const first = report.cells[0];
+  if (first === undefined) throw new Error("the rig wrote no cells");
+  return first.motion;
+}
+describe.skipIf(insideStryker)("G4 the motion window's recording", () => {
+  it("writes a motion block of samples for a settled page, with nothing from the motion layer needed", async () => {
+    const run = await drive([{ route: "/stable", width: 640, height: 480, reducedMotion: true }]);
+    expect(run.code, run.stderr).toBe(0);
+    const parsed: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    const block = motionBlockOf(parsed);
+    expect(block.windowMs).toBeGreaterThan(0);
+    expect(block.samples).toBeGreaterThan(0);
+    expect(block.regions).toEqual([]);
+    expect(block.media).toEqual([]);
+    expect(block.runningAtEnd).toBe(false);
+    expect(block.pageChanged).toBe(false);
+  }, 240_000);
+});
 describe.skipIf(insideStryker)("G1 the render driver", () => {
   it("settles a page, refuses one that never stops moving, and catches two renders that differ", async () => {
     const run = await drive([
