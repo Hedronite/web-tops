@@ -20,9 +20,20 @@ export function parseColor(text: string): Rgba | undefined {
   const parsed = safely(() => parse(text.trim()));
   if (parsed === undefined) return undefined;
   const rgb = toRgb(parsed);
-  // A `none` alpha is transparent (CSS Color 4, section 4.4), not opaque as a missing one would be.
-  const none = /\/\s*none\s*\)$/iu.test(text.trim());
-  return { r: clamp(rgb.r), g: clamp(rgb.g), b: clamp(rgb.b), a: none ? 0 : clamp(rgb.alpha ?? 1) };
+  return { r: clamp(rgb.r), g: clamp(rgb.g), b: clamp(rgb.b), a: alphaOf(text, rgb.alpha) };
+}
+
+/** The text with every run of whitespace removed, so a colour can be read without spacing. */
+const squeezed = (text: string): string => text.replaceAll(/\s+/gu, "");
+
+/** Whether the text declares `none` as its alpha: transparent, where a colour that declares none is opaque. */
+const noneAlpha = (text: string): boolean => squeezed(text.toLowerCase()).endsWith("/none)");
+
+/** A colour's alpha: 0 for a `none` alpha (CSS Color 4, section 4.4), 1 when none is declared, else its value. */
+function alphaOf(text: string, alpha: number | undefined): number {
+  if (noneAlpha(text)) return 0;
+  if (alpha === undefined) return 1;
+  return clamp(alpha);
 }
 
 /**

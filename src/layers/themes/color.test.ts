@@ -144,6 +144,8 @@ describe("G5: a theme colour parses the way the browser computes it", () => {
     expect(colour("rgb(255 0 0 / none)").a).toBe(0);
     expect(colour("oklch(0.5 0.1 250 / none)").a).toBe(0);
     expect(colour("color(display-p3 0.5 0.5 0.5 / none)").a).toBe(0);
+    expect(colour("  rgb(255 0 0 /  none )  ").a).toBe(0);
+    expect(colour("rgb(255 0 0)").a).toBe(1);
   });
   it("refuses what is not a colour rather than guessing one", () => {
     expect(parseColor("var(--ink)")).toBeUndefined();
@@ -192,6 +194,9 @@ describe("G5: the themes contract", () => {
         }),
       ),
     ).toBe("per-theme");
+  });
+  it("reads no contract from a scheme list with no switch beside it", () => {
+    expect(contractOf(withThemes({ schemes: ["light"] }))).toBeUndefined();
   });
   it("reads no contract from an empty scheme list, though the key is there", () => {
     expect(
