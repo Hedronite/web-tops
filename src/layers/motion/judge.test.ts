@@ -233,6 +233,20 @@ describe("the motion judge", () => {
     // The loop moved, so the change decides and the unpainted note never gets the last word.
     expect(loopFlat.verdict).toBe("refuse");
   });
+  it("says nothing about an allowlist when every entry matched", () => {
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({ unmatchedAllow: [] }))] });
+    const note = judged.verdict === "pass" ? judged.note : "";
+    expect(note).not.toContain("matches nothing");
+  });
+  it("treats a webgpu canvas whose adapter was never recorded as having none", () => {
+    const unrecorded: { readonly backend: string } & Omit<typeof still, "adapter"> = {
+      ...still,
+      backend: "webgpu",
+    };
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [unrecorded] }))] });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("no adapter");
+  });
   it("acknowledges an allowlisted region and notes an allowlist entry that matches nothing", () => {
     const judged = judgeMotion({
       version: 1,

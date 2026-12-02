@@ -46,8 +46,8 @@ const adapterMissing = (media: MotionMedia): boolean =>
 function unjudgeable(media: MotionMedia): string | undefined {
   const missing = missingReason(media);
   if (missing !== undefined || media.painted) return missing;
-  const how = media.changed ? "its loop runs over a region that stays flat" : "its region is flat";
-  return `${media.selector} never painted: ${how}`;
+  // A change refuses before this is asked, so the only flat case left never moved.
+  return `${media.selector} never painted: its region is flat`;
 }
 /** The reasons a media element's frames say nothing at all. */
 function missingReason(media: MotionMedia): string | undefined {
