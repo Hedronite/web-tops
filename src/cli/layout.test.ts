@@ -30,6 +30,8 @@ const pathsNamedAfter = (prefix: string): string[] => {
   const text = section.split("\n").find((line) => line.startsWith(prefix)) ?? "";
   return [...text.matchAll(/`(src\/[^`]+\/)`/g)].map((match) => match[1] ?? "");
 };
+/** The top-level directories a run sees, minus the mutation sandbox a gate creates and removes around a run. */
+const trackedTop = (dir: string): string[] => dirsIn(dir).filter((name) => name !== ".stryker-tmp");
 const dirsIn = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -50,7 +52,7 @@ describe("G10a: section 17 matches the tree", () => {
 
   it("lists every directory under src, and every top-level directory the repo tracks", () => {
     expect([...src].sort()).toEqual(dirsIn(join(root, "src")).sort());
-    const real = dirsIn(root).filter(
+    const real = trackedTop(root).filter(
       (name) =>
         !["node_modules", "coverage", "dist", "tmp", ".git", ".web-tops", ".astro"].includes(name),
     );
