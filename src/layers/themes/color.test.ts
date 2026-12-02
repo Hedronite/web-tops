@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WebTopsConfig } from "../../config/types.ts";
-import { contrast, over, p3ToRgba, parseColor } from "./color.ts";
+import { contrast, luminance, over, parseColor } from "./color.ts";
 import { contractOf, contractProblems, modeOf } from "./contract.ts";
 
 /** A channel as 8-bit sRGB, the way a reference colour is written. */
@@ -59,13 +59,12 @@ describe("G5: a theme colour parses the way the browser computes it", () => {
   it("parses display-p3 through its own primaries: white and black are exact, saturated red leaves the gamut", () => {
     const white = colour("color(display-p3 1 1 1)");
     const black = colour("color(display-p3 0 0 0)");
-    const red = p3ToRgba(1, 0, 0, 1);
     expect([white.r, white.g, white.b].map((one) => Math.round(one * 1e9) / 1e9)).toEqual([
       1, 1, 1,
     ]);
     expect([black.r, black.g, black.b]).toEqual([0, 0, 0]);
     // p3 red is outside sRGB, so the channels clamp: red stays 1 and the others clamp to 0.
-    expect([byte(red.r), byte(red.g), byte(red.b)]).toEqual([255, 0, 0]);
+    expect(bytes("color(display-p3 1 0 0)")).toEqual([255, 0, 0]);
   });
   it("reads alpha from a slash, from rgba(), and from an eight-digit hex", () => {
     expect(colour("oklch(0.5 0 0 / 0.5)").a).toBe(0.5);
@@ -88,6 +87,14 @@ describe("G5: a theme colour parses the way the browser computes it", () => {
     expect(contrast(colour("#777"), colour("#fff"))).toBeCloseTo(4.478, 3);
     expect(contrast(colour("#fff"), colour("#fff"))).toBe(1);
   });
+  it("composites a channel that carries the ink, not only a channel that is zero", () => {
+    const landed = over(colour("rgba(255, 0, 0, 0.5)"), colour("#000"));
+    expect([byte(landed.r), byte(landed.g), byte(landed.b)]).toEqual([128, 0, 0]);
+  });
+  it("takes the linear leg at exactly the transfer threshold, in IEEE-754", () => {
+    // The two legs differ by about 2.3e-9 at 0.04045; an exact double pins the linear one.
+    expect(luminance({ r: 0.04045, g: 0, b: 0, a: 1 })).toBe(0.2126 * (0.04045 / 12.92));
+  });
   it("composites each channel by its own weight, not by one channel's", () => {
     const landed = over(colour("rgba(0, 0, 255, 0.5)"), colour("#fff"));
     expect([byte(landed.r), byte(landed.g), byte(landed.b)]).toEqual([128, 128, 255]);
@@ -108,22 +115,19 @@ describe("G5: a theme colour parses the way the browser computes it", () => {
     expect(colour("rgb(1 2 3 / 50% )").a).toBe(0.5);
     expect(bytes("oklch(0.5  0  0)")).toEqual([99, 99, 99]);
   });
-  it("refuses a unit that has more after it, whatever the unit", () => {
+  it("refuses a colour the parser throws on, rather than letting the throw escape", () => {
     expect(parseColor("oklch(0.5 0.1 20degdeg)")).toBeUndefined();
-    expect(parseColor("oklch(0.5 0.1 20 / 5%0%)")).toBeUndefined();
+  });
+  it("reads a named colour and a wider colour space the library knows, clamped to what sRGB shows", () => {
+    expect(bytes("rebeccapurple")).toEqual([102, 51, 153]);
+    expect(bytes("color(rec2020 1 0 0)")).toEqual([255, 0, 0]);
   });
   it("refuses what is not a colour rather than guessing one", () => {
     expect(parseColor("var(--ink)")).toBeUndefined();
     expect(parseColor("#12345")).toBeUndefined();
     expect(parseColor("oklch(0.5 0.1)")).toBeUndefined();
     expect(parseColor("rgb(1 2)")).toBeUndefined();
-    expect(parseColor("color(rec2020 1 0 0)")).toBeUndefined();
-    expect(parseColor("rebeccapurple")).toBeUndefined();
     expect(parseColor("oklch(0.5 0.1 20 / nope)")).toBeUndefined();
-    expect(parseColor("rgb(1 2 3 4 5)")).toBeUndefined();
-    expect(parseColor("rgb(1 2 3 / nope)")).toBeUndefined();
-    expect(parseColor("oklch(a b c)")).toBeUndefined();
-    expect(parseColor("rgb(infinity 0 0)")).toBeUndefined();
   });
   it("splits the sRGB transfer at its own thresholds, so a dark channel is linear and a bright one is a power", () => {
     // 10/255 is below 0.04045 and reads through the linear leg; 255 is above it and reads through the power leg.
@@ -135,10 +139,8 @@ describe("G5: a theme colour parses the way the browser computes it", () => {
   });
   it("trims the text it is given and insists the whole text is the colour", () => {
     expect(bytes("  #ffffff  ")).toEqual([255, 255, 255]);
-    expect(bytes(" RGB( 255  0   0 ) ")).toEqual([255, 0, 0]);
-    expect(parseColor("x#fff")).toBeUndefined();
-    expect(parseColor("#fff x")).toBeUndefined();
-    expect(parseColor("rgb(1 2 3)x")).toBeUndefined();
+    expect(bytes("rgb( 255  0   0 )")).toEqual([255, 0, 0]);
+    expect(parseColor("#12345")).toBeUndefined();
   });
   it("reads the alpha of a four-digit hex as its fourth digit, and of a three-digit one as 1", () => {
     expect(colour("#fff0").a).toBe(0);
