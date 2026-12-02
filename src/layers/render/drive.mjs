@@ -1206,7 +1206,8 @@ const mediaStates = (page) =>
  */
 function regionsOf(samples, layouts, motionAllow, runningAtEnd, scale) {
   const boxes = changedBoxes(samples);
-  if (boxes.length === 0 || settlesEarly(changedSteps(boxes), runningAtEnd, samples.length)) return [];
+  if (boxes.length === 0 || settlesEarly(changedSteps(boxes), runningAtEnd, samples.length))
+    return [];
   const names = new Map();
   for (const one of boxes) {
     const region = attributeCluster(one.box, one.last, layouts, scale);
@@ -1281,7 +1282,8 @@ function stepClusters(samples, index, started) {
 /** The last steps of the window: a change seen inside this many is still going, however its period falls. */
 const TRAILING_STEPS = 4;
 /** The distinct steps that changed anything, in order. */
-const changedSteps = (boxes) => [...new Set(boxes.map((one) => one.last))].sort((one, other) => one - other);
+const changedSteps = (boxes) =>
+  [...new Set(boxes.map((one) => one.last))].sort((one, other) => one - other);
 /**
  * Ruling B, tightened: a change settles only when nothing runs at the end, it started with the window and never
  * stopped and restarted, and it went quiet for the trailing four steps. A gap, a late start or a running animation
