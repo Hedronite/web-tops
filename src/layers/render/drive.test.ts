@@ -645,44 +645,60 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(judged.map((one) => one.verdict)).toEqual(["refuse", "pass", "not-evaluated"]);
     expect(judged[0]?.findings[0]?.message).toContain("a#one shows no visible focus indicator");
   }, 180_000);
-  /** Every motion probe: one page per route, all in one drive, because the routes do not interact. */
-  const MOTION_PROBES = [
-    "/timed",
-    "/shadow-anim",
-    "/smil",
-    "/one-shot",
-    "/webgl-adapter",
-    "/tainted",
-    "/nine-canvases",
-    "/offscreen-video",
-    "/offscreen-canvas",
-    "/blink",
-    "/carousel",
-    "/rotated-allowed",
-    "/still-video",
-    "/offscreen-blank-2d",
-    "/flat-bordered",
-    "/flat-heading",
-    "/offscreen-webgl",
-    "/offscreen-blank",
-    "/two-movers",
-    "/webgl-paint",
-  ] as const;
+  /** Every motion probe, in batches small enough that one child process stays well inside its timeout. */
+  const MOTION_BATCHES: readonly (readonly string[])[] = [
+    [
+      "/timed",
+      "/shadow-anim",
+      "/smil",
+      "/one-shot",
+      "/webgl-adapter",
+      "/tainted",
+      "/nine-canvases",
+    ],
+    [
+      "/offscreen-video",
+      "/offscreen-canvas",
+      "/blink",
+      "/carousel",
+      "/rotated-allowed",
+      "/still-video",
+      "/offscreen-blank-2d",
+    ],
+    [
+      "/flat-bordered",
+      "/flat-heading",
+      "/offscreen-webgl",
+      "/offscreen-blank",
+      "/two-movers",
+      "/webgl-paint",
+    ],
+  ];
   let shared:
     Promise<{ readonly report: unknown; readonly blocks: readonly MotionFacts[] }> | undefined;
-  /** The one run every motion probe reads from, made on first use. */
+  /** The runs every motion probe reads from, made on first use: one drive per batch, in batch order. */
   const motionProbes = async (): Promise<{
     readonly report: unknown;
     readonly blocks: readonly MotionFacts[];
   }> => {
-    shared ??= drive([
-      ...MOTION_PROBES.map((route) => ({ route, width: 640, height: 480, reducedMotion: true })),
-      ...MOTION_CELLS,
-    ]).then((run) => {
-      expect(run.code, run.stderr).toBe(0);
-      const parsed: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-      return { report: parsed, blocks: motionBlocks(parsed) };
-    });
+    shared ??= (async () => {
+      const reports: unknown[] = [];
+      for (const routes of MOTION_BATCHES) {
+        const cells = routes.map((route) => ({
+          route,
+          width: 640,
+          height: 480,
+          reducedMotion: true,
+        }));
+        const run = await drive(cells);
+        expect(run.code, run.stderr).toBe(0);
+        reports.push(JSON.parse(readFileSync(run.report, "utf8")));
+      }
+      const tail = await drive(MOTION_CELLS);
+      expect(tail.code, tail.stderr).toBe(0);
+      reports.push(JSON.parse(readFileSync(tail.report, "utf8")));
+      return { report: reports[0], blocks: reports.flatMap((one) => motionBlocks(one)) };
+    })();
     return await shared;
   };
   it("refuses the motion a two-frame window could not see, and passes the one that ends still", async () => {
