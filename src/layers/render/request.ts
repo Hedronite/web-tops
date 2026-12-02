@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LayerContext } from "../../gate/types.ts";
-import type { ExemptSelector } from "../../config/types.ts";
+import type { EssentialMotion, ExemptSelector } from "../../config/types.ts";
 import type { Cell, CellTheme, SettleSettings } from "./types.ts";
 /** The packages the driver loads from the project: its own Playwright, as axe and route-bytes do. */
 export const toolPackages = (): { readonly playwright: string } => ({
@@ -23,6 +23,8 @@ export interface DriverRequest {
   readonly tools: Readonly<Record<string, string>>;
   readonly settle: SettleSettings;
   readonly report: string;
+  /** The motion a project declares essential, each with its reason (W-43). */
+  readonly motionAllow: readonly EssentialMotion[];
   readonly exempt: readonly ExemptSelector[];
   /** `layers.themes.tokens`: the colour custom properties a sentinel render traces (W-42); empty runs the render mode. */
   readonly tokens: readonly string[];
@@ -38,6 +40,17 @@ function driverCell(origin: string, cell: Cell): DriverCell {
     route: cell.route,
   };
 }
+/** The motion a project declares essential, or none. */
+const motionAllowOf = (context: LayerContext): readonly EssentialMotion[] =>
+  renderedOf(context)?.motionAllow ?? [];
+
+/** The selectors a rendered layer exempts from reflow, or none. */
+const exemptOf = (context: LayerContext): readonly ExemptSelector[] =>
+  renderedOf(context)?.exempt ?? [];
+
+/** The rendered layer as the request sees it: absent or switched off means no allowlist and no exemptions. */
+const renderedOf = (context: LayerContext) => context.config.rendered;
+
 /** The colour tokens a sentinel render traces (W-42), or none, which runs the render mode. */
 const tokensOf = (context: LayerContext): readonly string[] => context.config.themes?.tokens ?? [];
 /** The request the render driver reads (WEB_TOPS.md section 7): one entry per cell of the matrix. */
@@ -53,7 +66,8 @@ export function driverRequest(
     tools: toolPackages(),
     settle,
     report,
-    exempt: context.config.rendered?.exempt ?? [],
+    motionAllow: motionAllowOf(context),
+    exempt: exemptOf(context),
     tokens: tokensOf(context),
     cells: cells.map((cell) => driverCell(origin, cell)),
   };
