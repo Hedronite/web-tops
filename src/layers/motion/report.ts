@@ -72,7 +72,9 @@ const listsOk: Guard = (value) =>
   every(value, "animations", isAnimation) && every(value, "media", isMedia);
 const shapesOk: Guard = (value) =>
   countsOk(value) && listsOk(value) && regionsOf(value) && samplesOf(value);
-const isFacts: Guard = (value) => shapesOk(value) && runningAtEndOf(value) && failureOf(value);
+const unmatchedOf: Guard = (value) => every(value, "unmatchedAllow", text);
+const isFacts: Guard = (value) =>
+  shapesOk(value) && runningAtEndOf(value) && unmatchedOf(value) && failureOf(value);
 /** A cell either carries a motion block the window wrote, or carries none at all. */
 const watchedOf: Guard = (value) => optional(value, "motion", isFacts);
 const isCell: Guard = (value) =>

@@ -753,7 +753,14 @@ async function frameOf(page, element) {
     width: Math.max(1, Math.ceil(element.box.width)),
     height: Math.max(1, Math.ceil(element.box.height)),
   };
-  return PNG.sync.read(await page.screenshot({ clip, timeout: SETTLE.timeoutMs }));
+  await adoptCaretSheet(page);
+  try {
+    return PNG.sync.read(
+      await page.screenshot({ clip, timeout: SETTLE.timeoutMs, caret: "initial" }),
+    );
+  } finally {
+    await removeCaretSheet(page);
+  }
 }
 const sameSize = (before, after) => before.width === after.width && before.height === after.height;
 const differsAt = (a, b, index) =>
@@ -824,33 +831,61 @@ async function mediaFacts(page, elements, all) {
   }
   return media;
 }
-/** Where the changed pixels lie, and the point at their centre; undefined when the frames match. */
-function changeCentre(before, after) {
-  if (!sameSize(before, after))
-    return { left: 0, top: 0, right: after.width, bottom: after.height };
-  return changedBox(before, after);
+/** The side of one cluster cell: small enough that two movers land in two clusters. */
+const CLUSTER_CELL = 24;
+/** The changed cells between two frames, by grid coordinate. */
+function changedCells(before, after) {
+  if (!sameSize(before, after)) return new Set(["0,0"]);
+  const cells = new Set();
+  for (let y = 0; y < before.height; y += 1) {
+    for (let x = 0; x < before.width; x += 1) markCell(before, after, x, y, cells);
+  }
+  return cells;
 }
-/** The box the changed pixels cover, or undefined when the frames match. */
-function changedBox(before, after) {
-  const box = {
-    left: Number.MAX_SAFE_INTEGER,
-    top: Number.MAX_SAFE_INTEGER,
-    right: -1,
-    bottom: -1,
-  };
-  for (let y = 0; y < before.height; y += 1) rowBox(before, after, y, box);
-  return box.right < 0 ? undefined : box;
+/** One pixel: its cell joins the set when the two frames differ there. */
+function markCell(before, after, x, y, cells) {
+  if (!differsAt(before.data, after.data, (y * before.width + x) * 4)) return;
+  cells.add(`${Math.floor(x / CLUSTER_CELL)},${Math.floor(y / CLUSTER_CELL)}`);
 }
-/** One row's contribution to the box. */
-function rowBox(before, after, y, box) {
-  for (let x = 0; x < before.width; x += 1) {
-    if (!differsAt(before.data, after.data, (y * before.width + x) * 4)) continue;
-    box.left = Math.min(box.left, x);
-    box.right = Math.max(box.right, x);
-    box.top = Math.min(box.top, y);
-    box.bottom = Math.max(box.bottom, y);
+/** The boxes the changed cells cover, one per connected cluster of cells. */
+function clustersOf(cells) {
+  const seen = new Set();
+  const boxes = [];
+  for (const start of cells) {
+    if (!seen.has(start)) boxes.push(growCluster(start, cells, seen));
+  }
+  return boxes;
+}
+/** One connected cluster from its first cell: the box its cells cover. */
+function growCluster(start, cells, seen) {
+  const queue = [start];
+  const box = { left: Infinity, top: Infinity, right: -1, bottom: -1 };
+  seen.add(start);
+  while (queue.length > 0) spread(queue.pop(), cells, seen, queue, box);
+  return box;
+}
+/** A cell's box, and the neighbours it adds to the queue. */
+function spread(cell, cells, seen, queue, box) {
+  const [gx, gy] = cell.split(",").map(Number);
+  box.left = Math.min(box.left, gx * CLUSTER_CELL);
+  box.top = Math.min(box.top, gy * CLUSTER_CELL);
+  box.right = Math.max(box.right, (gx + 1) * CLUSTER_CELL);
+  box.bottom = Math.max(box.bottom, (gy + 1) * CLUSTER_CELL);
+  for (const neighbour of NEIGHBOURS) {
+    const key = `${gx + neighbour[0]},${gy + neighbour[1]}`;
+    if (!cells.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    queue.push(key);
   }
 }
+const NEIGHBOURS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+/** The cluster boxes one step changed; empty when the frames match. */
+const stepBoxes = (before, after) => clustersOf(changedCells(before, after));
 /** The element at a point, named and acknowledged: the region the change is attributed to. */
 const regionAt = (page, box, motionAllow) =>
   page.evaluate(
@@ -911,8 +946,14 @@ const regionAt = (page, box, motionAllow) =>
     [box, motionAllow],
   );
 /** The whole viewport as a frame, which is the page a motion window sees. */
-const pageFrame = async (page) =>
-  PNG.sync.read(await page.screenshot({ timeout: SETTLE.timeoutMs }));
+const pageFrame = async (page) => {
+  await adoptCaretSheet(page);
+  try {
+    return PNG.sync.read(await page.screenshot({ timeout: SETTLE.timeoutMs, caret: "initial" }));
+  } finally {
+    await removeCaretSheet(page);
+  }
+};
 /** The elements that reach past the viewport, widest first, each with the exempt selector that covers it. */
 const overflowOf = async (page, exempt) =>
   page.evaluate(
@@ -984,19 +1025,39 @@ async function motionOf(page, cell, motionAllow) {
       regions,
       // Ruling B: only motion still going at the end counts.
       runningAtEnd: running.length > 0,
+      unmatchedAllow: before.unmatched,
       media,
     },
   };
 }
 /** What the window records before it samples: the animations, the rAF count and the media it will watch. */
 async function windowStart(page, motionAllow) {
+  const unmatched = await unmatchedAllow(page, motionAllow);
   return {
+    unmatched,
     animations: await animationsOf(page, motionAllow),
     raf: await page.evaluate(() => globalThis.__webtopsRaf ?? 0),
     elements: await mediaElements(page, motionAllow),
     all: await mediaOpportunities(page, motionAllow),
   };
 }
+/** The allow entries that match nothing; a selector the browser cannot parse ends the window as a failure. */
+const unmatchedAllow = (page, motionAllow) =>
+  page.evaluate((allow) => {
+    const missing = [];
+    for (const one of allow) {
+      let found;
+      try {
+        found = document.querySelector(one.selector);
+      } catch (error) {
+        throw new Error(`motion_allow selector is not a selector: ${String(error)}`, {
+          cause: error,
+        });
+      }
+      if (found === null) missing.push(one.selector);
+    }
+    return missing;
+  }, motionAllow);
 /** The window's samples, one every step: the last two decide the regions, the whole run decides pageChanged. */
 async function sampled(page) {
   const samples = [];
@@ -1020,20 +1081,29 @@ async function regionsOf(samples, page, motionAllow, runningAtEnd) {
   }
   return [...names.values()];
 }
-/** The box each step changed, in order: the last one is the step that decides whether motion is still going. */
+/** Every cluster each step changed, in order: the last step decides whether the motion is still going. */
 function changedBoxes(samples) {
   const boxes = [];
   for (let index = 1; index < samples.length; index += 1) {
-    const box = changeCentre(samples[index - 1], samples[index]);
-    if (box !== undefined) boxes.push({ box, last: index });
+    boxes.push(...stepClusters(samples, index, boxes[0]?.first));
   }
   return boxes;
 }
+/** One step's clusters, each carrying the step the motion started on. */
+function stepClusters(samples, index, started) {
+  const first = started ?? index;
+  return stepBoxes(samples[index - 1], samples[index]).map((box) => ({ box, first, last: index }));
+}
 /** The last steps of the window: a change seen inside this many is still going, however its period falls. */
-const TRAILING_STEPS = 2;
-/** Ruling B: a change that stopped before the end, with nothing running at the end, moves nothing. */
+const TRAILING_STEPS = 4;
+/**
+ * Ruling B, tightened: only motion already underway when the window opened may settle, and only when it stopped
+ * before the trailing four steps and nothing runs at the end. Motion that starts later, from no input at all, refuses.
+ */
 const settlesEarly = (boxes, runningAtEnd, steps) =>
-  !runningAtEnd && !boxes.some((one) => one.last >= steps - TRAILING_STEPS);
+  !runningAtEnd &&
+  !boxes.some((one) => one.last >= steps - TRAILING_STEPS) &&
+  boxes.every((one) => one.first <= 1);
 async function renderOnce(browser, cell, request) {
   const started = Date.now();
   const context = await browser.newContext({

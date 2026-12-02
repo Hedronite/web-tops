@@ -35,6 +35,7 @@ const watched = (changed: boolean): string =>
           samples: 11,
           regions: changed ? [{ selector: "canvas#hero", changed: true, allow: null }] : [],
           runningAtEnd: false,
+          unmatchedAllow: [],
           media: [
             {
               selector: "canvas#hero",

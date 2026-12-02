@@ -214,7 +214,7 @@ const NINE_CANVASES =
   '<!doctype html><html><body><script>for (let index = 0; index < 9; index += 1) { const canvas = document.createElement("canvas"); canvas.id = `c${index}`; canvas.width = 60; canvas.height = 20; document.body.append(canvas); const g = canvas.getContext("2d"); let tick = 0; setInterval(() => { tick += 1; g.fillStyle = tick % 2 === 0 ? "#333" : "#999"; g.fillRect(0, 0, 60, 20); }, 200); }</script></body></html>';
 /** A one-shot animation that finishes inside the window: it ends still, so it moves nothing by the end. */
 const ONE_SHOT =
-  '<!doctype html><html><head><style>@keyframes once { from { width: 40px; } to { width: 200px; } } .mover { height: 20px; background: #333; animation: once 600ms ease-out 1 800ms; }</style></head><body><div class="mover"></div></body></html>';
+  '<!doctype html><html><head><style>@keyframes once { from { width: 40px; } to { width: 200px; } } .mover { height: 20px; background: #333; } .mover.go { animation: once 1200ms ease-out 1; }</style></head><body><div class="mover" id="once"></div><script>requestAnimationFrame(() => document.getElementById("once").classList.add("go"));</script></body></html>';
 /** A webgl canvas that paints and keeps painting: its content box is the fallback painted test. */
 const WEBGL_PAINT =
   '<!doctype html><html><body><canvas id="gl" width="60" height="40"></canvas><script>const canvas = document.getElementById("gl"); const g = canvas.getContext("webgl"); let tick = 0; const draw = () => { tick += 1; g.clearColor(0.2, 0.2, 0.2, 1); g.clear(g.COLOR_BUFFER_BIT); g.enable(g.SCISSOR_TEST); g.scissor(0, 0, tick % 2 === 0 ? 20 : 40, 40); g.clearColor(0.9, 0.9, 0.9, 1); g.clear(g.COLOR_BUFFER_BIT); g.disable(g.SCISSOR_TEST); requestAnimationFrame(draw); }; requestAnimationFrame(draw);</script></body></html>';
@@ -233,6 +233,7 @@ const NO_MOTION: MotionFacts = {
   samples: 0,
   regions: [],
   runningAtEnd: false,
+  unmatchedAllow: [],
   media: [],
 };
 /** The motion blocks the rig wrote, read through the guard so a mistyped block fails here first. */

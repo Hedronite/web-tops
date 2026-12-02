@@ -1,5 +1,6 @@
 import type { RawFinding } from "../../report/findings.ts";
 import type {
+  MotionAllow,
   MotionAnimation,
   MotionCell,
   MotionFacts,
@@ -119,12 +120,13 @@ const mediaOf = (cell: MotionCell): readonly MotionMedia[] => factsOf(cell)?.med
 const windowOf = (cell: MotionCell): number => factsOf(cell)?.windowMs ?? 0;
 /** Everything a cell watched that carries an acknowledgement. */
 function ackedOnes(cell: MotionCell): readonly string[] {
-  const reasons: string[] = [];
-  for (const one of [...animationsOf(cell), ...mediaOf(cell)]) {
+  const allowed = (one: { readonly allow?: MotionAllow | null }): readonly string[] => {
     const allow = one.allow ?? null;
-    if (allow !== null) reasons.push(allow.reason);
-  }
-  return reasons;
+    return allow === null ? [] : [allow.reason];
+  };
+  return [...animationsOf(cell), ...mediaOf(cell), ...(factsOf(cell)?.regions ?? [])].flatMap(
+    allowed,
+  );
 }
 const allowedNote = (cell: MotionCell): string | undefined => {
   const count = ackedOnes(cell).length;

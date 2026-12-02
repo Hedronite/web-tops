@@ -17,6 +17,7 @@ const facts = (over: Partial<MotionFacts> = {}): MotionFacts => ({
   samples: 11,
   regions: [],
   runningAtEnd: false,
+  unmatchedAllow: [],
   media: [],
   ...over,
 });

@@ -8,6 +8,7 @@ const facts = {
   samples: 11,
   regions: [{ selector: "div.mover", changed: true, allow: null }],
   runningAtEnd: true,
+  unmatchedAllow: [],
   media: [
     {
       selector: "canvas#hero",
