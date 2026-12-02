@@ -97,12 +97,12 @@ describe("the motion judge", () => {
     });
     expect(animationAcked.verdict).toBe("pass");
   });
-  it("never passes a canvas that never painted: flat, or a loop over a flat region, is not evaluated", () => {
-    for (const media of [flat, { ...flat, changed: true }]) {
-      const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [media] }))] });
-      expect(judged.verdict).toBe("not-evaluated");
-      expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("never painted");
-    }
+  it("never passes a flat canvas, and refuses one that moved before it asks whether it painted", () => {
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [flat] }))] });
+    expect(judged.verdict).toBe("not-evaluated");
+    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("never painted");
+    // A visible change decides first: a canvas that moved is refused, painted or not.
+    expect(verdictOf(facts({ media: [{ ...flat, changed: true }] }))).toBe("refuse");
   });
   it("never passes a webgpu canvas with no adapter, and refuses real motion even beside it", () => {
     const noAdapter = { ...still, backend: "webgpu", adapter: null };
@@ -226,12 +226,12 @@ describe("the motion judge", () => {
     const looped = { ...flat, changed: true };
     const stillFlat = judgeMotion({ version: 1, cells: [cell(facts({ media: [flat] }))] });
     const loopFlat = judgeMotion({ version: 1, cells: [cell(facts({ media: [looped] }))] });
+    expect(verdictOf(facts({ media: [looped] }))).toBe("refuse");
     expect(stillFlat.verdict === "not-evaluated" ? stillFlat.reason : "").toContain(
       "its region is flat",
     );
-    expect(loopFlat.verdict === "not-evaluated" ? loopFlat.reason : "").toContain(
-      "its loop runs over a region that stays flat",
-    );
+    // The loop moved, so the change decides and the unpainted note never gets the last word.
+    expect(loopFlat.verdict).toBe("refuse");
   });
   it("counts a rAF loop as explanation, with no change in the pixels", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(facts({ raf: 3, regions: [] }))] });

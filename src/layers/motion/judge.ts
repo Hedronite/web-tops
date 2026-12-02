@@ -62,7 +62,7 @@ function mediaBreaks(
   media: MotionMedia,
   windowMs: number,
 ): readonly RawFinding[] {
-  const moves = media.changed && !acked(media.allow) && unjudgeable(media) === undefined;
+  const moves = media.changed && !acked(media.allow);
   if (!moves) return [];
   return [
     refusal(

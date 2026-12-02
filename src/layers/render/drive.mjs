@@ -56,6 +56,19 @@ const BLANK_CANVAS = () => {
   };
   globalThis.__webtopsDrawCount = (node) => globalThis.__webtopsDrawMap?.get(node) ?? 0;
   globalThis.__webtopsAdapterOf = (node) => globalThis.__webtopsAdapters?.get(node) ?? null;
+  const callIf = (helper, node) => (typeof helper === "function" ? helper(node) : null);
+  globalThis.__webtopsVideoState = (node) => ({
+    kind: "video",
+    painted: true,
+    moved: !node.paused && !node.ended,
+    clock: node.currentTime,
+  });
+  globalThis.__webtopsCanvasState = (node) => {
+    const pixels = callIf(globalThis.__webtopsPixels, node);
+    const draws = callIf(globalThis.__webtopsDrawCount, node);
+    return { kind: "canvas", painted: drew(draws, pixels), draws, pixels };
+  };
+  const drew = (draws, pixels) => (draws === null ? pixels !== null : draws > 0);
 };
 const CONTEXT_RECORDER = () => {
   const canvas = globalThis.HTMLCanvasElement.prototype;
@@ -826,11 +839,10 @@ const paintedByPixels = (page, index) =>
     if (node === undefined || node.tagName !== "CANVAS") return null;
     return globalThis.__webtopsTwoDimensional(node);
   }, index);
-/** One watched element: painted by its pixels or its content box, changed across the window, adapter if webgpu. */
-async function mediaFact(page, element, samples, started) {
-  const clip = element.contentBox ?? element.box;
-  const crop = viewportClip(clip, records(samples));
-  if (crop === undefined) return offscreenFact(page, element, started);
+/** One watched element: read where the viewport shows it, by its own kind where it does not. */
+async function mediaFact(page, element, samples, states) {
+  const crop = viewportClip(element.contentBox ?? element.box, samples.at(0));
+  if (crop === undefined) return offscreenFact(page, element, states);
   const crops = samples.map((frame) => cropOf(frame, crop));
   const backend = await backendNow(page, element);
   return {
@@ -843,10 +855,9 @@ async function mediaFact(page, element, samples, started) {
     changed: crops.some((frame, at) => at > 0 && changedPixels(crops[at - 1], frame) > 0),
   };
 }
-/** The size of the viewport the samples were taken in. */
-const records = (samples) => samples.at(0) ?? { width: 0, height: 0 };
 /** The part of a box the viewport shows, or undefined when the element is entirely off screen. */
 function viewportClip(box, frame) {
+  if (frame === undefined) return undefined;
   const left = Math.max(0, Math.floor(box.x));
   const top = Math.max(0, Math.floor(box.y));
   const right = Math.min(frame.width, Math.ceil(box.x + box.width));
@@ -854,23 +865,6 @@ function viewportClip(box, frame) {
   return right - left < 1 || bottom - top < 1
     ? undefined
     : { x: left, y: top, width: right - left, height: bottom - top };
-}
-/** An element the viewport never shows: its motion is read by its own kind, and no screenshot is taken of it. */
-async function offscreenFact(page, element, started) {
-  const backend = await backendNow(page, element);
-  const adapter = await adapterNow(page, element, backend);
-  const now = await offscreenState(page, element);
-  const moved = offscreenMoved(started?.offscreen?.[element.index], now, backend);
-  return {
-    selector: element.selector,
-    kind: element.kind,
-    backend,
-    adapter,
-    allow: element.allow,
-    offscreen: true,
-    painted: now.painted,
-    changed: moved,
-  };
 }
 /** A viewport frame cropped to a clip, so media is compared without another screenshot. */
 function cropOf(frame, clip) {
@@ -899,73 +893,65 @@ async function adapterNow(page, element, backend) {
     ? null
     : { vendor: own.vendor, architecture: own.renderer, description: null };
 }
-/** What an off-screen element says about itself: its pixels, its video clock, or its draw count. */
-const offscreenState = (page, element) =>
-  page.evaluate((at) => {
-    const node = [...document.querySelectorAll("canvas, video")][at];
-    if (node === undefined) return { kind: "none", painted: false, moved: false };
-    return node.tagName === "VIDEO" ? videoState(node) : canvasState(node);
-  }, element.index);
-/** A video's own clock: whether it is playing, and where it sits. */
-const videoState = (node) => ({
-  kind: "video",
-  painted: node.readyState > 0,
-  moved: !node.paused && !node.ended,
-  clock: node.currentTime,
-});
-/** A canvas off screen: its pixels when they can be read, its draw count always. */
-const canvasState = (node) => {
-  const read = readCanvas(node);
-  return { kind: "canvas", painted: drewAnything(read.draws, read.pixels), ...read };
-};
-/** What a canvas can say off screen: its pixels where readable, its draw count always. */
-function readCanvas(node) {
-  return {
-    pixels: asCall(globalThis.__webtopsPixels, node),
-    draws: asCall(globalThis.__webtopsDrawCount, node),
-  };
-}
-/** A page helper's answer for a node, or null when the page has none. */
-const asCall = (helper, node) => (typeof helper === "function" ? helper(node) : null);
-/** Painted when it drew at least once, or when its pixels can be read at all. */
-const drewAnything = (draws, pixels) => (draws === null ? pixels !== null : draws > 0);
-/** Whether an off-screen element moved across the window, by the one reading its kind offers. */
-function offscreenMoved(before, now, backend) {
-  if (before === undefined) return false;
-  return now.kind === "video" ? videoMoved(before, now) : canvasMoved(before, now, backend);
-}
-/** A video moved when it is playing, or its clock stepped. */
-const videoMoved = (before, now) => now.moved || now.clock !== before.clock;
-/** A canvas moved by the reading its backend offers. */
-const canvasMoved = (before, now, backend) =>
-  backend === "2d" ? pixelsMoved(before, now) : drawsMoved(before, now);
-/** A 2d canvas moved when its own pixels differ from the window's start. */
-const pixelsMoved = (before, now) => now.pixels !== null && now.pixels !== before.pixels;
-/** Any other canvas moved when it drew more during the window. */
-const drawsMoved = (before, now) => now.draws !== null && now.draws > (before.draws ?? 0);
-/** Painted: the pixels say so for a 2d canvas, else the content frame holds more than one colour. */
+/** Painted: a 2d canvas by its pixels, any other by the content frame holding more than one colour. */
 async function paintedOf(page, element, frame) {
   const pixels = await paintedByPixels(page, element.index);
   return pixels === null ? frame !== undefined && paintedFrame(frame) : pixels;
 }
-/** One media fact per element: painted, changed across the window, and the adapter a webgpu canvas got. */
-async function mediaFacts(page, elements, all, samples, started) {
-  const media = [];
-  for (const element of elements) media.push(await mediaFact(page, element, samples, started));
-  for (const beyond of all.slice(elements.length)) {
-    media.push({
-      selector: beyond.selector,
-      kind: beyond.kind,
-      backend: beyond.backend,
-      adapter: null,
-      allow: beyond.allow,
-      painted: false,
-      changed: false,
-      capped: true,
-    });
+/** An element the viewport never shows: read by its own kind across the window, never cropped. */
+async function offscreenFact(page, element, states) {
+  const backend = await backendNow(page, element);
+  const adapter = await adapterNow(page, element, backend);
+  const series = states.map((one) => one[element.index]).filter((one) => one !== undefined);
+  return offscreenByKind(element, backend, adapter, series);
+}
+/** A video passes unless it plays or its clock steps; a canvas is read by its pixels or its draw count. */
+function offscreenByKind(element, backend, adapter, series) {
+  const base = {
+    selector: element.selector,
+    kind: element.kind,
+    backend,
+    adapter,
+    allow: element.allow,
+    offscreen: true,
+  };
+  const last = series.at(-1);
+  if (last === undefined) return { ...base, painted: false, changed: false };
+  if (last.kind === "video") return { ...base, painted: true, changed: videoRan(series) };
+  return { ...base, ...canvasRan(series, backend) };
+}
+/** A video ran when it played at any sample, or its clock stepped. */
+const videoRan = (series) =>
+  series.some((one, at) => one.moved === true || (at > 0 && one.clock !== series[at - 1].clock));
+/** A 2d canvas ran when its pixels stepped; any other canvas ran when it drew more. */
+function canvasRan(series, backend) {
+  if (backend !== "2d") {
+    const draws = series.map((one) => one.draws ?? 0);
+    return { painted: draws.at(-1) > 0, changed: draws.at(-1) > draws[0] };
   }
+  const pixels = series.map((one) => one.pixels);
+  return { painted: pixels.some((one) => one !== null), changed: stepped(pixels) };
+}
+/** Whether any consecutive reading differs. */
+const stepped = (list) => list.some((one, at) => at > 0 && one !== list[at - 1]);
+/** One fact per watched element, and one for every canvas past the cap, which is named and not watched. */
+async function mediaFacts(page, elements, all, samples, states) {
+  const media = [];
+  for (const element of elements) media.push(await mediaFact(page, element, samples, states));
+  for (const beyond of all.slice(elements.length)) media.push(cappedFact(beyond));
   return media;
 }
+/** A canvas past the cap: named, never watched, never silently dropped. */
+const cappedFact = (beyond) => ({
+  selector: beyond.selector,
+  kind: beyond.kind,
+  backend: beyond.backend,
+  adapter: null,
+  allow: beyond.allow,
+  painted: false,
+  changed: false,
+  capped: true,
+});
 /** The side of one cluster cell: the grid decides what touches what, never what a box is. */
 const CLUSTER_CELL = 24;
 /** The changed cells between two frames, each with the exact extents of the pixels it saw. */
@@ -1104,7 +1090,7 @@ async function motionFacts(page, cell, motionAllow) {
 async function motionOf(page, cell, motionAllow) {
   if (!cell.reducedMotion) return {};
   const before = await windowStart(page, motionAllow);
-  const { frames: samples, layouts } = await sampled(page, motionAllow);
+  const { frames: samples, layouts, states } = await sampled(page, motionAllow);
   const rafAfter = await page.evaluate(() => globalThis.__webtopsRaf ?? 0);
   const running = await animationsOf(page, motionAllow);
   const regions = regionsOf(
@@ -1114,7 +1100,7 @@ async function motionOf(page, cell, motionAllow) {
     running.length > 0,
     scaleOf(samples, before.viewport),
   );
-  const media = await mediaFacts(page, before.elements, before.all, samples, before);
+  const media = await mediaFacts(page, before.elements, before.all, samples, states);
   return {
     motion: {
       windowMs: MOTION_WINDOW_MS,
@@ -1196,13 +1182,24 @@ const layoutOf = (page, motionAllow) =>
 async function sampled(page, motionAllow) {
   const frames = [];
   const layouts = [];
+  const states = [];
   for (let index = 0; index < MOTION_SAMPLES; index += 1) {
     frames.push(await pageFrame(page));
     layouts.push(await layoutOf(page, motionAllow));
+    states.push(await mediaStates(page));
     if (index < MOTION_SAMPLES - 1) await sleep(MOTION_STEP_MS);
   }
-  return { frames, layouts };
+  return { frames, layouts, states };
 }
+/** Every canvas and video's own reading, in page order: the series an off-screen element is judged on. */
+const mediaStates = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("canvas, video")].map((node) =>
+      node.tagName === "VIDEO"
+        ? globalThis.__webtopsVideoState(node)
+        : globalThis.__webtopsCanvasState(node),
+    ),
+  );
 /**
  * The regions the window changed. Every step is compared, so a slow step cannot hide between two samples, and the
  * last step is what decides whether the motion is still going: a change that stopped before the end moves nothing.

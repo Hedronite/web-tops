@@ -261,6 +261,14 @@ const verdictsOf = (blocks: readonly MotionFacts[]): readonly string[] =>
         cells: [{ route: "/", width: 640, status: 200, agreed: true, reducedMotion: true, motion }],
       }).verdict,
   );
+/** The verdicts of an off-screen video and canvas, or empty slots when a window failed before writing a block. */
+const offscreenVerdicts = (
+  video: MotionFacts | undefined,
+  canvas: MotionFacts | undefined,
+): readonly (readonly string[])[] => [
+  video === undefined ? [] : verdictsOf([video]),
+  canvas === undefined ? [] : verdictsOf([canvas]),
+];
 const motionBlocks = (report: unknown): readonly MotionFacts[] =>
   isMotionReport(report)
     ? report.cells.flatMap((cell) => (cell.motion === undefined ? [] : [cell.motion]))
@@ -623,6 +631,16 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(capped).toContain("canvas#c8");
     // Eight canvases visibly change, so the verdict is refuse; c8 is named in the block, never dropped.
     expect(verdictsOf([first])).toEqual(["refuse"]);
+  }, 240_000);
+  it("reads an element the viewport never shows by its own kind", async () => {
+    const run = await drive([
+      { route: "/offscreen-video", width: 640, height: 480, reducedMotion: true },
+      { route: "/offscreen-canvas", width: 640, height: 480, reducedMotion: true },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    const [video, canvas] = motionBlocks(report);
+    expect(offscreenVerdicts(video, canvas)).toEqual([["pass"], ["refuse"]]);
   }, 240_000);
   it("names two movers by their own elements, not the page", async () => {
     const run = await drive([
