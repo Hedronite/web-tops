@@ -54,7 +54,7 @@ const BLANK_CANVAS = () => {
       return null;
     }
   };
-  globalThis.__webtopsDrawCount = (node) => globalThis.__webtopsDrawMap?.get(node) ?? 0;
+  globalThis.__webtopsDrawCount = (node) => globalThis.__webtopsDrawMap?.get(node) ?? null;
   globalThis.__webtopsAdapterOf = (node) => globalThis.__webtopsAdapters?.get(node) ?? null;
   const callIf = (helper, node) => (typeof helper === "function" ? helper(node) : null);
   globalThis.__webtopsVideoState = (node) => ({
@@ -107,6 +107,7 @@ const CONTEXT_RECORDER = () => {
     context.getParameter(fallback) ??
     null;
   const recordWebgl = (context, node) => {
+    draws.set(node, 0);
     for (const name of DRAW_CALLS) wrapDraw(context, name, node);
     const info = context.getExtension("WEBGL_debug_renderer_info");
     adapters.set(node, {
@@ -906,6 +907,7 @@ async function adapterNow(page, element, backend) {
 }
 /** Painted: a 2d canvas by its pixels, any other by the content frame holding more than one colour. */
 async function paintedOf(page, element, frame) {
+  if (element.kind === "video") return true;
   const pixels = await paintedByPixels(page, element.index);
   if (pixels !== null) return pixels;
   return drawnAndColoured(frame, await drawCountOf(page, element));
@@ -953,7 +955,8 @@ function canvasRan(series, backend) {
     return { painted: draws.at(-1) > 0, changed: draws.at(-1) > draws[0] };
   }
   const pixels = series.map((one) => one.pixels);
-  return { painted: pixels.some((one) => one !== null), changed: stepped(pixels) };
+  const shown = series.some((one) => one.painted === true);
+  return { painted: shown, changed: stepped(pixels) };
 }
 /** Whether any consecutive reading differs. */
 const stepped = (list) => list.some((one, at) => at > 0 && one !== list[at - 1]);
