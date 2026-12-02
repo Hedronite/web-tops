@@ -88,8 +88,12 @@ describe("G5: a theme colour parses the way the browser computes it", () => {
     expect(contrast(colour("#fff"), colour("#fff"))).toBe(1);
   });
   it("composites a channel that carries the ink, not only a channel that is zero", () => {
-    const landed = over(colour("rgba(255, 0, 0, 0.5)"), colour("#000"));
-    expect([byte(landed.r), byte(landed.g), byte(landed.b)]).toEqual([128, 0, 0]);
+    const red = over(colour("rgba(255, 0, 0, 0.5)"), colour("#000"));
+    expect([byte(red.r), byte(red.g), byte(red.b)]).toEqual([128, 0, 0]);
+    const green = over(colour("rgba(0, 255, 0, 0.5)"), colour("#000"));
+    expect([byte(green.r), byte(green.g), byte(green.b)]).toEqual([0, 128, 0]);
+    const blue = over(colour("rgba(0, 0, 255, 0.5)"), colour("#000"));
+    expect([byte(blue.r), byte(blue.g), byte(blue.b)]).toEqual([0, 0, 128]);
   });
   it("takes the linear leg at exactly the transfer threshold, in IEEE-754", () => {
     // The two legs differ by about 2.3e-9 at 0.04045; an exact double pins the linear one.
