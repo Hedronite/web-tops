@@ -66,9 +66,14 @@ const BLANK_CANVAS = () => {
   globalThis.__webtopsCanvasState = (node) => {
     const pixels = callIf(globalThis.__webtopsPixels, node);
     const draws = callIf(globalThis.__webtopsDrawCount, node);
-    return { kind: "canvas", painted: drew(draws, pixels), draws, pixels };
+    const shown = callIf(globalThis.__webtopsTwoDimensional, node);
+    return {
+      kind: "canvas",
+      painted: shown === null ? draws !== null && draws > 0 : shown,
+      draws,
+      pixels,
+    };
   };
-  const drew = (draws, pixels) => (draws === null ? pixels !== null : draws > 0);
 };
 const CONTEXT_RECORDER = () => {
   const canvas = globalThis.HTMLCanvasElement.prototype;
@@ -89,11 +94,11 @@ const CONTEXT_RECORDER = () => {
     "multiDrawArraysWEBGL",
     "multiDrawElementsWEBGL",
   ];
-  const wrapDraw = (context, name) => {
+  const wrapDraw = (context, name, node) => {
     const call = context[name];
     if (typeof call !== "function") return;
     context[name] = function counted(...args) {
-      draws.set(context, (draws.get(context) ?? 0) + 1);
+      draws.set(node, (draws.get(node) ?? 0) + 1);
       return call.apply(this, args);
     };
   };
@@ -102,7 +107,7 @@ const CONTEXT_RECORDER = () => {
     context.getParameter(fallback) ??
     null;
   const recordWebgl = (context, node) => {
-    for (const name of DRAW_CALLS) wrapDraw(context, name);
+    for (const name of DRAW_CALLS) wrapDraw(context, name, node);
     const info = context.getExtension("WEBGL_debug_renderer_info");
     adapters.set(node, {
       vendor: unmasked(context, info, "UNMASKED_VENDOR_WEBGL", context.VENDOR),
@@ -705,7 +710,7 @@ const animationsOf = (page, motionAllow) =>
     const entryOf = (element) =>
       element == null || typeof element.matches !== "function"
         ? undefined
-        : allow.find((one) => element.matches(one.selector));
+        : allow.find((one) => element.closest(one.selector) !== null);
     const allowed = (element) => {
       const entry = entryOf(element);
       if (entry === undefined) return null;
@@ -771,12 +776,18 @@ const mediaElements = (page, motionAllow) =>
         .map((element, index) => {
           const box = element.getBoundingClientRect();
           const content = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          const inset = (side) =>
+            Number.parseFloat(style[`border${side}Width`]) +
+            Number.parseFloat(style[`padding${side}`]);
+          const leftEdge = content.x + inset("Left");
+          const topEdge = content.y + inset("Top");
           return {
             contentBox: {
-              x: content.x,
-              y: content.y,
-              width: content.width,
-              height: content.height,
+              x: leftEdge,
+              y: topEdge,
+              width: Math.max(0, content.right - inset("Right") - leftEdge),
+              height: Math.max(0, content.bottom - inset("Bottom") - topEdge),
             },
             index,
             selector: nameOf(element),
@@ -858,10 +869,10 @@ async function mediaFact(page, element, samples, states) {
 /** The part of a box the viewport shows, or undefined when the element is entirely off screen. */
 function viewportClip(box, frame) {
   if (frame === undefined) return undefined;
-  const left = Math.max(0, Math.floor(box.x));
-  const top = Math.max(0, Math.floor(box.y));
-  const right = Math.min(frame.width, Math.ceil(box.x + box.width));
-  const bottom = Math.min(frame.height, Math.ceil(box.y + box.height));
+  const left = Math.max(0, Math.ceil(box.x));
+  const top = Math.max(0, Math.ceil(box.y));
+  const right = Math.min(frame.width, Math.floor(box.x + box.width));
+  const bottom = Math.min(frame.height, Math.floor(box.y + box.height));
   return right - left < 1 || bottom - top < 1
     ? undefined
     : { x: left, y: top, width: right - left, height: bottom - top };
@@ -896,8 +907,20 @@ async function adapterNow(page, element, backend) {
 /** Painted: a 2d canvas by its pixels, any other by the content frame holding more than one colour. */
 async function paintedOf(page, element, frame) {
   const pixels = await paintedByPixels(page, element.index);
-  return pixels === null ? frame !== undefined && paintedFrame(frame) : pixels;
+  if (pixels !== null) return pixels;
+  return drawnAndColoured(frame, await drawCountOf(page, element));
 }
+/** A frame counts as painted when it holds more than one colour, and a webgl canvas only after it drew. */
+const drawnAndColoured = (frame, draws) => {
+  const coloured = frame !== undefined && paintedFrame(frame);
+  return draws === null ? coloured : draws > 0 && coloured;
+};
+/** How many draw calls the page's own context made on this element, or null when it is not a webgl canvas. */
+const drawCountOf = (page, element) =>
+  page.evaluate((at) => {
+    const node = [...document.querySelectorAll("canvas, video")][at];
+    return node === undefined ? null : (globalThis.__webtopsDrawCount?.(node) ?? null);
+  }, element.index);
 /** An element the viewport never shows: read by its own kind across the window, never cropped. */
 async function offscreenFact(page, element, states) {
   const backend = await backendNow(page, element);
@@ -1169,11 +1192,12 @@ const layoutOf = (page, motionAllow) =>
         box: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
       });
     };
+    const walk = (element) => {
+      if (element !== document.documentElement && element !== document.body) record(element);
+      if (element.shadowRoot !== null) visit(element.shadowRoot);
+    };
     const visit = (root) => {
-      for (const element of root.querySelectorAll("*")) {
-        record(element);
-        if (element.shadowRoot !== null) visit(element.shadowRoot);
-      }
+      for (const element of root.querySelectorAll("*")) walk(element);
     };
     visit(document);
     return entries;
@@ -1184,6 +1208,7 @@ async function sampled(page, motionAllow) {
   const layouts = [];
   const states = [];
   for (let index = 0; index < MOTION_SAMPLES; index += 1) {
+    layouts.push(await layoutOf(page, motionAllow));
     frames.push(await pageFrame(page));
     layouts.push(await layoutOf(page, motionAllow));
     states.push(await mediaStates(page));
@@ -1218,15 +1243,34 @@ function regionsOf(samples, layouts, motionAllow, runningAtEnd, scale) {
 /** The smallest element whose box, in either frame of the step, holds the cluster within four pixels. */
 function attributeCluster(box, step, layouts, scale) {
   const scaled = scaleBox(box, scale);
-  const holders = [...coverageOf(layouts, step).values()].filter((one) => holds(one.box, scaled));
-  if (holders.length === 0) return { selector: "body", changed: true, allow: null };
+  const coverage = [...coverageOf(layouts, step).values()];
+  const holders = coverage.filter((one) => holds(one.box, scaled));
+  if (holders.length === 0) return overlapped(coverage, scaled);
   const smallest = holders.sort((one, other) => area(one.box) - area(other.box))[0];
   return { selector: smallest.selector, changed: true, allow: smallest.allow };
 }
+/** The four layouts that bracket a step: both sides of the frame before it and both sides of the frame. */
+function framesAround(layouts, step) {
+  const at = (index) => layouts[index] ?? [];
+  return [...at(step * 2 - 2), ...at(step * 2 - 1), ...at(step * 2), ...at(step * 2 + 1)];
+}
+/** The smallest non-root element whose box overlaps the cluster, or the page when none does. */
+function overlapped(coverage, box) {
+  const sharing = coverage.filter((one) => overlaps(one.box, box));
+  if (sharing.length === 0) return { selector: "body", changed: true, allow: null };
+  const smallest = sharing.sort((one, other) => area(one.box) - area(other.box))[0];
+  return { selector: smallest.selector, changed: true, allow: smallest.allow };
+}
+/** Whether two boxes share any area. */
+const overlaps = (rect, box) => across(rect, box) && down(rect, box);
+/** Their horizontal spans intersect. */
+const across = (rect, box) => rect.left < box.right && rect.right > box.left;
+/** Their vertical spans intersect. */
+const down = (rect, box) => rect.top < box.bottom && rect.bottom > box.top;
 /** One entry per element, its box the union of the boxes it held in either frame of the step. */
 function coverageOf(layouts, step) {
   const coverage = new Map();
-  for (const one of [...(layouts[step - 1] ?? []), ...(layouts[step] ?? [])]) {
+  for (const one of framesAround(layouts, step)) {
     coverage.set(one.selector, mergeOne(coverage.get(one.selector), one));
   }
   return coverage;
@@ -1251,7 +1295,7 @@ const holds = (rect, box) =>
   rect.right >= box.right - CLUSTER_TOLERANCE &&
   rect.bottom >= box.bottom - CLUSTER_TOLERANCE;
 /** The tolerance a cluster is attributed with, in CSS pixels. */
-const CLUSTER_TOLERANCE = 4;
+const CLUSTER_TOLERANCE = 6;
 /** The area a rect covers, which decides the smallest holder. */
 const area = (rect) => Math.max(0, rect.right - rect.left) * Math.max(0, rect.bottom - rect.top);
 /** Screenshot pixels to CSS pixels: one to one unless the device pixel ratio differs. */
