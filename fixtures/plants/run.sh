@@ -8,7 +8,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-ALL="w20-invalid-html broken-link w29-page-script a11y-contrast-target"
+ALL="w20-invalid-html broken-link w29-page-script a11y-contrast-target w42-contrast w43-motion w45-focus w46-reflow"
 
 # plant -> the example it is laid over | the laws the gate must refuse, and no other | a rule gate 6 must fail
 plant() {
@@ -18,6 +18,11 @@ plant() {
     w29-page-script) echo "astro-site|W-29|W-29" ;;
     # W-22 reads axe on built pages too (section 8.2), so it is refused beside W-21.
     a11y-contrast-target) echo "web-app|W-21 W-22 W-44|axe:target-size" ;;
+    # The M5 plants: each is a defect the render rig sees, so the law is refused beside the reader's own rule.
+    w42-contrast) echo "astro-site|W-42|contrast" ;;
+    w43-motion) echo "astro-site|W-43|motion" ;;
+    w45-focus) echo "astro-site|W-45|visible-focus" ;;
+    w46-reflow) echo "astro-site|W-46|no-horizontal-scroll" ;;
     *) echo "unknown plant: $1 (one of: $ALL)" >&2; return 2 ;;
   esac
 }

@@ -1,0 +1,34 @@
+diff --git a/examples/astro-site/src/pages/index.astro b/examples/astro-site/src/pages/index.astro
+index b90f6bc..7b467c0 100644
+--- a/examples/astro-site/src/pages/index.astro
++++ b/examples/astro-site/src/pages/index.astro
+@@ -12,3 +12,5 @@ import Base from "../layouts/Base.astro";
+     <a href="/guides/#start">first guide</a>.
+   </p>
+ </Base>
++
++  <span class="planted-spinner">working</span>
+diff --git a/examples/astro-site/src/styles/global.css b/examples/astro-site/src/styles/global.css
+index e7bf2e0..e9bbec6 100644
+--- a/examples/astro-site/src/styles/global.css
++++ b/examples/astro-site/src/styles/global.css
+@@ -31,3 +31,19 @@
+ }
+ 
+ @custom-variant current (&[aria-current="page"]);
++
++
++/* The planted W-43 defect: a loop that keeps running when reduced motion is asked for. */
++@keyframes planted-spin {
++  from {
++    transform: rotate(0deg);
++  }
++  to {
++    transform: rotate(20deg);
++  }
++}
++
++.planted-spinner {
++  display: inline-block;
++  animation: planted-spin 1s linear infinite;
++}
