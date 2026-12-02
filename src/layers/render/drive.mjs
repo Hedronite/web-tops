@@ -1093,6 +1093,148 @@ const overflowOf = async (page, exempt) =>
 
 /** The motion W-43 watches, on a cell rendered with reduce emulated: animations, rAF, and media frames. */
 /** The motion block of a cell, or the failure it ended on: any throw in the window is that cell's motion failure. */
+/** The sentinel colour the trace paints a token with: a value no page paints by accident (W-42). */
+const sentinelFor = (index) =>
+  `rgb(${String(13 + index)}, ${String(7 + index * 3)}, ${String(211 - index)})`;
+/** The pairs and unattributed places the page carries, read in the page itself. */
+const contrastInPage = (page, sentinels, mode) =>
+  page.evaluate(
+    ([painted, run]) => {
+      const g = globalThis;
+      const rgb = (value) => value.replace(/\s+/gu, " ").trim();
+      const label = (element) => {
+        const id = element.id === "" ? "" : `#${element.id}`;
+        const classes =
+          element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+        return `${element.tagName.toLowerCase()}${id}${classes}`;
+      };
+      const tokenOf = (colour) => {
+        const found = painted.find((one) => rgb(one.colour) === rgb(colour));
+        return found === undefined ? undefined : found.token;
+      };
+      /** The nearest painted background, or why it cannot be attributed. */
+      /** What one node's background says: a colour to stop at, a reason, or nothing to decide here. */
+      const paintOf = (style) => {
+        if (style.backgroundImage !== "none")
+          return { why: "background is a gradient or an image" };
+        if (style.mixBlendMode !== "normal")
+          return { why: `background uses blend mode ${style.mixBlendMode}` };
+        const clear = /rgba\([^)]*,\s*0(?:\.\d+)?\)$/u.test(style.backgroundColor);
+        return clear ? undefined : { colour: rgb(style.backgroundColor) };
+      };
+      const backgroundOf = (element) => {
+        let node = element;
+        while (node !== null) {
+          const paint = paintOf(g.getComputedStyle(node));
+          if (paint !== undefined) return paint;
+          node = node.parentElement;
+        }
+        return { colour: "rgb(255, 255, 255)" };
+      };
+      /** The ring or boundary an element paints: outline first, then a box shadow, then a border. */
+      const outlined = (style) =>
+        style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0;
+      const bordered = (style) => style.borderTopWidth !== "0px" && style.borderTopStyle !== "none";
+      const ringOf = (style) => {
+        if (outlined(style)) return { kind: "ring", colour: rgb(style.outlineColor) };
+        return shadowOrBorder(style);
+      };
+      const shadowOrBorder = (style) => {
+        const shadow = /rgba?\([^)]+\)/u.exec(style.boxShadow);
+        if (shadow !== null) return { kind: "ring", colour: rgb(shadow[0]) };
+        return bordered(style) ? { kind: "ui", colour: rgb(style.borderTopColor) } : undefined;
+      };
+      /** One pair for an element, or the reason it cannot be attributed. */
+      const attributed = (element, kind, colour, large, back) => {
+        const one = {
+          selector: label(element),
+          kind,
+          foreground: colour,
+          background: back.colour,
+          large,
+        };
+        const token = tokenOf(colour);
+        return { pair: token === undefined ? one : { ...one, token } };
+      };
+      const pairOf = (element, kind, colour, large) => {
+        const back = backgroundOf(element);
+        return back.why === undefined
+          ? attributed(element, kind, colour, large, back)
+          : { why: back.why, selector: label(element) };
+      };
+      const textElements = () => {
+        const found = [];
+        const walker = g.document.createTreeWalker(g.document.body, g.NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          if (walker.currentNode.textContent.trim() !== "")
+            found.push(walker.currentNode.parentElement);
+        }
+        return found.slice(0, 400);
+      };
+      const textPair = (element) => {
+        const style = g.getComputedStyle(element);
+        const size = Number.parseFloat(style.fontSize);
+        const weight = Number.parseInt(style.fontWeight, 10);
+        return pairOf(
+          element,
+          "text",
+          rgb(style.color),
+          size >= 24 || (size >= 18.66 && weight >= 700),
+        );
+      };
+      const ringedPair = (element) => {
+        const style = g.getComputedStyle(element);
+        const ring = ringOf(style);
+        return ring === undefined ? undefined : pairOf(element, ring.kind, ring.colour, false);
+      };
+      const pairsOf = (results) =>
+        results.flatMap((one) => (one === undefined || one.pair === undefined ? [] : [one.pair]));
+      const whysOf = (results) =>
+        results.flatMap((one) =>
+          one === undefined || one.why === undefined
+            ? []
+            : [{ selector: one.selector, reason: one.why }],
+        );
+      const collect = (results) => ({ pairs: pairsOf(results), unattributed: whysOf(results) });
+      const text = collect(textElements().map(textPair));
+      const rings = collect(
+        [...g.document.querySelectorAll("body *")].slice(0, 400).map(ringedPair),
+      );
+      return {
+        mode: run,
+        pairs: [...text.pairs, ...rings.pairs],
+        unattributed: [...text.unattributed, ...rings.unattributed],
+      };
+    },
+    [sentinels, mode],
+  );
+/**
+ * The contrast trace (WEB_TOPS.md sections 7 and 9): every text node, focus ring and UI boundary with the nearest painted
+ * background behind it, each attributed to the token it was painted with when tokens are declared.
+ */
+/** The tokens a request asks the trace to paint, or none, which runs the render mode. */
+const tokensOf = (request) => request.tokens ?? [];
+async function contrastOf(page, cell, tokens) {
+  const sentinels = tokens.map((token, index) => ({ token, colour: sentinelFor(index) }));
+  if (sentinels.length > 0) {
+    const css = sentinels.map(({ token, colour }) => `${token}: ${colour} !important;`).join("\n");
+    await page.addStyleTag({ content: `:root { ${css} }` });
+  }
+  const theme = cell.theme === null ? "default" : cell.theme.scheme;
+  const clause = (one) => ({ ...one, theme, route: cell.route });
+  const measured = await contrastInPage(
+    page,
+    sentinels,
+    sentinels.length > 0 ? "sentinel" : "render",
+  );
+  return {
+    contrast: {
+      mode: measured.mode,
+      pairs: measured.pairs.map(clause),
+      unattributed: measured.unattributed.map(clause),
+    },
+  };
+}
 async function motionFacts(page, cell, motionAllow) {
   try {
     return await motionOf(page, cell, motionAllow);
@@ -1370,6 +1512,8 @@ async function renderOnce(browser, cell, request) {
       facts,
       ...(await focusOf(page, cell)),
       ...(await motionFacts(page, cell, request.motionAllow)),
+      // W-42's trace runs last, so its sentinels never reach the motion window or the focus walk.
+      ...(await contrastOf(page, cell, tokensOf(request))),
     };
   } catch (error) {
     return {
