@@ -1164,6 +1164,7 @@ const contrastInPage = (page, sentinels, mode) =>
       };
       const textElements = () => {
         const found = [];
+        if (g.document.body === null) return found;
         const walker = g.document.createTreeWalker(g.document.body, g.NodeFilter.SHOW_TEXT);
         while (walker.nextNode()) {
           if (walker.currentNode.textContent.trim() !== "")
@@ -1512,8 +1513,9 @@ async function renderOnce(browser, cell, request) {
       facts,
       ...(await focusOf(page, cell)),
       ...(await motionFacts(page, cell, request.motionAllow)),
-      // W-42's trace runs last, so its sentinels never reach the motion window or the focus walk.
-      ...(await contrastOf(page, cell, tokensOf(request))),
+      // W-42's trace runs last, so its sentinels never reach the motion window or the focus walk. A reduced
+      // motion cell is read by the motion window alone; the trace belongs to the theme cells.
+      ...(cell.reducedMotion ? {} : await contrastOf(page, cell, tokensOf(request))),
     };
   } catch (error) {
     return {
@@ -1549,10 +1551,11 @@ function disagreement(facts) {
   return `its two renders disagree (${diffs.length === 0 ? "fonts or network differed" : diffs.join(", ")})`;
 }
 
-/** What one render saw per cell rather than per render: the keyboard walk and the motion window. */
+/** What one render saw per cell rather than per render: the keyboard walk, the motion window and the contrast trace. */
 const singlesOf = (render) => ({
   ...(render.focus === undefined ? {} : { focus: render.focus }),
   ...(render.motion === undefined ? {} : { motion: render.motion }),
+  ...(render.contrast === undefined ? {} : { contrast: render.contrast }),
 });
 /** One cell: two renders, whether they agree, and the full facts either way. */
 async function renderCell(browser, cell, origin) {
