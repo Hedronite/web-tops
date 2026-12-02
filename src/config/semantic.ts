@@ -6,6 +6,7 @@ import { readProject } from "./project.ts";
 import { LAYER_IDS } from "./report.ts";
 import { checkLimits, checkSkipPrivate } from "./semantic-profile.ts";
 import type { Exemption, LayerConfig, Problem, RenderedLayer, WebTopsConfig } from "./types.ts";
+import { contractProblems } from "../layers/themes/contract.ts";
 
 export interface SemanticContext {
   /** Directory that the config's relative paths (the baseline) resolve against. */
@@ -204,6 +205,7 @@ export function runSemanticChecks(
     ...checkSkipPrivate(config, project),
     ...checkCustomIds(config),
     ...checkRenderedWidths(config),
+    ...contractProblems(config),
     ...checkBaseline(config, context.cwd),
   ];
 }
