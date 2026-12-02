@@ -244,6 +244,18 @@ const CAROUSEL =
 /** A rotated square the allowlist covers, and an entry that matches nothing: one ack note, one unmatched note. */
 const ROTATED_ALLOWED =
   '<!doctype html><html><head><style>@keyframes turn { from { transform: rotate(0deg); } to { transform: rotate(20deg); } } .loader { width: 40px; height: 40px; margin: 40px; background: #333; animation: turn 1s linear infinite alternate; }</style></head><body><div class="loader"></div></body></html>';
+/** A webgl canvas with a border that clears every frame and never draws: unpainted, with one colour inside its box. */
+const FLAT_BORDERED =
+  '<!doctype html><html><body><canvas id="flat" width="60" height="40" style="border:6px solid #c00; display:block"></canvas><script>const c = document.getElementById("flat"); const g = c.getContext("webgl"); const loop = () => { g.clearColor(0.2, 0.2, 0.2, 1); g.clear(g.COLOR_BUFFER_BIT); requestAnimationFrame(loop); }; requestAnimationFrame(loop);</script></body></html>';
+/** The same flat canvas under a heading: the page around it is never what names the change. */
+const FLAT_UNDER_HEADING =
+  '<!doctype html><html><body><h1 style="margin:0">Title</h1><canvas id="flat" width="60" height="40" style="display:block"></canvas><script>const c = document.getElementById("flat"); const g = c.getContext("webgl"); const loop = () => { g.clearColor(0.2, 0.2, 0.2, 1); g.clear(g.COLOR_BUFFER_BIT); requestAnimationFrame(loop); }; requestAnimationFrame(loop);</script></body></html>';
+/** A webgl canvas below the fold that draws every frame: read by its draw count. */
+const OFFSCREEN_WEBGL =
+  '<!doctype html><html><body><div style="height:2000px">tall</div><canvas id="far" width="60" height="40"></canvas><script>const c = document.getElementById("far"); const g = c.getContext("webgl"); const loop = () => { g.clearColor(0.3, 0.3, 0.3, 1); g.clear(g.COLOR_BUFFER_BIT); g.drawArrays(g.POINTS, 0, 1); requestAnimationFrame(loop); }; requestAnimationFrame(loop);</script></body></html>';
+/** A 2D canvas below the fold that was never drawn: blank, so it is not evaluated. */
+const OFFSCREEN_BLANK =
+  '<!doctype html><html><body><div style="height:2000px">tall</div><canvas id="blank" width="60" height="40"></canvas></body></html>';
 const MOTION_CELLS: readonly Cell[] = [
   { route: "/css-loop", width: 640, height: 480, reducedMotion: true },
   { route: "/raf-paint", width: 640, height: 480, reducedMotion: true },
@@ -327,6 +339,10 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/blink": BLINK,
   "/carousel": CAROUSEL,
   "/rotated-allowed": ROTATED_ALLOWED,
+  "/flat-bordered": FLAT_BORDERED,
+  "/flat-heading": FLAT_UNDER_HEADING,
+  "/offscreen-webgl": OFFSCREEN_WEBGL,
+  "/offscreen-blank": OFFSCREEN_BLANK,
   "/webgl-adapter": WEBGL_ADAPTER,
   "/offscreen-video": OFFSCREEN_VIDEO,
   "/offscreen-canvas": OFFSCREEN_CANVAS,
@@ -688,7 +704,8 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     ]);
     expect(run.code, run.stderr).toBe(0);
     const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const names = (motionBlocks(report)[0]?.regions ?? []).map((one) => one.selector);
+    const motion = motionBlocks(report)[0];
+    const names = (motion?.regions ?? []).map((one) => one.selector);
     expect(names).toContain("div.loader");
     expect(names).not.toContain("body");
   }, 240_000);
@@ -700,6 +717,26 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
     expect(motionBlocks(report)[0]?.motionFailed).toBeUndefined();
     expect(mutationCount()).toBe(0);
+  }, 240_000);
+  it("never passes a webgl canvas that only clears, with a border or under a heading", async () => {
+    const run = await drive([
+      { route: "/flat-bordered", width: 640, height: 480, reducedMotion: true },
+      { route: "/flat-heading", width: 640, height: 480, reducedMotion: true },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    const judged = motionBlocks(report).map((motion) => verdictsOf([motion])[0]);
+    expect(judged).toEqual(["not-evaluated", "not-evaluated"]);
+  }, 240_000);
+  it("refuses an off-screen webgl canvas that draws, and leaves a blank 2D one unjudged", async () => {
+    const run = await drive([
+      { route: "/offscreen-webgl", width: 640, height: 480, reducedMotion: true },
+      { route: "/offscreen-blank", width: 640, height: 480, reducedMotion: true },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    const judged = motionBlocks(report).map((motion) => verdictsOf([motion])[0]);
+    expect(judged).toEqual(["refuse", "not-evaluated"]);
   }, 240_000);
   it("names two movers by their own elements, not the page", async () => {
     const run = await drive([
