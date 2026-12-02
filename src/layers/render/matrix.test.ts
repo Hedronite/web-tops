@@ -74,9 +74,14 @@ describe("G1 the render matrix", () => {
       themes: { mechanism: "attribute", name: "data-theme", schemes: ["light", "dark"] },
     });
     const cells = matrixOf(context, inventory);
-    expect(cells.map((cell) => cell.theme?.scheme)).toEqual(["light", "dark"]);
-    expect(cells.every((cell) => cell.theme?.mechanism === "attribute")).toBe(true);
-    expect(themesOf(context)).toHaveLength(2);
+    // The plain cell comes first: the keyboard walk and the settle rule read a page with no theme applied.
+    expect(cells.map((cell) => cell.theme?.scheme)).toEqual([undefined, "light", "dark"]);
+    expect(
+      cells
+        .filter((cell) => cell.theme !== undefined)
+        .every((cell) => cell.theme?.mechanism === "attribute"),
+    ).toBe(true);
+    expect(themesOf(context)).toHaveLength(3);
   });
   it("keeps the project's routes when the rendered layer declares an empty list of its own", () => {
     const own = contextFor({
