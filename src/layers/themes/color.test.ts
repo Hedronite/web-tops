@@ -126,6 +126,27 @@ describe("G5: a theme colour parses the way the browser computes it", () => {
     expect(bytes("rebeccapurple")).toEqual([102, 51, 153]);
     expect(bytes("color(rec2020 1 0 0)")).toEqual([255, 0, 0]);
   });
+  it("reads a CSS Color 4 none channel as zero, so no ratio is ever NaN", () => {
+    for (const text of [
+      "rgb(none 0 0)",
+      "rgb(0 none 0)",
+      "rgb(0 0 none)",
+      "color(srgb none 0 0)",
+    ]) {
+      const parsed = colour(text);
+      expect([parsed.r, parsed.g, parsed.b].every((channel) => Number.isFinite(channel))).toBe(
+        true,
+      );
+      expect(Number.isFinite(contrast(parsed, colour("#fff")))).toBe(true);
+    }
+  });
+  it("reads a none alpha as transparent, not as opaque", () => {
+    expect(colour("rgb(255 0 0 / none)").a).toBe(0);
+    expect(colour("oklch(0.5 0.1 250 / none)").a).toBe(0);
+    expect(colour("color(display-p3 0.5 0.5 0.5 / none)").a).toBe(0);
+    expect(colour("  rgb(255 0 0 /  none )  ").a).toBe(0);
+    expect(colour("rgb(255 0 0)").a).toBe(1);
+  });
   it("refuses what is not a colour rather than guessing one", () => {
     expect(parseColor("var(--ink)")).toBeUndefined();
     expect(parseColor("#12345")).toBeUndefined();
@@ -173,6 +194,14 @@ describe("G5: the themes contract", () => {
         }),
       ),
     ).toBe("per-theme");
+  });
+  it("reads no contract from a scheme list with no switch beside it", () => {
+    expect(contractOf(withThemes({ schemes: ["light"] }))).toBeUndefined();
+  });
+  it("reads no contract from an empty scheme list, though the key is there", () => {
+    expect(
+      contractOf(withThemes({ switch: { mechanism: "class", name: "dark" }, schemes: [] })),
+    ).toBeUndefined();
   });
   it("asks for schemes when the key is absent, not only when it is empty", () => {
     const noSchemes: WebTopsConfig = withThemes({ switch: { mechanism: "class", name: "dark" } });

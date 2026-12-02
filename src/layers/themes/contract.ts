@@ -18,12 +18,24 @@ export function themesOn(config: WebTopsConfig): ThemesLayer | undefined {
 const tokensOf = (layer: ThemesLayer): { readonly tokens?: readonly string[] } =>
   layer.tokens === undefined ? {} : { tokens: layer.tokens };
 
+/** Whether a layer names at least one scheme. */
+const hasSchemes = (
+  layer: ThemesLayer,
+): layer is ThemesLayer & { readonly schemes: readonly string[] } =>
+  (layer.schemes ?? []).length > 0;
+
+/** Whether a layer names the switch: the other key the contract needs. */
+const hasSwitch = (
+  layer: ThemesLayer,
+): layer is ThemesLayer & { readonly switch: NonNullable<ThemesLayer["switch"]> } =>
+  layer.switch !== undefined;
+
 /** The contract a project declares, or undefined when the layer is off or incomplete. */
 export function contractOf(config: WebTopsConfig): ThemeContract | undefined {
   const layer = themesOn(config);
   if (layer === undefined) return undefined;
-  if (layer.switch === undefined) return undefined;
-  if (layer.schemes === undefined) return undefined;
+  if (!hasSwitch(layer)) return undefined;
+  if (!hasSchemes(layer)) return undefined;
   return { switch: layer.switch, schemes: layer.schemes, ...tokensOf(layer) };
 }
 

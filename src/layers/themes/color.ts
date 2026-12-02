@@ -20,11 +20,28 @@ export function parseColor(text: string): Rgba | undefined {
   const parsed = safely(() => parse(text.trim()));
   if (parsed === undefined) return undefined;
   const rgb = toRgb(parsed);
-  return { r: clamp(rgb.r), g: clamp(rgb.g), b: clamp(rgb.b), a: clamp(rgb.alpha ?? 1) };
+  return { r: clamp(rgb.r), g: clamp(rgb.g), b: clamp(rgb.b), a: alphaOf(text, rgb.alpha) };
 }
 
-/** What sRGB can show: the browser clamps what a wider gamut asks for. */
-const clamp = (value: number): number => Math.min(1, Math.max(0, value));
+/** The text with every run of whitespace removed, so a colour can be read without spacing. */
+const squeezed = (text: string): string => text.replaceAll(/\s/gu, "");
+
+/** Whether the text declares `none` as its alpha: transparent, where a colour that declares none is opaque. */
+const noneAlpha = (text: string): boolean => squeezed(text.toLowerCase()).endsWith("/none)");
+
+/** A colour's alpha: 0 for a `none` alpha (CSS Color 4, section 4.4), 1 when none is declared, else its value. */
+function alphaOf(text: string, alpha: number | undefined): number {
+  if (noneAlpha(text)) return 0;
+  if (alpha === undefined) return 1;
+  return clamp(alpha);
+}
+
+/**
+ * What sRGB can show: the browser clamps what a wider gamut asks for, and a CSS Color 4 `none`
+ * channel, which the library leaves undefined on an rgb colour, reads as zero (section 4.4).
+ */
+const clamp = (value: number): number =>
+  Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
 
 /** A parse the library answers with a value, or refuses by throwing, read as undefined. */
 function safely(read: () => ReturnType<typeof parse>): ReturnType<typeof parse> {
