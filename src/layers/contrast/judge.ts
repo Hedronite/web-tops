@@ -18,11 +18,15 @@ export const belowThreshold = (measured: number, threshold: number): boolean =>
 /** A ratio for display: truncated at two decimals, never rounded up, so a failing pair never shows as passing. */
 export const displayed = (measured: number): string =>
   (Math.floor(measured * 100) / 100).toFixed(2);
+/** A colour with its token beside it when the trace found one: `--ink (rgb(17, 17, 17))`. */
+const named = (colour: string, token: string | undefined): string =>
+  token === undefined ? colour : `${token} (${colour})`;
+
 const refusal = (cell: ContrastCell, pair: ContrastPair, measured: number): RawFinding => ({
   tool: "webtops",
   rule: "contrast",
   verdict: "refuse",
-  message: `${where(cell, pair)}: ${pair.foreground} on ${pair.background} is ${displayed(measured)}:1, under ${thresholdOf(pair).toFixed(1)}:1 (W-42)`,
+  message: `${where(cell, pair)}: ${named(pair.foreground, pair.token)} on ${named(pair.background, pair.backgroundToken)} is ${displayed(measured)}:1, under ${thresholdOf(pair).toFixed(1)}:1 (W-42)`,
 });
 /** The ratio of one pair, or undefined when a colour cannot be parsed: an unreadable colour is unjudged, not a pass. */
 export const ratioOf = (pair: ContrastPair): number | undefined => {
@@ -77,7 +81,7 @@ function noteOf(mode: string, pairs: readonly (readonly [ContrastCell, ContrastP
     const measuredRatio = ratioOf(pair);
     return measuredRatio === undefined ? [] : [measuredRatio];
   });
-  const least = ratios.length === 0 ? "none" : Math.min(...ratios).toFixed(2);
+  const least = ratios.length === 0 ? "none" : displayed(Math.min(...ratios));
   return `${mode} trace, ${String(pairs.length)} pair(s) across ${String(new Set(pairs.map(([, pair]) => pair.theme)).size)} theme(s), the least ${least}:1`;
 }
 /** A pair the reader cannot measure, named where it was found. */

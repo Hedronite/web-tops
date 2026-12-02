@@ -34,7 +34,7 @@ const modeOk: Guard = (value) => {
   const mode = get("mode");
   return mode === "sentinel" || mode === "render";
 };
-const optionalToken: Guard = (value) => optional(value, "token", text);
+const optionalToken: Guard = (value) => optional(value, "token", text) && optional(value, "backgroundToken", text);
 const isPair: Guard = (value) =>
   strings(["theme", "route", "selector", "foreground", "background"])(value) &&
   kindOk(value) &&
