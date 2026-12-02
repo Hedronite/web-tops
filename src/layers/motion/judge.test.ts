@@ -238,6 +238,19 @@ describe("the motion judge", () => {
     const note = judged.verdict === "pass" ? judged.note : "";
     expect(note).not.toContain("matches nothing");
   });
+  it("judges a webgpu canvas that did get an adapter by its frames, not by the adapter", () => {
+    const withAdapter = {
+      ...still,
+      backend: "webgpu",
+      adapter: { vendor: "Acme", architecture: "gpu-1", description: null },
+    };
+    expect(verdictOf(facts({ media: [withAdapter] }))).toBe("pass");
+  });
+  it("says nothing about acknowledgement when nothing was acknowledged", () => {
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({}))] });
+    const note = judged.verdict === "pass" ? judged.note : "";
+    expect(note).not.toContain("acknowledged");
+  });
   it("treats a webgpu canvas whose adapter was never recorded as having none", () => {
     const unrecorded: MotionMedia = {
       selector: "canvas#hero",

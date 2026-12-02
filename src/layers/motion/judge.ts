@@ -135,7 +135,7 @@ const allowedNote = (cell: MotionCell): string | undefined => {
 /** The allowlist entries that matched nothing, so an acknowledgement that buys nothing is visible. */
 function unmatchedNotes(cell: MotionCell): readonly string[] {
   const missing = factsOf(cell)?.unmatchedAllow;
-  if (missing === undefined || missing.length === 0) return [];
+  if (missing === undefined) return [];
   return missing.map(
     (selector) => `${where(cell)}: motion_allow entry ${selector} matches nothing`,
   );
