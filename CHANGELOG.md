@@ -3,6 +3,11 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+- The themes layer reads its contract (M5 G5): `layers.themes.switch` and `layers.themes.schemes` are
+  required while the layer is on, `tokens` stays optional (decision 33), and a layer that is missing
+  either fails `check` before any reader runs. `src/layers/themes` turns `oklch()`,
+  `color(display-p3)`, `rgb()` and hex colours, with alpha, into sRGB and gives the WCAG contrast
+  ratio of a pair, which is what W-42 measures in G6.
 - W-46 has a reader (M5 G2, second piece): the render rig's 320 CSS px cells must fit the viewport, and
   only content a declared selector exempts may scroll sideways, with every exemption named in the law's
   line. W-46 is judged `m5`, and both browser examples enable `layers.rendered` (1280 and 320) so the law
