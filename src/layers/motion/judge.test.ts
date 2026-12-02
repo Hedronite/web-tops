@@ -258,16 +258,23 @@ describe("the motion judge", () => {
       "no animation, no requestAnimationFrame callback, and no canvas or video moved with reduce emulated across 2000 ms",
     );
   });
-  it("counts no acknowledgement when nothing carries one, whatever the note says", () => {
-    const judged = judgeMotion({ version: 1, cells: [cell(facts({}))] });
-    expect(judged.verdict === "pass" ? judged.note : "").not.toContain("allowed motion");
+  it("does not count an animation that carries no acknowledgement", () => {
+    const judged = judgeMotion({
+      version: 1,
+      cells: [cell(facts({ animations: [{ name: "pulse", target: "div.dot", allow: null }] }))],
+    });
+    expect(judged.verdict === "pass" ? judged.note : "").toBe(
+      "/ at 1280 CSS px: pulse runs on div.dot with reduce emulated",
+    );
   });
   it("notes nothing when a cell's block carries no unmatched entry list at all", () => {
     const judged = judgeMotion({
       version: 1,
       cells: [cell(withoutUnmatched(facts()))],
     });
-    expect(judged.verdict === "pass" ? judged.note : "").not.toContain("matches nothing");
+    expect(judged.verdict === "pass" ? judged.note : "").toBe(
+      "no animation, no requestAnimationFrame callback, and no canvas or video moved with reduce emulated across 2000 ms",
+    );
   });
   it("says nothing about acknowledgement when nothing was acknowledged", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(facts({}))] });
