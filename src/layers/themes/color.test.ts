@@ -101,6 +101,18 @@ describe("G5: a theme colour parses the way the browser computes it", () => {
     expect(parseColor("oklch(0.5 0.1)")).toBeUndefined();
     expect(parseColor("rgb(1 2)")).toBeUndefined();
     expect(parseColor("color(rec2020 1 0 0)")).toBeUndefined();
+    expect(parseColor("rebeccapurple")).toBeUndefined();
+    expect(parseColor("oklch(0.5 0.1 20 / nope)")).toBeUndefined();
+    expect(parseColor("rgb(1 2 3 4 5)")).toBeUndefined();
+    expect(parseColor("rgb(1 2 3 / nope)")).toBeUndefined();
+    expect(parseColor("oklch(a b c)")).toBeUndefined();
+    expect(parseColor("rgb(infinity 0 0)")).toBeUndefined();
+  });
+  it("reads percentages, the srgb space, and the comma form the theme files use", () => {
+    expect(bytes("rgb(100% 0% 0%)")).toEqual([255, 0, 0]);
+    expect(bytes("color(srgb 1 0 0)")).toEqual([255, 0, 0]);
+    expect(bytes("rgba(255, 0, 0, 0.5)")).toEqual([255, 0, 0]);
+    expect(colour("rgb(255 0 0 / 50%)").a).toBe(0.5);
   });
 });
 
@@ -116,6 +128,12 @@ describe("G5: the themes contract", () => {
     ]);
     expect(contractProblems(tokens)).toEqual([]);
     expect(contractProblems(noTokens)).toEqual([]);
+  });
+  it("reads no contract at all from a layer that is on but still missing its parts", () => {
+    expect(contractOf(bare)).toBeUndefined();
+    expect(
+      contractOf({ ...bare, layers: { themes: { switch: { mechanism: "class", name: "dark" } } } }),
+    ).toBeUndefined();
   });
   it("reads no contract at all when the layer is switched off", () => {
     const off: WebTopsConfig = withThemes({

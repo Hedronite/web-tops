@@ -123,28 +123,38 @@ const inlineAlpha = (parts: readonly string[]): string | undefined => parts[3];
 /** The channel parts of a body, without a fourth part that carried the alpha. */
 const channelParts = (parts: readonly string[]): string => parts.slice(0, 3).join(" ");
 
+/** The three channels of a number list, or undefined when it is not three numbers. */
+function threeOf(
+  numbers: readonly number[] | undefined,
+): readonly [number, number, number] | undefined {
+  if (numbers === undefined) return undefined;
+  if (numbers.length !== 3) return undefined;
+  return [channelAt(numbers, 0), channelAt(numbers, 1), channelAt(numbers, 2)];
+}
+
 /** A body's channel text and its alpha text: the comma form's fourth number is the alpha. */
-function splitRgbParts(body: string): {
-  readonly channels: string;
-  readonly alpha: string | undefined;
-} {
+function splitRgbParts(
+  body: string,
+): { readonly channels: string; readonly alpha: string | undefined } | undefined {
   const { value, alpha } = splitAlpha(body.replaceAll(",", " "));
   const parts = value
     .trim()
     .split(/\s+/u)
     .filter((one) => one !== "");
+  if (parts.length !== 3 && parts.length !== 4) return undefined;
   return { channels: channelParts(parts), alpha: alpha ?? inlineAlpha(parts) };
 }
 
 /** The channels of an `rgb()` or `rgba()` body, in the comma form or the slash form. */
 function rgbBody(body: string): Rgba | undefined {
-  const { channels: text, alpha } = splitRgbParts(body);
-  const numbers = numbersOf(text, rgbNumber);
-  const a = alphaOf(alpha);
-  if (numbers === undefined) return undefined;
-  if (numbers.length !== 3) return undefined;
+  const split = splitRgbParts(body);
+  if (split === undefined) return undefined;
+  const rgb = threeOf(numbersOf(split.channels, rgbNumber));
+  const a = alphaOf(split.alpha);
+  if (rgb === undefined) return undefined;
   if (a === undefined) return undefined;
-  return { r: channelAt(numbers, 0), g: channelAt(numbers, 1), b: channelAt(numbers, 2), a };
+  const [r, g, b] = rgb;
+  return { r, g, b, a };
 }
 
 /** The sRGB of an `oklch()` body. */
