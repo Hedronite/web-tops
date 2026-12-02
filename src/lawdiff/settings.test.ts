@@ -73,6 +73,10 @@ describe("every setting of a default config", () => {
       ["build.dir", "dist", 0],
       ["build.command", "unset", 0],
       ["budgets.class_js_ceiling", "51200", -51200],
+      ["layers.rendered.reduced_motion", "on", 1],
+      ["layers.rendered.exempt", "0 declared", 0],
+      ["layers.rendered.motion_allow", "0 declared", 0],
+      ["layers.themes.switch", "unset", 0],
     ]);
   });
 });

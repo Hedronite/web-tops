@@ -134,6 +134,84 @@ export function notCompared(): string {
   return "not compared: gates.tests.runner, the hygiene format tool and ESLint config path, mutation engine, base and time budget, toolchain, custom layers, the details of rendered and themes, report.path; an .eslintignore file, which ESLint 10 does not read (flat config only)";
 }
 
+/** One entry per declared value, so a value that is gone is a weaker setting by name. */
+const present = (prefix: string, values: readonly string[]): Entry[] =>
+  values.map((value): Entry => [`${prefix} ${value}`, { shown: value, rank: 1 }]);
+
+/** A count that is weaker the higher it is: exemptions and allowed motion. */
+const counted = (name: string, values: readonly string[]): Entry => [
+  name,
+  { shown: `${String(values.length)} declared`, rank: 0 - values.length },
+];
+
+/** The reduction switch: on is stricter than off. */
+const reducedEntry = (config: WebTopsConfig): Entry => [
+  "layers.rendered.reduced_motion",
+  config.layers?.rendered?.reduced_motion === false
+    ? { shown: "off", rank: 0 }
+    : { shown: "on", rank: 1 },
+];
+
+/** The switch a project declares: a change is neither stronger nor weaker, so it is for review. */
+const switchEntry = (config: WebTopsConfig): Entry => {
+  const declared = config.layers?.themes?.switch;
+  return [
+    "layers.themes.switch",
+    {
+      shown: declared === undefined ? "unset" : `${declared.mechanism}:${declared.name}`,
+      rank: 0,
+      review: true,
+    },
+  ];
+};
+
+/** A list a config may leave out, read as empty. */
+const listOf = <T>(values: readonly T[] | undefined): readonly T[] => values ?? [];
+
+/** The routes a rendered layer declares. */
+const routeEntries = (config: WebTopsConfig): Entry[] =>
+  present("rendered route", listOf(config.layers?.rendered?.routes));
+
+/** The widths a rendered layer declares. */
+const widthEntries = (config: WebTopsConfig): Entry[] =>
+  present("rendered width", listOf(config.layers?.rendered?.widths).map(String));
+
+/** The exemptions a rendered layer declares, weaker with each one. */
+const exemptEntry = (config: WebTopsConfig): Entry =>
+  counted(
+    "layers.rendered.exempt",
+    listOf(config.layers?.rendered?.exempt).map((one) => one.selector),
+  );
+
+/** The motion a project allows, weaker with each entry. */
+const motionEntry = (config: WebTopsConfig): Entry =>
+  counted(
+    "layers.rendered.motion_allow",
+    listOf(config.layers?.rendered?.motion_allow).map((one) => one.selector),
+  );
+
+/** The schemes a theme contract declares. */
+const schemeEntries = (config: WebTopsConfig): Entry[] =>
+  present("themes scheme", listOf(config.layers?.themes?.schemes));
+
+/** The colour tokens a theme contract declares. */
+const tokenEntries = (config: WebTopsConfig): Entry[] =>
+  present("themes token", listOf(config.layers?.themes?.tokens));
+
+/** The rendered matrix and the theme contract: a route, a width, a scheme or a token that is gone is weaker. */
+function contractEntries(config: WebTopsConfig): Entry[] {
+  return [
+    reducedEntry(config),
+    exemptEntry(config),
+    motionEntry(config),
+    switchEntry(config),
+    ...routeEntries(config),
+    ...widthEntries(config),
+    ...schemeEntries(config),
+    ...tokenEntries(config),
+  ];
+}
+
 /** The settings of a `web-tops.yaml` that hold the gate: what is on, how high each floor, how low each cap, and the exclusions. */
 export function settingsOf(config: WebTopsConfig): Settings {
   return {
@@ -146,6 +224,7 @@ export function settingsOf(config: WebTopsConfig): Settings {
       shuffleEntry(config),
       ...reviewEntries(config),
       ...budgetEntriesOf(config),
+      ...contractEntries(config),
     ]),
     globs: globsOf(config),
   };
