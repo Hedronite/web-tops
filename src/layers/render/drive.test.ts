@@ -348,6 +348,17 @@ const TRANSLUCENT =
 /** A dark button with an outer outline and an input with a painted bottom border: a ring and a UI boundary. */
 const RINGS =
   '<!doctype html><html><head><style>body { margin: 0; background: #fff; } button { background: #111; color: #fff; outline: 2px solid #fff; outline-offset: 2px; } input { border: 0; border-bottom: 1px solid #111; font-size: 16px; }</style></head><body><p>prices</p><button>Send</button><input id="field" value="x"></body></html>';
+
+/** A translucent card over a default transparent canvas: white text must refuse near 1.6:1, not 21:1. */
+const TRANSPARENT_CARD =
+  '<!doctype html><html><head><style>body { margin: 0; } .card { background: rgba(0, 0, 0, 0.2); padding: 8px; } p { color: #fff; font-size: 16px; margin: 0; }</style></head><body><div class="card"><p>prices</p></div></body></html>';
+/** Wide-gamut text over a translucent stack: composited rgb channels stay within sRGB. */
+const WIDE_GAMUT_OVERLAY =
+  '<!doctype html><html><head><style>body { margin: 0; } .card { background: rgba(0, 0, 0, 0.2); padding: 8px; } .note { color: oklch(0.95 0.35 145); font-size: 16px; margin: 0; }</style></head><body><div class="card"><p class="note">prices</p></div></body></html>';
+/** One control whose text, border and focus ring each carry their own token attribution. */
+const TOKEN_BUTTON =
+  '<!doctype html><html><head><style>:root { --fg: #111111; --ring: #cccccc; } body { margin: 0; background: #fff; } #btn { color: var(--fg); border: 2px solid #ccc; background: transparent; font-size: 16px; } #btn:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }</style></head><body><button id="btn">Send</button></body></html>';
+
 /** A page whose paint cannot be attributed, beside text that never renders. */
 const BLENDED =
   '<!doctype html><html><head><style>body { margin: 0; background: #fff; } .hero { background: #eee; background-blend-mode: multiply; } p { font-size: 16px; } .gone { display: none; }</style></head><body><div class="hero"><p class="note">prices</p></div><p class="gone">hidden prices</p><script>void 0;</script></body></html>';
@@ -359,6 +370,16 @@ function contrastFactsOf(report: unknown): ContrastFacts {
   return first.contrast;
 }
 /** The contrast reading of a report the rig wrote, through its own guard. */
+
+/** Every numeric channel in an sRGB string the report carries stays inside the byte range. */
+function srgbChannelsInRange(foreground: string): void {
+  const channels = foreground.match(/\d+/gu) ?? [];
+  channels.forEach((value) => {
+    expect(Number(value)).toBeLessThanOrEqual(255);
+  });
+  expect(foreground).not.toContain("289");
+}
+
 function contrastOf(path: string): ReturnType<typeof judgeContrast> {
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isContrastReport(parsed)) throw new Error("the report is not a contrast report");
@@ -370,6 +391,9 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/translucent": TRANSLUCENT,
   "/rings": RINGS,
   "/blended": BLENDED,
+  "/transparent-card": TRANSPARENT_CARD,
+  "/wide-gamut-overlay": WIDE_GAMUT_OVERLAY,
+  "/token-button": TOKEN_BUTTON,
   "/gradient": GRADIENT,
   "/css-loop": CSS_LOOP,
   "/raf-paint": RAF_PAINT,
@@ -653,6 +677,43 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("gradient");
     expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("p.note");
   }, 240_000);
+
+  it("refuses white text on a translucent card over a transparent canvas near 1.6:1, not 21:1", async () => {
+    const run = await drive([
+      { route: "/transparent-card", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const judged = contrastOf(run.report);
+    expect(judged.verdict).toBe("refuse");
+    const message = judged.verdict === "refuse" ? (judged.findings[0]?.message ?? "") : "";
+    expect(message).toMatch(/1\.6/u);
+    expect(message).not.toContain("21");
+  }, 240_000);
+  it("keeps wide-gamut colours over a translucent stack in valid sRGB channels", async () => {
+    const run = await drive([
+      { route: "/wide-gamut-overlay", width: 640, height: 480, reducedMotion: false },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const block = contrastFactsOf(JSON.parse(readFileSync(run.report, "utf8")));
+    const pair = block.pairs.find((one) => one.selector === "p.note" && one.kind === "text");
+    expect(pair).toBeDefined();
+    srgbChannelsInRange(pair?.foreground ?? "");
+  }, 240_000);
+  it("attributes text, border and focus ring tokens separately on one control", async () => {
+    const run = await drive(
+      [{ route: "/token-button", width: 640, height: 480, reducedMotion: false }],
+      ["--fg", "--ring"],
+    );
+    expect(run.code, run.stderr).toBe(0);
+    const block = contrastFactsOf(JSON.parse(readFileSync(run.report, "utf8")));
+    const pairs = block.pairs.filter((one) => one.selector === "button#btn");
+    const byKind = (kind: ContrastFacts["pairs"][number]["kind"]) =>
+      pairs.find((one) => one.kind === kind);
+    expect(byKind("text")?.token).toBe("--fg");
+    expect(byKind("ui")?.token).toBeUndefined();
+    expect(byKind("ring")?.token).toBe("--ring");
+  }, 240_000);
+
   it("settles a page, refuses one that never stops moving, and catches two renders that differ", async () => {
     const run = await drive([
       { route: "/stable", width: 640, height: 480, reducedMotion: false },
