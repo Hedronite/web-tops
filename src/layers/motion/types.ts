@@ -63,7 +63,7 @@ export interface MotionFacts {
   /** True when an animation or a requestAnimationFrame callback was still running at the end of the window. */
   readonly runningAtEnd: boolean;
   /** The motion_allow selectors that match nothing on the page: an entry that buys nothing is a note. */
-  readonly unmatchedAllow: readonly string[];
+  readonly unmatchedAllow?: readonly string[];
   /** The canvas and video elements watched, each with its frames compared. */
   readonly media: readonly MotionMedia[];
   /** The error the window threw, when it could not finish: a failure is never read as a still page. */

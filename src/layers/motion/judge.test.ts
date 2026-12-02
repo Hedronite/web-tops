@@ -9,6 +9,12 @@ const cell = (motion: MotionFacts | undefined): MotionCell => ({
   reducedMotion: true,
   ...(motion === undefined ? {} : { motion }),
 });
+/** One block's fields with the unmatched-entry list left out, as a block written before the key existed would be. */
+const withoutUnmatched = (block: MotionFacts): MotionFacts => {
+  const rest = { ...block };
+  delete rest.unmatchedAllow;
+  return rest;
+};
 const facts = (over: Partial<MotionFacts> = {}): MotionFacts => ({
   windowMs: 2000,
   animations: [],
@@ -245,6 +251,17 @@ describe("the motion judge", () => {
       adapter: { vendor: "Acme", architecture: "gpu-1", description: null },
     };
     expect(verdictOf(facts({ media: [withAdapter] }))).toBe("pass");
+  });
+  it("counts no acknowledgement when nothing carries one, whatever the note says", () => {
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({}))] });
+    expect(judged.verdict === "pass" ? judged.note : "").not.toContain("allowed motion");
+  });
+  it("notes nothing when a cell's block carries no unmatched entry list at all", () => {
+    const judged = judgeMotion({
+      version: 1,
+      cells: [cell(withoutUnmatched(facts()))],
+    });
+    expect(judged.verdict === "pass" ? judged.note : "").not.toContain("matches nothing");
   });
   it("says nothing about acknowledgement when nothing was acknowledged", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(facts({}))] });

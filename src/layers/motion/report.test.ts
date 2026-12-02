@@ -131,6 +131,14 @@ describe("the motion report guard", () => {
     expect(isReport(withMedia({ backend: 7 }))).toBe(false);
     expect(isReport(withMedia({ adapter: "none" }))).toBe(false);
   });
+  it("accepts an element the viewport never shows, and refuses a flag that is not one", () => {
+    expect(isReport(cell({ ...facts, media: [{ ...facts.media[0], offscreen: true }] }))).toBe(
+      true,
+    );
+    expect(isReport(cell({ ...facts, media: [{ ...facts.media[0], offscreen: "bad" }] }))).toBe(
+      false,
+    );
+  });
   it("refuses a failure that is not text, so a failed window is never read as a still page", () => {
     expect(isReport(cell({ ...facts, motionFailed: 5 }))).toBe(false);
     expect(isReport(cell({ ...facts, motionFailed: "a clip failed" }))).toBe(true);
