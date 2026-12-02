@@ -62,6 +62,7 @@ layers:
   axe: {}
   rendered:
     widths: [1280, 320]
+    reduced_motion: true
   themes:
     enabled: false
     reason: "milestone M5: the theme reader lands in M5"
