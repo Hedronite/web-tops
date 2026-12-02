@@ -62,6 +62,12 @@ describe("the contrast report guard", () => {
     for (const one of rows) expect(isReport(cell({ ...facts, pairs: [one] }))).toBe(false);
     expect(isReport(cell({ ...facts, unattributed: [{ theme: "dark", route: "/" }] }))).toBe(false);
   });
+  it("refuses a background token that is not text, and accepts one that is", () => {
+    expect(isReport(cell({ ...facts, pairs: [{ ...pair, backgroundToken: 7 }] }))).toBe(false);
+    expect(isReport(cell({ ...facts, pairs: [{ ...pair, backgroundToken: "--color-bg" }] }))).toBe(
+      true,
+    );
+  });
   it("refuses an unattributed place without its reason, and accepts one with it", () => {
     expect(
       isReport(cell({ ...facts, unattributed: [{ theme: "dark", route: "/", selector: "h1" }] })),
