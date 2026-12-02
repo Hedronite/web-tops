@@ -239,9 +239,13 @@ describe("the motion judge", () => {
     expect(note).not.toContain("matches nothing");
   });
   it("treats a webgpu canvas whose adapter was never recorded as having none", () => {
-    const unrecorded: { readonly backend: string } & Omit<typeof still, "adapter"> = {
-      ...still,
+    const unrecorded: MotionMedia = {
+      selector: "canvas#hero",
+      kind: "canvas",
       backend: "webgpu",
+      painted: true,
+      changed: false,
+      allow: null,
     };
     const judged = judgeMotion({ version: 1, cells: [cell(facts({ media: [unrecorded] }))] });
     expect(judged.verdict).toBe("not-evaluated");
