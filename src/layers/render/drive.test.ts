@@ -645,75 +645,85 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(judged.map((one) => one.verdict)).toEqual(["refuse", "pass", "not-evaluated"]);
     expect(judged[0]?.findings[0]?.message).toContain("a#one shows no visible focus indicator");
   }, 180_000);
+  /** Every motion probe: one page per route, all in one drive, because the routes do not interact. */
+  const MOTION_PROBES = [
+    "/timed",
+    "/shadow-anim",
+    "/smil",
+    "/one-shot",
+    "/webgl-adapter",
+    "/tainted",
+    "/nine-canvases",
+    "/offscreen-video",
+    "/offscreen-canvas",
+    "/blink",
+    "/carousel",
+    "/rotated-allowed",
+    "/still-video",
+    "/offscreen-blank-2d",
+    "/flat-bordered",
+    "/flat-heading",
+    "/offscreen-webgl",
+    "/offscreen-blank",
+    "/two-movers",
+    "/webgl-paint",
+  ] as const;
+  let shared:
+    Promise<{ readonly report: unknown; readonly blocks: readonly MotionFacts[] }> | undefined;
+  /** The one run every motion probe reads from, made on first use. */
+  const motionProbes = async (): Promise<{
+    readonly report: unknown;
+    readonly blocks: readonly MotionFacts[];
+  }> => {
+    shared ??= drive([
+      ...MOTION_PROBES.map((route) => ({ route, width: 640, height: 480, reducedMotion: true })),
+      ...MOTION_CELLS,
+    ]).then((run) => {
+      expect(run.code, run.stderr).toBe(0);
+      const parsed: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+      return { report: parsed, blocks: motionBlocks(parsed) };
+    });
+    return await shared;
+  };
   it("refuses the motion a two-frame window could not see, and passes the one that ends still", async () => {
-    const run = await drive([
-      { route: "/timed", width: 640, height: 480, reducedMotion: true },
-      { route: "/shadow-anim", width: 640, height: 480, reducedMotion: true },
-      { route: "/smil", width: 640, height: 480, reducedMotion: true },
-      { route: "/one-shot", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const blocks = motionBlocks(report);
-    expect(verdictsOf(blocks)).toEqual(["refuse", "refuse", "refuse", "pass"]);
-    expect(blocks[0]?.samples).toBe(11);
+    const { blocks } = await motionProbes();
+    expect(
+      verdictsOf([blockAt(blocks, 0), blockAt(blocks, 1), blockAt(blocks, 2), blockAt(blocks, 3)]),
+    ).toEqual(["refuse", "refuse", "refuse", "pass"]);
+    expect(blockAt(blocks, 0).samples).toBe(11);
   }, 240_000);
   it("records the adapter a webgl canvas was given", async () => {
-    const run = await drive([
-      { route: "/webgl-adapter", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const gl = motionBlocks(report)[0]?.media[0];
+    const { blocks } = await motionProbes();
+    const gl = blockAt(blocks, 4).media[0];
     expect(gl?.backend).toBe("webgl");
     expect(gl?.adapter).not.toBeNull();
   }, 240_000);
   it("does not abort a window when a canvas cannot be read", async () => {
-    const run = await drive([{ route: "/tainted", width: 640, height: 480, reducedMotion: true }]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    expect(motionBlocks(report)[0]?.motionFailed).toBeUndefined();
+    const { blocks } = await motionProbes();
+    expect(blockAt(blocks, 5).motionFailed).toBeUndefined();
   }, 240_000);
   it("names a canvas past the cap, so it is not dropped", async () => {
-    const run = await drive([
-      { route: "/nine-canvases", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const [first] = motionBlocks(report);
-    if (first === undefined) throw new Error("the rig wrote no motion block");
+    const { blocks } = await motionProbes();
+    const first = blockAt(blocks, 6);
     const capped = first.media.filter((one) => one.capped === true).map((one) => one.selector);
     expect(capped).toContain("canvas#c8");
     // Eight canvases visibly change, so the verdict is refuse; c8 is named in the block, never dropped.
     expect(verdictsOf([first])).toEqual(["refuse"]);
   }, 240_000);
   it("reads an element the viewport never shows by its own kind", async () => {
-    const run = await drive([
-      { route: "/offscreen-video", width: 640, height: 480, reducedMotion: true },
-      { route: "/offscreen-canvas", width: 640, height: 480, reducedMotion: true },
+    const { blocks } = await motionProbes();
+    expect(offscreenVerdicts(blockAt(blocks, 7), blockAt(blocks, 8))).toEqual([
+      ["pass"],
+      ["refuse"],
     ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const [video, canvas] = motionBlocks(report);
-    expect(offscreenVerdicts(video, canvas)).toEqual([["pass"], ["refuse"]]);
   }, 240_000);
   it("refuses a blink and a carousel that starts after the window opened", async () => {
-    const run = await drive([
-      { route: "/blink", width: 640, height: 480, reducedMotion: true },
-      { route: "/carousel", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    expect(verdictsOf(motionBlocks(report))).toEqual(["refuse", "refuse"]);
+    const { blocks } = await motionProbes();
+    expect(verdictsOf([blockAt(blocks, 9), blockAt(blocks, 10)])).toEqual(["refuse", "refuse"]);
   }, 240_000);
   it("names a rotating mover by its own element", async () => {
-    const run = await drive([
-      { route: "/rotated-allowed", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const motion = motionBlocks(report)[0];
-    const names = (motion?.regions ?? []).map((one) => one.selector);
+    const { blocks } = await motionProbes();
+    const names = blockAt(blocks, 11).regions.map((one) => one.selector);
     expect(names).toContain("div.loader");
     expect(names).not.toContain("body");
   }, 240_000);
@@ -727,88 +737,73 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(mutationCount()).toBe(0);
   }, 240_000);
   it("passes a still video, and leaves a 2d canvas that took a context and drew nothing unjudged", async () => {
-    const run = await drive([
-      { route: "/still-video", width: 640, height: 480, reducedMotion: true },
-      { route: "/offscreen-blank-2d", width: 640, height: 480, reducedMotion: true },
+    const { blocks } = await motionProbes();
+    expect(verdictsOf([blockAt(blocks, 12), blockAt(blocks, 13)])).toEqual([
+      "pass",
+      "not-evaluated",
     ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const judged = motionBlocks(report).map((motion) => verdictsOf([motion])[0]);
-    expect(judged).toEqual(["pass", "not-evaluated"]);
   }, 240_000);
   it("never passes a webgl canvas that only clears, with a border or under a heading", async () => {
-    const run = await drive([
-      { route: "/flat-bordered", width: 640, height: 480, reducedMotion: true },
-      { route: "/flat-heading", width: 640, height: 480, reducedMotion: true },
+    const { blocks } = await motionProbes();
+    expect(verdictsOf([blockAt(blocks, 14), blockAt(blocks, 15)])).toEqual([
+      "not-evaluated",
+      "not-evaluated",
     ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const judged = motionBlocks(report).map((motion) => verdictsOf([motion])[0]);
-    expect(judged).toEqual(["not-evaluated", "not-evaluated"]);
   }, 240_000);
   it("refuses an off-screen webgl canvas that draws, and leaves a blank 2D one unjudged", async () => {
-    const run = await drive([
-      { route: "/offscreen-webgl", width: 640, height: 480, reducedMotion: true },
-      { route: "/offscreen-blank", width: 640, height: 480, reducedMotion: true },
+    const { blocks } = await motionProbes();
+    expect(verdictsOf([blockAt(blocks, 16), blockAt(blocks, 17)])).toEqual([
+      "refuse",
+      "not-evaluated",
     ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const judged = motionBlocks(report).map((motion) => verdictsOf([motion])[0]);
-    expect(judged).toEqual(["refuse", "not-evaluated"]);
   }, 240_000);
   it("names two movers by their own elements, not the page", async () => {
-    const run = await drive([
-      { route: "/two-movers", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const names = (motionBlocks(report)[0]?.regions ?? []).map((one) => one.selector);
+    const { blocks } = await motionProbes();
+    const names = blockAt(blocks, 18).regions.map((one) => one.selector);
     expect(names).toContain("div#a");
     expect(names).toContain("div#b");
     expect(names).not.toContain("body");
   }, 240_000);
   it("reads a webgl canvas that paints through its content box", async () => {
-    const run = await drive([
-      { route: "/webgl-paint", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const gl = motionBlocks(report)[0]?.media[0];
+    const { blocks } = await motionProbes();
+    const gl = blockAt(blocks, 19).media[0];
     expect(gl).toMatchObject({ backend: "webgl", painted: true });
   }, 240_000);
-  it("watches a 2 s window under reduce: a CSS loop, a rAF paint and a changing canvas refuse, a still canvas passes, a flat one is not evaluated", async () => {
-    const run = await drive(MOTION_CELLS);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+  it("watches a 2 s window under reduce: a CSS loop, a rAF paint and a changing canvas refuse, a still canvas passes, a flat one is never painted", async () => {
+    const { report, blocks } = await motionProbes();
     expect(isMotionReport(report)).toBe(true);
-    const blocks = motionBlocks(report);
-    const judged = blocks.map(judgeBlock);
-    expect(judged.map((one) => one.verdict)).toEqual([
+    const window = blocks.slice(20, 25);
+    expect(window.map((one) => judgeBlock(one).verdict)).toEqual([
       "refuse",
       "refuse",
       "refuse",
       "pass",
       "not-evaluated",
     ]);
+    const first = blockAt(blocks, 20);
+    const second = blockAt(blocks, 21);
+    const third = blockAt(blocks, 22);
+    const fourth = blockAt(blocks, 23);
+    const fifth = blockAt(blocks, 24);
     // The decision is the visible change: a region is named, and the canvas is named with its backend.
-    expect(messageOf(judgeBlock(blockAt(blocks, 0)))).toContain("changes across the last");
-    expect(messageOf(judgeBlock(blockAt(blocks, 1)))).toContain("changes across the last");
-    const second = noteOf(judgeBlock(blockAt(blocks, 1)));
-    expect(second === "" || second.includes("requestAnimationFrame")).toBe(true);
-    expect(messageOf(judgeBlock(blockAt(blocks, 2)))).toMatch(/changes across the last|2d/u);
+    expect(messageOf(judgeBlock(first))).toContain("changes across the last");
+    expect(messageOf(judgeBlock(second))).toContain("changes across the last");
+    const note = noteOf(judgeBlock(second));
+    expect(note === "" || note.includes("requestAnimationFrame")).toBe(true);
+    expect(messageOf(judgeBlock(third))).toMatch(/changes across the last|2d/u);
     // Every canvas finding records the backend, and the changing canvas had painted before it moved.
-    const changing = mediaAt(blocks, 2);
+    const changing = mediaAt(blocks, 22);
     expect(changing.backend).toBe("2d");
     expect(changing.painted).toBe(true);
     expect(changing.changed).toBe(true);
     // A still painted canvas changes nothing, and its frame holds more than one colour.
-    const still = mediaAt(blocks, 3);
+    const still = mediaAt(blocks, 23);
     expect(still.painted).toBe(true);
     expect(still.changed).toBe(false);
-    expect(noteOf(judgeBlock(blockAt(blocks, 3)))).toContain("painted, still");
+    expect(noteOf(judgeBlock(fourth))).toContain("painted, still");
     // The flat canvas ran a loop and painted nothing: never painted, so never a pass.
-    expect(mediaAt(blocks, 4).painted).toBe(false);
-    expect(reasonOf(judgeBlock(blockAt(blocks, 4)))).toContain("never painted");
+    expect(mediaAt(blocks, 24).painted).toBe(false);
+    expect(reasonOf(judgeBlock(fifth))).toContain("never painted");
   }, 240_000);
   it("is not-evaluated when focus enters a frame: its content is not walked, and the frame is named", async () => {
     const run = await drive([{ route: "/framed", width: 640, height: 480, reducedMotion: false }]);
