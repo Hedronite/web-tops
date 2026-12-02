@@ -9,14 +9,13 @@ index b90f6bc..7b467c0 100644
 +
 +  <span class="planted-spinner">working</span>
 diff --git a/examples/astro-site/src/styles/global.css b/examples/astro-site/src/styles/global.css
-index e7bf2e0..e9bbec6 100644
+index e7bf2e0..3de4abf 100644
 --- a/examples/astro-site/src/styles/global.css
 +++ b/examples/astro-site/src/styles/global.css
-@@ -31,3 +31,19 @@
+@@ -31,3 +31,18 @@
  }
  
  @custom-variant current (&[aria-current="page"]);
-+
 +
 +/* The planted W-43 defect: a loop that keeps running when reduced motion is asked for. */
 +@keyframes planted-spin {

@@ -9,14 +9,13 @@ index b90f6bc..de01715 100644
 +
 +  <div class="planted-wide"></div>
 diff --git a/examples/astro-site/src/styles/global.css b/examples/astro-site/src/styles/global.css
-index e7bf2e0..20955f1 100644
+index e7bf2e0..828bcac 100644
 --- a/examples/astro-site/src/styles/global.css
 +++ b/examples/astro-site/src/styles/global.css
-@@ -31,3 +31,10 @@
+@@ -31,3 +31,9 @@
  }
  
  @custom-variant current (&[aria-current="page"]);
-+
 +
 +/* The planted W-46 defect: a block wider than a 320 CSS px viewport, with no exemption. */
 +.planted-wide {
