@@ -99,6 +99,19 @@ describe("G5: a theme colour parses the way the browser computes it", () => {
     // Half black over white is sRGB 0.5, whose relative luminance is about 0.214, so the ratio is 5.28.
     expect(contrast(landed, colour("#000"))).toBeCloseTo(5.28, 2);
   });
+  it("moves the dark half of the transfer through its linear leg, so a near-black p3 colour stays where it is", () => {
+    // p3 0.03 decodes below 0.0031308, so encode takes the linear leg: 0.03 in, 0.03 out.
+    expect(bytes("color(display-p3 0.03 0.03 0.03)")).toEqual([8, 8, 8]);
+  });
+  it("reads an uppercase hex, a unit after a space, and a body with more spaces than it needs", () => {
+    expect(bytes("#FFFFFF")).toEqual([255, 255, 255]);
+    expect(colour("rgb(1 2 3 / 50% )").a).toBe(0.5);
+    expect(bytes("oklch(0.5  0  0)")).toEqual([99, 99, 99]);
+  });
+  it("refuses a unit that has more after it, whatever the unit", () => {
+    expect(parseColor("oklch(0.5 0.1 20degdeg)")).toBeUndefined();
+    expect(parseColor("oklch(0.5 0.1 20 / 5%0%)")).toBeUndefined();
+  });
   it("refuses what is not a colour rather than guessing one", () => {
     expect(parseColor("var(--ink)")).toBeUndefined();
     expect(parseColor("#12345")).toBeUndefined();
