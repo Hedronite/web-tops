@@ -24,7 +24,7 @@ export function parseColor(text: string): Rgba | undefined {
 }
 
 /** The text with every run of whitespace removed, so a colour can be read without spacing. */
-const squeezed = (text: string): string => text.replaceAll(/\s+/gu, "");
+const squeezed = (text: string): string => text.replaceAll(/\s/gu, "");
 
 /** Whether the text declares `none` as its alpha: transparent, where a colour that declares none is opaque. */
 const noneAlpha = (text: string): boolean => squeezed(text.toLowerCase()).endsWith("/none)");
