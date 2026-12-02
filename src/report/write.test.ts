@@ -67,6 +67,21 @@ describe("G2e report.path: never a file the kit must not overwrite (R37)", () =>
     expect(resolveReportPath(project.dir, name).ok).toBe(true);
   });
 
+  it.each(["", ".", "..", "a/../.."])("refuses %s, which does not name a file inside", (name) => {
+    const project = tempProject();
+    projects.push(project);
+    const result = resolveReportPath(project.dir, name);
+    expect(result.ok).toBe(false);
+    expect(result.ok ? "" : result.message).toContain(
+      "must name a file inside the config directory",
+    );
+  });
+  it("names every protected file in one refusal, so a reader knows what it refused", () => {
+    const project = tempProject();
+    projects.push(project);
+    const result = resolveReportPath(project.dir, "package.json");
+    expect(result.ok ? "" : result.message).toContain("web-tops.yaml, web-tops.lock, package.json");
+  });
   it("refuses a symlink that leads to one of them, whatever it is called", () => {
     const project = tempProject();
     projects.push(project);

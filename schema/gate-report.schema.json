@@ -199,6 +199,30 @@
       "type": "string",
       "pattern": "^2\\.[0-9]+\\.[0-9]+$"
     },
+    "contrast": {
+      "type": "object",
+      "description": "The token-pair trace the render rig measured, as W-42 read it: every pair, and every colour no trace could attribute. Absent when no cell carried a trace.",
+      "required": ["mode", "pairs", "unattributed"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["sentinel", "render"]
+        },
+        "pairs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/contrastPair"
+          }
+        },
+        "unattributed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/contrastMiss"
+          }
+        }
+      }
+    },
     "laws": {
       "type": "object",
       "description": "N of M laws judged for the class: M the laws it requires, N those a reader judged. Recounted from the laws layer's own findings (rule law/W-NN, required).",
@@ -274,6 +298,65 @@
     }
   },
   "$defs": {
+    "contrastPair": {
+      "type": "object",
+      "description": "One foreground the trace painted on a background, and where both were found.",
+      "required": ["theme", "route", "selector", "kind", "foreground", "background", "large"],
+      "additionalProperties": false,
+      "properties": {
+        "theme": {
+          "type": "string",
+          "minLength": 1
+        },
+        "route": {
+          "type": "string"
+        },
+        "selector": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["text", "ui", "ring"]
+        },
+        "foreground": {
+          "type": "string",
+          "minLength": 1
+        },
+        "background": {
+          "type": "string",
+          "minLength": 1
+        },
+        "large": {
+          "type": "boolean"
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "contrastMiss": {
+      "type": "object",
+      "description": "A colour the trace could not attribute, named where it was found.",
+      "required": ["theme", "route", "selector", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "theme": {
+          "type": "string",
+          "minLength": 1
+        },
+        "route": {
+          "type": "string"
+        },
+        "selector": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "tier": {
       "type": "integer",
       "minimum": 0,
