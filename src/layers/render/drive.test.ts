@@ -218,6 +218,21 @@ const ONE_SHOT =
 /** A webgl canvas that paints and keeps painting: its content box is the fallback painted test. */
 const WEBGL_PAINT =
   '<!doctype html><html><body><canvas id="gl" width="60" height="40"></canvas><script>const canvas = document.getElementById("gl"); const g = canvas.getContext("webgl"); let tick = 0; const draw = () => { tick += 1; g.clearColor(0.2, 0.2, 0.2, 1); g.clear(g.COLOR_BUFFER_BIT); g.enable(g.SCISSOR_TEST); g.scissor(0, 0, tick % 2 === 0 ? 20 : 40, 40); g.clearColor(0.9, 0.9, 0.9, 1); g.clear(g.COLOR_BUFFER_BIT); g.disable(g.SCISSOR_TEST); requestAnimationFrame(draw); }; requestAnimationFrame(draw);</script></body></html>';
+/** Two movers apart from each other, so one viewport box would name the page instead of both elements. */
+const TWO_MOVERS =
+  '<!doctype html><html><head><style>@keyframes slide { from { transform: translateX(0); } to { transform: translateX(80px); } } #a, #b { width: 40px; height: 40px; background: #333; animation: slide 1s linear infinite alternate; } #a { margin: 20px; } #b { margin: 20px 300px; }</style></head><body><div id="a"></div><div id="b"></div></body></html>';
+/** A page whose canvas paints with webgl, so the adapter read has something to report. */
+const WEBGL_ADAPTER =
+  '<!doctype html><html><body><canvas id="gl" width="60" height="40"></canvas><script>const c = document.getElementById("gl"); const g = c.getContext("webgl"); const draw = () => { g.clearColor(0.2, 0.3, 0.4, 1); g.clear(g.COLOR_BUFFER_BIT); g.drawArrays(g.POINTS, 0, 1); requestAnimationFrame(draw); }; requestAnimationFrame(draw);</script></body></html>';
+/** A still page whose video sits below the fold: nothing moves, so nothing is refused. */
+const OFFSCREEN_VIDEO =
+  '<!doctype html><html><body><div style="height: 2000px">tall</div><video id="far" width="80" height="60" muted playsinline></video></body></html>';
+/** A 2D canvas below the fold that keeps repainting: read by its pixels, never cropped. */
+const OFFSCREEN_CANVAS =
+  '<!doctype html><html><body><div style="height: 2000px">tall</div><canvas id="far" width="80" height="60"></canvas><script>const c = document.getElementById("far"); const g = c.getContext("2d"); let tick = 0; setInterval(() => { tick += 1; g.fillStyle = tick % 2 === 0 ? "#333" : "#999"; g.fillRect(0, 0, 80, 60); }, 200);</script></body></html>';
+/** A canvas whose pixels cannot be read, which must not abort the window. */
+const TAINTED =
+  '<!doctype html><html><body><canvas id="tainted" width="40" height="20"></canvas><script>const c = document.getElementById("tainted"); const g = c.getContext("2d"); const img = new Image(); img.src = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E"; g.drawImage(img, 0, 0);</script></body></html>';
 const MOTION_CELLS: readonly Cell[] = [
   { route: "/css-loop", width: 640, height: 480, reducedMotion: true },
   { route: "/raf-paint", width: 640, height: 480, reducedMotion: true },
@@ -288,6 +303,11 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/nine-canvases": NINE_CANVASES,
   "/one-shot": ONE_SHOT,
   "/webgl-paint": WEBGL_PAINT,
+  "/two-movers": TWO_MOVERS,
+  "/webgl-adapter": WEBGL_ADAPTER,
+  "/offscreen-video": OFFSCREEN_VIDEO,
+  "/offscreen-canvas": OFFSCREEN_CANVAS,
+  "/tainted": TAINTED,
   "/never": movingPage(),
   "/wide": WIDE_PAGE,
   "/table": TABLE_PAGE,
@@ -574,6 +594,22 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     const blocks = motionBlocks(report);
     expect(verdictsOf(blocks)).toEqual(["refuse", "refuse", "refuse", "pass"]);
     expect(blocks[0]?.samples).toBe(11);
+  }, 240_000);
+  it("records the adapter a webgl canvas was given", async () => {
+    const run = await drive([
+      { route: "/webgl-adapter", width: 640, height: 480, reducedMotion: true },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    const gl = motionBlocks(report)[0]?.media[0];
+    expect(gl?.backend).toBe("webgl");
+    expect(gl?.adapter).not.toBeNull();
+  }, 240_000);
+  it("does not abort a window when a canvas cannot be read", async () => {
+    const run = await drive([{ route: "/tainted", width: 640, height: 480, reducedMotion: true }]);
+    expect(run.code, run.stderr).toBe(0);
+    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    expect(motionBlocks(report)[0]?.motionFailed).toBeUndefined();
   }, 240_000);
   it("names a canvas past the cap, so it is not dropped", async () => {
     const run = await drive([

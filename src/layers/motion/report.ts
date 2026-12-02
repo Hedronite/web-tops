@@ -53,11 +53,11 @@ const isAnimation: Guard = (value) => strings(["name", "target"])(value) && ackn
 const mediaText: Guard = (value) => strings(["selector", "kind"])(value) && backend(value);
 /** The acknowledgement half: the adapter a webgpu canvas got, and the allowlist entry it carries. */
 const mediaAck: Guard = (value) => adapter(value) && acknowledgement(value);
-const isMedia: Guard = (value) =>
-  mediaText(value) &&
-  mediaAck(value) &&
+const mediaFlags: Guard = (value) =>
   each(value, ["painted", "changed"], flag) &&
-  optional(value, "capped", flag);
+  optional(value, "capped", flag) &&
+  optional(value, "offscreen", flag);
+const isMedia: Guard = (value) => mediaText(value) && mediaAck(value) && mediaFlags(value);
 /** A changed region: its selector, and whether the last samples differed there. */
 const isRegion: Guard = (value) =>
   strings(["selector"])(value) && each(value, ["changed"], flag) && acknowledgement(value);

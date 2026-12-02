@@ -34,6 +34,8 @@ export interface MotionMedia {
   readonly allow?: MotionAllow | null;
   /** True for a canvas past the cap the window watches: it was not watched, so it is not evaluated. */
   readonly capped?: boolean;
+  /** True for an element the viewport does not show: its frames are read by its own kind, never cropped. */
+  readonly offscreen?: boolean;
 }
 /** A region of the page that changed between two samples, named by the element at its centre. */
 export interface MotionRegion {

@@ -41,20 +41,71 @@ const BLANK_CANVAS = () => {
   };
   globalThis.__webtopsTwoDimensional = (node) => {
     if (globalThis.__webtopsBackend?.get(node) !== "2d") return null;
-    return node.toDataURL() !== blankOf(node);
+    try {
+      return node.toDataURL() !== blankOf(node);
+    } catch {
+      return null;
+    }
   };
+  globalThis.__webtopsPixels = (node) => {
+    try {
+      return node.toDataURL();
+    } catch {
+      return null;
+    }
+  };
+  globalThis.__webtopsDrawCount = (node) => globalThis.__webtopsDrawMap?.get(node) ?? 0;
+  globalThis.__webtopsAdapterOf = (node) => globalThis.__webtopsAdapters?.get(node) ?? null;
 };
 const CONTEXT_RECORDER = () => {
   const canvas = globalThis.HTMLCanvasElement.prototype;
   const original = canvas.getContext;
   const seen = new WeakMap();
+  const draws = new WeakMap();
+  const adapters = new WeakMap();
   globalThis.__webtopsBackend = seen;
-  canvas.getContext = function recorded(type, ...rest) {
+  globalThis.__webtopsDrawMap = draws;
+  globalThis.__webtopsAdapters = adapters;
+  const backendName = (type) => (type === "webgl2" ? "webgl" : type);
+  const DRAW_CALLS = [
+    "drawArrays",
+    "drawElements",
+    "drawArraysInstanced",
+    "drawElementsInstanced",
+    "drawRangeElements",
+    "multiDrawArraysWEBGL",
+    "multiDrawElementsWEBGL",
+  ];
+  const wrapDraw = (context, name) => {
+    const call = context[name];
+    if (typeof call !== "function") return;
+    context[name] = function counted(...args) {
+      draws.set(context, (draws.get(context) ?? 0) + 1);
+      return call.apply(this, args);
+    };
+  };
+  const unmasked = (context, info, name, fallback) =>
+    (info === null ? null : context.getParameter(info[name])) ??
+    context.getParameter(fallback) ??
+    null;
+  const recordWebgl = (context, node) => {
+    for (const name of DRAW_CALLS) wrapDraw(context, name);
+    const info = context.getExtension("WEBGL_debug_renderer_info");
+    adapters.set(node, {
+      vendor: unmasked(context, info, "UNMASKED_VENDOR_WEBGL", context.VENDOR),
+      renderer: unmasked(context, info, "UNMASKED_RENDERER_WEBGL", context.RENDERER),
+    });
+  };
+  const noteContext = (type, context, node) => {
+    if (seen.get(node) === undefined) seen.set(node, backendName(type));
+    if (type === "webgl" || type === "webgl2") recordWebgl(context, node);
+  };
+  const recorded = function recording(type, ...rest) {
     const context = original.call(this, type, ...rest);
-    if (context !== null && seen.get(this) === undefined) seen.set(this, backendName(type));
+    if (context !== null) noteContext(type, context, this);
     return context;
   };
-  const backendName = (type) => (type === "webgl2" ? "webgl" : type);
+  canvas.getContext = recorded;
 };
 const RAF_COUNTER = () => {
   const raf = globalThis.requestAnimationFrame.bind(globalThis);
@@ -744,24 +795,6 @@ const adapterOf = async (page, index) => {
     return { vendor: info.vendor, architecture: info.architecture, description: info.description };
   });
 };
-/** One frame of a media element, or undefined when its box is empty. */
-async function frameOf(page, element) {
-  if (element.box.width < 1 || element.box.height < 1) return undefined;
-  const clip = {
-    x: Math.max(0, Math.floor(element.box.x)),
-    y: Math.max(0, Math.floor(element.box.y)),
-    width: Math.max(1, Math.ceil(element.box.width)),
-    height: Math.max(1, Math.ceil(element.box.height)),
-  };
-  await adoptCaretSheet(page);
-  try {
-    return PNG.sync.read(
-      await page.screenshot({ clip, timeout: SETTLE.timeoutMs, caret: "initial" }),
-    );
-  } finally {
-    await removeCaretSheet(page);
-  }
-}
 const sameSize = (before, after) => before.width === after.width && before.height === after.height;
 const differsAt = (a, b, index) =>
   a[index] !== b[index] || a[index + 1] !== b[index + 1] || a[index + 2] !== b[index + 2];
@@ -774,11 +807,14 @@ function changedPixels(before, after) {
   for (let index = 0; index < a.length; index += 4) changed += differsAt(a, b, index) ? 1 : 0;
   return changed;
 }
+/** The RGBA word at a byte index, as a number: a crop is a plain array, so no Buffer method is assumed. */
+const colourAt = (data, index) =>
+  ((data[index] << 24) | (data[index + 1] << 16) | (data[index + 2] << 8) | data[index + 3]) >>> 0;
 /** Distinct colours, capped: one colour is a clear frame, and a clear frame was never painted. */
 function paintedFrame(frame) {
   const colours = new Set();
   for (let index = 0; index < frame.data.length; index += 4) {
-    colours.add(frame.data.readUInt32BE(index));
+    colours.add(colourAt(frame.data, index));
     if (colours.size > 1) return true;
   }
   return false;
@@ -791,32 +827,131 @@ const paintedByPixels = (page, index) =>
     return globalThis.__webtopsTwoDimensional(node);
   }, index);
 /** One watched element: painted by its pixels or its content box, changed across the window, adapter if webgpu. */
-async function mediaFact(page, element) {
+async function mediaFact(page, element, samples, started) {
   const clip = element.contentBox ?? element.box;
-  const first = await frameOf(page, { ...element, box: clip });
-  const last = await frameOf(page, { ...element, box: clip });
+  const crop = viewportClip(clip, records(samples));
+  if (crop === undefined) return offscreenFact(page, element, started);
+  const crops = samples.map((frame) => cropOf(frame, crop));
+  const backend = await backendNow(page, element);
   return {
     selector: element.selector,
     kind: element.kind,
-    backend: element.backend,
-    adapter: element.backend === "webgpu" ? await adapterOf(page, element.index) : null,
+    backend,
+    adapter: await adapterNow(page, element, backend),
     allow: element.allow,
-    painted: await paintedOf(page, element, first),
-    changed: changedAcross(first, last),
+    painted: await paintedOf(page, element, crops.at(0)),
+    changed: crops.some((frame, at) => at > 0 && changedPixels(crops[at - 1], frame) > 0),
   };
 }
+/** The size of the viewport the samples were taken in. */
+const records = (samples) => samples.at(0) ?? { width: 0, height: 0 };
+/** The part of a box the viewport shows, or undefined when the element is entirely off screen. */
+function viewportClip(box, frame) {
+  const left = Math.max(0, Math.floor(box.x));
+  const top = Math.max(0, Math.floor(box.y));
+  const right = Math.min(frame.width, Math.ceil(box.x + box.width));
+  const bottom = Math.min(frame.height, Math.ceil(box.y + box.height));
+  return right - left < 1 || bottom - top < 1
+    ? undefined
+    : { x: left, y: top, width: right - left, height: bottom - top };
+}
+/** An element the viewport never shows: its motion is read by its own kind, and no screenshot is taken of it. */
+async function offscreenFact(page, element, started) {
+  const backend = await backendNow(page, element);
+  const adapter = await adapterNow(page, element, backend);
+  const now = await offscreenState(page, element);
+  const moved = offscreenMoved(started?.offscreen?.[element.index], now, backend);
+  return {
+    selector: element.selector,
+    kind: element.kind,
+    backend,
+    adapter,
+    allow: element.allow,
+    offscreen: true,
+    painted: now.painted,
+    changed: moved,
+  };
+}
+/** A viewport frame cropped to a clip, so media is compared without another screenshot. */
+function cropOf(frame, clip) {
+  const data = new Uint8Array(clip.width * clip.height * 4);
+  for (let row = 0; row < clip.height; row += 1) {
+    const from = ((clip.y + row) * frame.width + clip.x) * 4;
+    data.set(frame.data.subarray(from, from + clip.width * 4), row * clip.width * 4);
+  }
+  return { width: clip.width, height: clip.height, data };
+}
+/** The backend at the end of the window, so a canvas created late is not read as none. */
+const backendNow = (page, element) =>
+  page.evaluate((at) => {
+    const node = [...document.querySelectorAll("canvas, video")][at];
+    return node === undefined ? null : (globalThis.__webtopsBackend?.get(node) ?? null);
+  }, element.index);
+/** The adapter at the end of the window: the page's own context for webgl, the adapter request for webgpu. */
+async function adapterNow(page, element, backend) {
+  if (backend === "webgpu") return adapterOf(page, element.index);
+  if (backend !== "webgl") return null;
+  const own = await page.evaluate((at) => {
+    const node = [...document.querySelectorAll("canvas, video")][at];
+    return node === undefined ? null : (globalThis.__webtopsAdapterOf?.(node) ?? null);
+  }, element.index);
+  return own === null
+    ? null
+    : { vendor: own.vendor, architecture: own.renderer, description: null };
+}
+/** What an off-screen element says about itself: its pixels, its video clock, or its draw count. */
+const offscreenState = (page, element) =>
+  page.evaluate((at) => {
+    const node = [...document.querySelectorAll("canvas, video")][at];
+    if (node === undefined) return { kind: "none", painted: false, moved: false };
+    return node.tagName === "VIDEO" ? videoState(node) : canvasState(node);
+  }, element.index);
+/** A video's own clock: whether it is playing, and where it sits. */
+const videoState = (node) => ({
+  kind: "video",
+  painted: node.readyState > 0,
+  moved: !node.paused && !node.ended,
+  clock: node.currentTime,
+});
+/** A canvas off screen: its pixels when they can be read, its draw count always. */
+const canvasState = (node) => {
+  const read = readCanvas(node);
+  return { kind: "canvas", painted: drewAnything(read.draws, read.pixels), ...read };
+};
+/** What a canvas can say off screen: its pixels where readable, its draw count always. */
+function readCanvas(node) {
+  return {
+    pixels: asCall(globalThis.__webtopsPixels, node),
+    draws: asCall(globalThis.__webtopsDrawCount, node),
+  };
+}
+/** A page helper's answer for a node, or null when the page has none. */
+const asCall = (helper, node) => (typeof helper === "function" ? helper(node) : null);
+/** Painted when it drew at least once, or when its pixels can be read at all. */
+const drewAnything = (draws, pixels) => (draws === null ? pixels !== null : draws > 0);
+/** Whether an off-screen element moved across the window, by the one reading its kind offers. */
+function offscreenMoved(before, now, backend) {
+  if (before === undefined) return false;
+  return now.kind === "video" ? videoMoved(before, now) : canvasMoved(before, now, backend);
+}
+/** A video moved when it is playing, or its clock stepped. */
+const videoMoved = (before, now) => now.moved || now.clock !== before.clock;
+/** A canvas moved by the reading its backend offers. */
+const canvasMoved = (before, now, backend) =>
+  backend === "2d" ? pixelsMoved(before, now) : drawsMoved(before, now);
+/** A 2d canvas moved when its own pixels differ from the window's start. */
+const pixelsMoved = (before, now) => now.pixels !== null && now.pixels !== before.pixels;
+/** Any other canvas moved when it drew more during the window. */
+const drawsMoved = (before, now) => now.draws !== null && now.draws > (before.draws ?? 0);
 /** Painted: the pixels say so for a 2d canvas, else the content frame holds more than one colour. */
 async function paintedOf(page, element, frame) {
   const pixels = await paintedByPixels(page, element.index);
   return pixels === null ? frame !== undefined && paintedFrame(frame) : pixels;
 }
-/** Changed across the window: two content frames that differ. */
-const changedAcross = (first, last) =>
-  first !== undefined && last !== undefined && changedPixels(first, last) > 0;
 /** One media fact per element: painted, changed across the window, and the adapter a webgpu canvas got. */
-async function mediaFacts(page, elements, all) {
+async function mediaFacts(page, elements, all, samples, started) {
   const media = [];
-  for (const element of elements) media.push(await mediaFact(page, element));
+  for (const element of elements) media.push(await mediaFact(page, element, samples, started));
   for (const beyond of all.slice(elements.length)) {
     media.push({
       selector: beyond.selector,
@@ -1014,7 +1149,7 @@ async function motionOf(page, cell, motionAllow) {
   const rafAfter = await page.evaluate(() => globalThis.__webtopsRaf ?? 0);
   const running = await animationsOf(page, motionAllow);
   const regions = await regionsOf(samples, page, motionAllow, running.length > 0);
-  const media = await mediaFacts(page, before.elements, before.all);
+  const media = await mediaFacts(page, before.elements, before.all, samples, before);
   return {
     motion: {
       windowMs: MOTION_WINDOW_MS,
