@@ -624,6 +624,17 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     // Eight canvases visibly change, so the verdict is refuse; c8 is named in the block, never dropped.
     expect(verdictsOf([first])).toEqual(["refuse"]);
   }, 240_000);
+  it("names two movers by their own elements, not the page", async () => {
+    const run = await drive([
+      { route: "/two-movers", width: 640, height: 480, reducedMotion: true },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    const names = (motionBlocks(report)[0]?.regions ?? []).map((one) => one.selector);
+    expect(names).toContain("div#a");
+    expect(names).toContain("div#b");
+    expect(names).not.toContain("body");
+  }, 240_000);
   it("reads a webgl canvas that paints through its content box", async () => {
     const run = await drive([
       { route: "/webgl-paint", width: 640, height: 480, reducedMotion: true },

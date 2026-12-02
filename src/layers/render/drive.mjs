@@ -966,32 +966,46 @@ async function mediaFacts(page, elements, all, samples, started) {
   }
   return media;
 }
-/** The side of one cluster cell: small enough that two movers land in two clusters. */
+/** The side of one cluster cell: the grid decides what touches what, never what a box is. */
 const CLUSTER_CELL = 24;
-/** The changed cells between two frames, by grid coordinate. */
+/** The changed cells between two frames, each with the exact extents of the pixels it saw. */
 function changedCells(before, after) {
-  if (!sameSize(before, after)) return new Set(["0,0"]);
-  const cells = new Set();
+  const cells = new Map();
+  if (!sameSize(before, after)) {
+    cells.set("0,0", { left: 0, top: 0, right: before.width, bottom: before.height });
+    return cells;
+  }
   for (let y = 0; y < before.height; y += 1) {
     for (let x = 0; x < before.width; x += 1) markCell(before, after, x, y, cells);
   }
   return cells;
 }
-/** One pixel: its cell joins the set when the two frames differ there. */
+/** One changed pixel: its cell joins the map and its exact coordinates stretch that cell's extents. */
 function markCell(before, after, x, y, cells) {
   if (!differsAt(before.data, after.data, (y * before.width + x) * 4)) return;
-  cells.add(`${Math.floor(x / CLUSTER_CELL)},${Math.floor(y / CLUSTER_CELL)}`);
+  const key = `${Math.floor(x / CLUSTER_CELL)},${Math.floor(y / CLUSTER_CELL)}`;
+  cells.set(key, stretch(cells.get(key), x, y));
 }
-/** The boxes the changed cells cover, one per connected cluster of cells. */
+/** A cell's extents with one more pixel folded in; a new cell starts at that pixel. */
+function stretch(known, x, y) {
+  if (known === undefined) return { left: x, top: y, right: x, bottom: y };
+  return {
+    left: Math.min(known.left, x),
+    top: Math.min(known.top, y),
+    right: Math.max(known.right, x),
+    bottom: Math.max(known.bottom, y),
+  };
+}
+/** The exact pixel box of every connected group of changed cells. */
 function clustersOf(cells) {
   const seen = new Set();
   const boxes = [];
-  for (const start of cells) {
+  for (const start of cells.keys()) {
     if (!seen.has(start)) boxes.push(growCluster(start, cells, seen));
   }
   return boxes;
 }
-/** One connected cluster from its first cell: the box its cells cover. */
+/** One connected cluster from its first cell: the exact box its pixels cover. */
 function growCluster(start, cells, seen) {
   const queue = [start];
   const box = { left: Infinity, top: Infinity, right: -1, bottom: -1 };
@@ -999,13 +1013,10 @@ function growCluster(start, cells, seen) {
   while (queue.length > 0) spread(queue.pop(), cells, seen, queue, box);
   return box;
 }
-/** A cell's box, and the neighbours it adds to the queue. */
+/** Fold one cell's exact extents into the cluster, and queue the neighbours that join it. */
 function spread(cell, cells, seen, queue, box) {
   const [gx, gy] = cell.split(",").map(Number);
-  box.left = Math.min(box.left, gx * CLUSTER_CELL);
-  box.top = Math.min(box.top, gy * CLUSTER_CELL);
-  box.right = Math.max(box.right, (gx + 1) * CLUSTER_CELL);
-  box.bottom = Math.max(box.bottom, (gy + 1) * CLUSTER_CELL);
+  fold(box, cells.get(cell));
   for (const neighbour of NEIGHBOURS) {
     const key = `${gx + neighbour[0]},${gy + neighbour[1]}`;
     if (!cells.has(key) || seen.has(key)) continue;
@@ -1013,6 +1024,13 @@ function spread(cell, cells, seen, queue, box) {
     queue.push(key);
   }
 }
+/** The box grown to hold one cell's extents. */
+const fold = (box, one) => {
+  box.left = Math.min(box.left, one.left);
+  box.top = Math.min(box.top, one.top);
+  box.right = Math.max(box.right, one.right);
+  box.bottom = Math.max(box.bottom, one.bottom);
+};
 const NEIGHBOURS = [
   [1, 0],
   [-1, 0],
@@ -1021,65 +1039,6 @@ const NEIGHBOURS = [
 ];
 /** The cluster boxes one step changed; empty when the frames match. */
 const stepBoxes = (before, after) => clustersOf(changedCells(before, after));
-/** The element at a point, named and acknowledged: the region the change is attributed to. */
-const regionAt = (page, box, motionAllow) =>
-  page.evaluate(
-    ([bounds, allow]) => {
-      const ackOf = (element, list) => {
-        const entry = list.find((one) => element.closest(one.selector) !== null);
-        return entry === undefined
-          ? null
-          : { source: "layers.rendered.motion_allow", reason: entry.reason };
-      };
-      const name = (element) => {
-        const id = element.id === "" ? "" : `#${element.id}`;
-        const classes =
-          element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
-        return `${element.tagName.toLowerCase()}${id}${classes}`;
-      };
-      const holds = (element) => {
-        const rect = element.getBoundingClientRect();
-        return (
-          rect.left <= bounds.left &&
-          rect.top <= bounds.top &&
-          rect.right >= bounds.right &&
-          rect.bottom >= bounds.bottom
-        );
-      };
-      // The smallest element whose border box holds the whole change: from the deepest element at the centre and
-      // at each corner, climb until one holds it. Body is the last answer, when nothing smaller does.
-      const points = [
-        [(bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2],
-        [bounds.left, bounds.top],
-        [bounds.right, bounds.top],
-        [bounds.left, bounds.bottom],
-        [bounds.right, bounds.bottom],
-      ];
-      const seeds = points.flatMap((pair) => document.elementsFromPoint(pair[0], pair[1]));
-      const holders = seeds
-        .filter((one) => one !== document.body && one !== document.documentElement)
-        .flatMap((seed) => {
-          const chain = [];
-          for (
-            let node = seed;
-            node !== null && node !== document.body;
-            node = node.parentElement
-          ) {
-            chain.push(node);
-          }
-          return chain;
-        })
-        .filter(holds);
-      const found = holders.sort(
-        (one, other) =>
-          one.getBoundingClientRect().width * one.getBoundingClientRect().height -
-          other.getBoundingClientRect().width * other.getBoundingClientRect().height,
-      )[0];
-      const node = found ?? document.body;
-      return { selector: name(node), changed: true, allow: ackOf(node, allow) };
-    },
-    [box, motionAllow],
-  );
 /** The whole viewport as a frame, which is the page a motion window sees. */
 const pageFrame = async (page) => {
   await adoptCaretSheet(page);
@@ -1145,10 +1104,16 @@ async function motionFacts(page, cell, motionAllow) {
 async function motionOf(page, cell, motionAllow) {
   if (!cell.reducedMotion) return {};
   const before = await windowStart(page, motionAllow);
-  const samples = await sampled(page);
+  const { frames: samples, layouts } = await sampled(page, motionAllow);
   const rafAfter = await page.evaluate(() => globalThis.__webtopsRaf ?? 0);
   const running = await animationsOf(page, motionAllow);
-  const regions = await regionsOf(samples, page, motionAllow, running.length > 0);
+  const regions = regionsOf(
+    samples,
+    layouts,
+    motionAllow,
+    running.length > 0,
+    scaleOf(samples, before.viewport),
+  );
   const media = await mediaFacts(page, before.elements, before.all, samples, before);
   return {
     motion: {
@@ -1173,6 +1138,7 @@ async function windowStart(page, motionAllow) {
     animations: await animationsOf(page, motionAllow),
     raf: await page.evaluate(() => globalThis.__webtopsRaf ?? 0),
     elements: await mediaElements(page, motionAllow),
+    viewport: viewportOf(page),
     all: await mediaOpportunities(page, motionAllow),
   };
 }
@@ -1193,29 +1159,115 @@ const unmatchedAllow = (page, motionAllow) =>
     }
     return missing;
   }, motionAllow);
+/** Every element's name, acknowledgement and border box, open shadow roots walked: what a cluster is named from. */
+const layoutOf = (page, motionAllow) =>
+  page.evaluate((allow) => {
+    const entries = [];
+    const name = (element) => {
+      const id = element.id === "" ? "" : `#${element.id}`;
+      const classes =
+        element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+      return `${element.tagName.toLowerCase()}${id}${classes}`;
+    };
+    const ackOf = (element) => {
+      const entry = allow.find((one) => element.closest(one.selector) !== null);
+      return entry === undefined
+        ? null
+        : { source: "layers.rendered.motion_allow", reason: entry.reason };
+    };
+    const record = (element) => {
+      const rect = element.getBoundingClientRect();
+      entries.push({
+        selector: name(element),
+        allow: ackOf(element),
+        box: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
+      });
+    };
+    const visit = (root) => {
+      for (const element of root.querySelectorAll("*")) {
+        record(element);
+        if (element.shadowRoot !== null) visit(element.shadowRoot);
+      }
+    };
+    visit(document);
+    return entries;
+  }, motionAllow);
 /** The window's samples, one every step: the last two decide the regions, the whole run decides pageChanged. */
-async function sampled(page) {
-  const samples = [];
+async function sampled(page, motionAllow) {
+  const frames = [];
+  const layouts = [];
   for (let index = 0; index < MOTION_SAMPLES; index += 1) {
-    samples.push(await pageFrame(page));
+    frames.push(await pageFrame(page));
+    layouts.push(await layoutOf(page, motionAllow));
     if (index < MOTION_SAMPLES - 1) await sleep(MOTION_STEP_MS);
   }
-  return samples;
+  return { frames, layouts };
 }
 /**
  * The regions the window changed. Every step is compared, so a slow step cannot hide between two samples, and the
  * last step is what decides whether the motion is still going: a change that stopped before the end moves nothing.
  */
-async function regionsOf(samples, page, motionAllow, runningAtEnd) {
+function regionsOf(samples, layouts, motionAllow, runningAtEnd, scale) {
   const boxes = changedBoxes(samples);
   if (boxes.length === 0 || settlesEarly(boxes, runningAtEnd, samples.length)) return [];
   const names = new Map();
   for (const one of boxes) {
-    const region = await regionAt(page, one.box, motionAllow);
-    names.set(region.selector, region);
+    const region = attributeCluster(one.box, one.last, layouts, scale);
+    names.set(region.selector, { ...region, changed: true });
   }
   return [...names.values()];
 }
+/** The smallest element whose box, in either frame of the step, holds the cluster within four pixels. */
+function attributeCluster(box, step, layouts, scale) {
+  const scaled = scaleBox(box, scale);
+  const holders = [...coverageOf(layouts, step).values()].filter((one) => holds(one.box, scaled));
+  if (holders.length === 0) return { selector: "body", changed: true, allow: null };
+  const smallest = holders.sort((one, other) => area(one.box) - area(other.box))[0];
+  return { selector: smallest.selector, changed: true, allow: smallest.allow };
+}
+/** One entry per element, its box the union of the boxes it held in either frame of the step. */
+function coverageOf(layouts, step) {
+  const coverage = new Map();
+  for (const one of [...(layouts[step - 1] ?? []), ...(layouts[step] ?? [])]) {
+    coverage.set(one.selector, mergeOne(coverage.get(one.selector), one));
+  }
+  return coverage;
+}
+/** One element's entry, with this frame's box folded into the box it already held. */
+const mergeOne = (known, one) => ({
+  selector: one.selector,
+  allow: known?.allow ?? one.allow,
+  box: known === undefined ? one.box : union(known.box, one.box),
+});
+/** The box that holds both, so an element that moved between frames is covered by one box. */
+const union = (one, other) => ({
+  left: Math.min(one.left, other.left),
+  top: Math.min(one.top, other.top),
+  right: Math.max(one.right, other.right),
+  bottom: Math.max(one.bottom, other.bottom),
+});
+/** Whether a rect holds the cluster, with four pixels of tolerance for rounding and transforms. */
+const holds = (rect, box) =>
+  rect.left <= box.left + CLUSTER_TOLERANCE &&
+  rect.top <= box.top + CLUSTER_TOLERANCE &&
+  rect.right >= box.right - CLUSTER_TOLERANCE &&
+  rect.bottom >= box.bottom - CLUSTER_TOLERANCE;
+/** The tolerance a cluster is attributed with, in CSS pixels. */
+const CLUSTER_TOLERANCE = 4;
+/** The area a rect covers, which decides the smallest holder. */
+const area = (rect) => Math.max(0, rect.right - rect.left) * Math.max(0, rect.bottom - rect.top);
+/** Screenshot pixels to CSS pixels: one to one unless the device pixel ratio differs. */
+const scaleOf = (samples, viewport) => {
+  const first = samples.at(0);
+  return first === undefined || first.width === 0 ? 1 : viewport.width / first.width;
+};
+/** A screenshot box in CSS pixels. */
+const scaleBox = (box, scale) => ({
+  left: box.left * scale,
+  top: box.top * scale,
+  right: box.right * scale,
+  bottom: box.bottom * scale,
+});
 /** Every cluster each step changed, in order: the last step decides whether the motion is still going. */
 function changedBoxes(samples) {
   const boxes = [];
