@@ -13,17 +13,6 @@ All notable changes to this project are listed here. The protocol version and th
   defaults (`table`, `pre`, `code`), a rendered layer whose `widths` leave out 320 is refused by `check`
   with its pointer, and the guard that reads git's porcelain answer treats a blank reply as the
   equivalence it is, with the proof in the ledger.
-- W-43 has a reader (M5 G4): on each cell rendered with reduce emulated, the rig watches a 2 s
-  window with no input — the animations still running in `document.getAnimations()`, the
-  `requestAnimationFrame` callbacks an init script counted, and each canvas and video screenshotted
-  twice. Anything that visibly changes refuses; a canvas that never painted (a loop over a flat
-  region, or a frame of one colour) and a webgpu canvas with no adapter are not-evaluated, never a
-  pass, and every canvas finding records its backend and adapter. Essential motion passes only
-  through `layers.rendered.motion_allow`, where the selector and the reason are the allowlist and the
-  acknowledgement in one. The law's title is now "no visible change with reduced motion and no
-  input", both browser examples enable `reduced_motion`, and the five plants (a CSS loop, a rAF
-  paint, a changing canvas, a still painted canvas, a flat canvas with a running loop) are a
-  real-browser test.
 - W-45 has a reader (M5 G3): the render rig walks the tab order of each rendered cell once (the plain
   cell, no reduce, no theme), screenshots the region of every element it reaches focused and blurred,
   and measures the difference with pixelmatch. Under 8 px the element shows no focus indicator and the

@@ -1,26 +1,13 @@
 # W-43: the source of its row in WEB_TOPS.md section 8.2 (`webtops laws sync` regenerates the table from these files).
 id: W-43
-title: "No visible change with reduced motion and no input"
+title: "Motion honors `prefers-reduced-motion`: with reduce emulated, no canvas keeps rendering frames on its own and no CSS animation keeps running unless essential; anything that moves for more than 5 s has a visible pause (WCAG 2.2.2)"
 family: "Rendered interface"
 severity: R
 classes: [astro-site, web-app]
 reader:
   kinds: [an]
-  text: "an: with prefers-reduced-motion emulated and no input, a 2 s window over animations, requestAnimationFrame callbacks, and canvas and video frames"
-rules:
-  - { tool: motion, name: "motion" }
-judged: m5
-
-rationale: >
-  An animation that keeps running under prefers-reduced-motion makes the page unusable for people
-  who asked the system to stop motion, and a requestAnimationFrame loop or a canvas that keeps
-  repainting moves as surely as a CSS transition does. WCAG 2.2.2 measures the result — no visible
-  change — not the mechanism, so the window watches animations, rAF callbacks and painted frames
-  together, with reduce emulated and no input.
-
-fix: >
-  Stop the motion when the media query reports reduce: gate the animation behind
-  `@media (prefers-reduced-motion: no-preference)`, cancel the requestAnimationFrame loop, and let the
-  canvas or video settle on a painted still frame. When the motion is essential, declare it in
-  `layers.rendered.motion_allow` with its selector and the reason, which is the acknowledgement the
-  finding carries.
+  text: "an: Playwright emulation, canvas frame counters, `document.getAnimations()`"
+rules: []
+judged: no
+rationale: "Motion that ignores `prefers-reduced-motion` harms users who ask for none."
+fix: "Stop or slow motion when reduce is set, and give anything long a pause control."

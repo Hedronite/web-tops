@@ -3,9 +3,6 @@ import { createServer, type Server } from "node:http";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FOCUS_DIFF_MIN, judgeFocus } from "../focus/judge.ts";
-import { judgeMotion } from "../motion/judge.ts";
-import { isReport as isMotionReport } from "../motion/report.ts";
-import type { MotionFacts, MotionMedia } from "../motion/types.ts";
 import { isReport as isFocusReport } from "../focus/report.ts";
 import type { FocusFacts, FocusReport } from "../focus/types.ts";
 import { realExec } from "../../gate/exec.ts";
@@ -187,175 +184,7 @@ const NAVIGATES =
 /** A tab order that cannot leave its second element: focus is pulled straight back, a trap. */
 const TRAPPED =
   '<!doctype html><html><head><style>button:focus { outline: 3px solid #000; }</style></head><body><button id="first">first</button><button id="held">held</button><script>const held = document.getElementById("held"); held.addEventListener("blur", () => held.focus());</script></body></html>';
-/** A looping CSS animation that ignores the reduce query: the first thing W-43 refuses. */
-const CSS_LOOP =
-  '<!doctype html><html><head><style>@keyframes slide { from { width: 40px; } to { width: 200px; } } .mover { height: 24px; background: #222; animation: slide 400ms infinite alternate linear; }</style></head><body><div class="mover"></div></body></html>';
-/** A requestAnimationFrame loop that paints: the width follows the frame count, so the cell changes. */
-const RAF_PAINT =
-  '<!doctype html><html><head><style>.grow { height: 24px; background: #333; }</style></head><body><div class="grow" style="width: 40px"></div><script>const grow = document.querySelector(".grow"); let n = 0; const step = () => { n = (n + 7) % 200; grow.style.width = (40 + n) + "px"; requestAnimationFrame(step); }; requestAnimationFrame(step);</script></body></html>';
-/** A canvas painted once and left alone: painted and still, which passes. */
-const CANVAS_STILL =
-  '<!doctype html><html><body><canvas id="still" width="200" height="120"></canvas><script>const c = document.getElementById("still"); const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 200, 120); g.fillStyle = "#000"; g.fillRect(20, 20, 100, 60);</script></body></html>';
-/** A canvas whose loop repaints a moving block: it changes across the window, which W-43 refuses. */
-const CANVAS_CHANGES =
-  '<!doctype html><html><body><canvas id="moving" width="200" height="120"></canvas><script>const c = document.getElementById("moving"); const g = c.getContext("2d"); let n = 0; const step = () => { g.fillStyle = "#fff"; g.fillRect(0, 0, 200, 120); g.fillStyle = "#000"; g.fillRect((n * 9) % 160, 20, 40, 60); n += 1; requestAnimationFrame(step); }; requestAnimationFrame(step);</script></body></html>';
-/** A canvas whose loop runs while it paints only its clear colour: a frame loop over a flat region never painted. */
-const CANVAS_FLAT =
-  '<!doctype html><html><body><canvas id="flat" width="200" height="120"></canvas><script>const c = document.getElementById("flat"); const g = c.getContext("2d"); const step = () => { g.clearRect(0, 0, 200, 120); requestAnimationFrame(step); }; requestAnimationFrame(step);</script></body></html>';
-/** A page whose only motion is invisible to a two-frame window: a timer that steps a width, a shadow-root animation, and SMIL. */
-const TIMED =
-  '<!doctype html><html><head><style>.step { height: 20px; background: #333; width: 40px; }</style></head><body><div class="step" id="step"></div><script>let width = 40; setInterval(() => { width = width === 40 ? 200 : 40; document.getElementById("step").style.width = width + "px"; }, 500);</script></body></html>';
-const SHADOW_ANIM =
-  '<!doctype html><html><head></head><body><div id="host"></div><script>const root = document.getElementById("host").attachShadow({ mode: "open" }); const style = document.createElement("style"); style.textContent = "@keyframes grow { from { width: 40px; } to { width: 200px; } } .mover { height: 20px; background: #333; width: 40px; animation: grow 1s linear infinite alternate; }"; const box = document.createElement("div"); box.className = "mover"; root.append(style, box);</script></body></html>';
-const SMIL =
-  '<!doctype html><html><body><svg width="240" height="40"><rect id="bar" x="0" y="0" width="40" height="30" fill="#333"><animate attributeName="x" values="0;200;0" dur="1s" repeatCount="indefinite"/></rect></svg></body></html>';
-/** Nine canvases that all repaint: the ninth is past the cap, so it is named rather than dropped. */
-const NINE_CANVASES =
-  '<!doctype html><html><body><script>for (let index = 0; index < 9; index += 1) { const canvas = document.createElement("canvas"); canvas.id = `c${index}`; canvas.width = 60; canvas.height = 20; document.body.append(canvas); const g = canvas.getContext("2d"); let tick = 0; setInterval(() => { tick += 1; g.fillStyle = tick % 2 === 0 ? "#333" : "#999"; g.fillRect(0, 0, 60, 20); }, 200); }</script></body></html>';
-/** A one-shot animation that finishes inside the window: it ends still, so it moves nothing by the end. */
-const ONE_SHOT =
-  '<!doctype html><html><head><style>@keyframes once { from { width: 40px; } to { width: 200px; } } .mover { height: 20px; background: #333; } .mover.go { animation: once 1200ms ease-out 1; }</style></head><body><div class="mover" id="once"></div><script>requestAnimationFrame(() => document.getElementById("once").classList.add("go"));</script></body></html>';
-/** A webgl canvas that paints and keeps painting: its content box is the fallback painted test. */
-const WEBGL_PAINT =
-  '<!doctype html><html><body><canvas id="gl" width="60" height="40"></canvas><script>const canvas = document.getElementById("gl"); const g = canvas.getContext("webgl"); let tick = 0; const draw = () => { tick += 1; g.clearColor(0.2, 0.2, 0.2, 1); g.clear(g.COLOR_BUFFER_BIT); g.enable(g.SCISSOR_TEST); g.scissor(0, 0, tick % 2 === 0 ? 20 : 40, 40); g.clearColor(0.9, 0.9, 0.9, 1); g.clear(g.COLOR_BUFFER_BIT); g.disable(g.SCISSOR_TEST); g.drawArrays(g.POINTS, 0, 1); requestAnimationFrame(draw); }; requestAnimationFrame(draw);</script></body></html>';
-/** Two movers apart from each other, so one viewport box would name the page instead of both elements. */
-const TWO_MOVERS =
-  '<!doctype html><html><head><style>@keyframes slide { from { transform: translateX(0); } to { transform: translateX(80px); } } #a, #b { width: 40px; height: 40px; background: #333; animation: slide 1s linear infinite alternate; } #a { margin: 20px; } #b { margin: 20px 300px; }</style></head><body><div id="a"></div><div id="b"></div></body></html>';
-/** A page whose canvas paints with webgl, so the adapter read has something to report. */
-const WEBGL_ADAPTER =
-  '<!doctype html><html><body><canvas id="gl" width="60" height="40"></canvas><script>const c = document.getElementById("gl"); const g = c.getContext("webgl"); const draw = () => { g.clearColor(0.2, 0.3, 0.4, 1); g.clear(g.COLOR_BUFFER_BIT); g.drawArrays(g.POINTS, 0, 1); requestAnimationFrame(draw); }; requestAnimationFrame(draw);</script></body></html>';
-/** A still page whose video sits below the fold: nothing moves, so nothing is refused. */
-const OFFSCREEN_VIDEO =
-  '<!doctype html><html><body><div style="height: 2000px">tall</div><video id="far" width="80" height="60" muted playsinline></video></body></html>';
-/** A 2D canvas below the fold that keeps repainting: read by its pixels, never cropped. */
-const OFFSCREEN_CANVAS =
-  '<!doctype html><html><body><div style="height: 2000px">tall</div><canvas id="far" width="80" height="60"></canvas><script>const c = document.getElementById("far"); const g = c.getContext("2d"); let tick = 0; setInterval(() => { tick += 1; g.fillStyle = tick % 2 === 0 ? "#333" : "#999"; g.fillRect(0, 0, 80, 60); }, 200);</script></body></html>';
-/** A canvas whose pixels cannot be read, which must not abort the window. */
-const TAINTED =
-  '<!doctype html><html><body><canvas id="tainted" width="40" height="20"></canvas><script>const c = document.getElementById("tainted"); const g = c.getContext("2d"); const img = new Image(); img.src = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E"; g.drawImage(img, 0, 0);</script></body></html>';
-/** An input that focuses itself on load, with a whole-document watcher counting every mutation. */
-const AUTOFOCUS =
-  '<!doctype html><html><body><input id="field" autofocus><script>new MutationObserver((records) => { void fetch("/mo-beacon", { method: "POST", body: String(records.length) }); }).observe(document, { attributes: true, childList: true, subtree: true, characterData: true });</script></body></html>';
-/** A one-second blink and a carousel that starts long after the window opened: both must refuse. */
-const BLINK =
-  '<!doctype html><html><body><div id="dot" style="width:40px;height:40px;margin:20px;background:#333"></div><script>let on = true; setInterval(() => { on = !on; document.getElementById("dot").style.background = on ? "#333" : "#eee"; }, 500);</script></body></html>';
-const CAROUSEL =
-  '<!doctype html><html><head><style>@keyframes slide { from { transform: translateX(0); } to { transform: translateX(200px); } } .card { width: 40px; height: 40px; margin: 20px; background: #333; } .card.go { animation: slide 2.5s linear infinite; }</style></head><body><div class="card" id="card"></div><script>setTimeout(() => document.getElementById("card").classList.add("go"), 1200);</script></body></html>';
-/** A rotated square the allowlist covers, and an entry that matches nothing: one ack note, one unmatched note. */
-const ROTATED_ALLOWED =
-  '<!doctype html><html><head><style>@keyframes turn { from { transform: rotate(0deg); } to { transform: rotate(20deg); } } .loader { width: 40px; height: 40px; margin: 40px; background: #333; animation: turn 1s linear infinite alternate; }</style></head><body><div class="loader"></div></body></html>';
-/** A video above the fold that never plays: painting is not its gate, so a still page is a pass. */
-const STILL_VIDEO =
-  '<!doctype html><html><body><video id="still" width="80" height="60" muted playsinline></video></body></html>';
-/** A 2D canvas below the fold that took a context and drew nothing: blank, so it is not evaluated. */
-const OFFSCREEN_BLANK_2D =
-  '<!doctype html><html><body><div style="height:2000px">tall</div><canvas id="blank" width="60" height="40"></canvas><script>document.getElementById("blank").getContext("2d");</script></body></html>';
-/** A webgl canvas with a border that clears every frame and never draws: unpainted, with one colour inside its box. */
-const FLAT_BORDERED =
-  '<!doctype html><html><body><canvas id="flat" width="60" height="40" style="border:6px solid #c00; display:block"></canvas><script>const c = document.getElementById("flat"); const g = c.getContext("webgl"); const loop = () => { g.clearColor(0.2, 0.2, 0.2, 1); g.clear(g.COLOR_BUFFER_BIT); requestAnimationFrame(loop); }; requestAnimationFrame(loop);</script></body></html>';
-/** The same flat canvas under a heading: the page around it is never what names the change. */
-const FLAT_UNDER_HEADING =
-  '<!doctype html><html><body><h1 style="margin:0">Title</h1><canvas id="flat" width="60" height="40" style="display:block"></canvas><script>const c = document.getElementById("flat"); const g = c.getContext("webgl"); const loop = () => { g.clearColor(0.2, 0.2, 0.2, 1); g.clear(g.COLOR_BUFFER_BIT); requestAnimationFrame(loop); }; requestAnimationFrame(loop);</script></body></html>';
-/** A webgl canvas below the fold that draws every frame: read by its draw count. */
-const OFFSCREEN_WEBGL =
-  '<!doctype html><html><body><div style="height:2000px">tall</div><canvas id="far" width="60" height="40"></canvas><script>const c = document.getElementById("far"); const g = c.getContext("webgl"); const loop = () => { g.clearColor(0.3, 0.3, 0.3, 1); g.clear(g.COLOR_BUFFER_BIT); g.drawArrays(g.POINTS, 0, 1); requestAnimationFrame(loop); }; requestAnimationFrame(loop);</script></body></html>';
-/** A 2D canvas below the fold that was never drawn: blank, so it is not evaluated. */
-const OFFSCREEN_BLANK =
-  '<!doctype html><html><body><div style="height:2000px">tall</div><canvas id="blank" width="60" height="40"></canvas></body></html>';
-const MOTION_CELLS: readonly Cell[] = [
-  { route: "/css-loop", width: 640, height: 480, reducedMotion: true },
-  { route: "/raf-paint", width: 640, height: 480, reducedMotion: true },
-  { route: "/canvas-changes", width: 640, height: 480, reducedMotion: true },
-  { route: "/canvas-still", width: 640, height: 480, reducedMotion: true },
-  { route: "/canvas-flat", width: 640, height: 480, reducedMotion: true },
-];
-const NO_MOTION: MotionFacts = {
-  windowMs: 0,
-  animations: [],
-  raf: 0,
-  pageChanged: false,
-  samples: 0,
-  regions: [],
-  runningAtEnd: false,
-  unmatchedAllow: [],
-  media: [],
-};
-/** The motion blocks the rig wrote, read through the guard so a mistyped block fails here first. */
-/** One verdict per motion block, each judged on its own cell. */
-const verdictsOf = (blocks: readonly MotionFacts[]): readonly string[] =>
-  blocks.map(
-    (motion) =>
-      judgeMotion({
-        version: 1,
-        cells: [{ route: "/", width: 640, status: 200, agreed: true, reducedMotion: true, motion }],
-      }).verdict,
-  );
-/** The verdicts of an off-screen video and canvas, or empty slots when a window failed before writing a block. */
-const offscreenVerdicts = (
-  video: MotionFacts | undefined,
-  canvas: MotionFacts | undefined,
-): readonly (readonly string[])[] => [
-  video === undefined ? [] : verdictsOf([video]),
-  canvas === undefined ? [] : verdictsOf([canvas]),
-];
-const motionBlocks = (report: unknown): readonly MotionFacts[] =>
-  isMotionReport(report)
-    ? report.cells.flatMap((cell) => (cell.motion === undefined ? [] : [cell.motion]))
-    : [];
-const blockAt = (blocks: readonly MotionFacts[], index: number): MotionFacts =>
-  blocks[index] ?? NO_MOTION;
-const NO_MEDIA: MotionMedia = {
-  selector: "",
-  kind: "",
-  backend: null,
-  adapter: null,
-  painted: false,
-  changed: false,
-  allow: null,
-};
-/** One watched element, or a blank one when the cell watched none. */
-const mediaAt = (blocks: readonly MotionFacts[], index: number): MotionMedia =>
-  blockAt(blocks, index).media[0] ?? NO_MEDIA;
-/** One cell's block, judged as the reader judges it. */
-const judgeBlock = (motion: MotionFacts) =>
-  judgeMotion({
-    version: 1,
-    cells: [{ route: "/", width: 640, status: 200, agreed: true, reducedMotion: true, motion }],
-  });
-const messageOf = (judged: ReturnType<typeof judgeBlock>): string =>
-  judged.verdict === "refuse" ? String(judged.findings[0]?.message) : "";
-const noteOf = (judged: ReturnType<typeof judgeBlock>): string =>
-  judged.verdict === "pass" ? judged.note : "";
-const reasonOf = (judged: ReturnType<typeof judgeBlock>): string =>
-  judged.verdict === "not-evaluated" ? judged.reason : "";
 const FIXED_PAGES: Readonly<Record<string, string>> = {
-  "/css-loop": CSS_LOOP,
-  "/raf-paint": RAF_PAINT,
-  "/canvas-still": CANVAS_STILL,
-  "/canvas-changes": CANVAS_CHANGES,
-  "/canvas-flat": CANVAS_FLAT,
-  "/timed": TIMED,
-  "/shadow-anim": SHADOW_ANIM,
-  "/smil": SMIL,
-  "/nine-canvases": NINE_CANVASES,
-  "/one-shot": ONE_SHOT,
-  "/webgl-paint": WEBGL_PAINT,
-  "/two-movers": TWO_MOVERS,
-  "/autofocus": AUTOFOCUS,
-  "/blink": BLINK,
-  "/carousel": CAROUSEL,
-  "/rotated-allowed": ROTATED_ALLOWED,
-  "/flat-bordered": FLAT_BORDERED,
-  "/flat-heading": FLAT_UNDER_HEADING,
-  "/offscreen-webgl": OFFSCREEN_WEBGL,
-  "/offscreen-blank": OFFSCREEN_BLANK,
-  "/offscreen-blank-2d": OFFSCREEN_BLANK_2D,
-  "/still-video": STILL_VIDEO,
-  "/webgl-adapter": WEBGL_ADAPTER,
-  "/offscreen-video": OFFSCREEN_VIDEO,
-  "/offscreen-canvas": OFFSCREEN_CANVAS,
-  "/tainted": TAINTED,
-  "/never": movingPage(),
   "/wide": WIDE_PAGE,
   "/table": TABLE_PAGE,
   "/prescript": prescriptPage(),
@@ -410,29 +239,13 @@ function pageFor(path: string, requests: number): string {
   if (fixed !== undefined) return fixed;
   return path === "/flip" ? flipPage(requests) : PAGE('<div class="box"></div>');
 }
-/** How many mutation records the last served page reported to the beacon. */
-let mutationCount = (): number => 0;
 function serve(): Promise<string> {
   let requests = 0;
-  let mutations = 0;
   const server = createServer((request, response) => {
     requests += 1;
-    if ((request.url ?? "") === "/mo-beacon") {
-      let body = "";
-      request.on("data", (chunk: string) => {
-        body += chunk;
-      });
-      request.on("end", () => {
-        mutations += Number(body === "" ? "0" : body);
-        response.writeHead(204);
-        response.end();
-      });
-      return;
-    }
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(pageFor(request.url ?? "/", requests));
   });
-  mutationCount = () => mutations;
   servers.push(server);
   const listening = Promise.withResolvers<string>();
   server.listen(0, "127.0.0.1", () => {
@@ -527,6 +340,59 @@ function at(blocks: readonly FocusFacts[], index: number): FocusFacts {
   return found;
 }
 const attribute: CellTheme = { mechanism: "attribute", name: "data-theme", scheme: "dark" };
+/** The motion block as the rig writes it: counts, lists and flags, and nothing else read. */
+interface MotionBlock {
+  readonly windowMs: number;
+  readonly samples: number;
+  readonly regions: readonly unknown[];
+  readonly media: readonly unknown[];
+  readonly runningAtEnd: boolean;
+  readonly pageChanged: boolean;
+}
+/** A computed object, the only thing a parsed report promises. */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+const hasCounts = (value: Record<string, unknown>): boolean =>
+  typeof value["windowMs"] === "number" && typeof value["samples"] === "number";
+const hasLists = (value: Record<string, unknown>): boolean =>
+  Array.isArray(value["regions"]) && Array.isArray(value["media"]);
+const hasFlags = (value: Record<string, unknown>): boolean =>
+  typeof value["runningAtEnd"] === "boolean" && typeof value["pageChanged"] === "boolean";
+const isMotionBlock = (value: unknown): value is MotionBlock =>
+  isRecord(value) && hasCounts(value) && hasLists(value) && hasFlags(value);
+/** A cell of the rig's report, with the motion block it wrote. */
+interface MotionCell {
+  readonly motion: MotionBlock;
+}
+const isMotionCell = (value: unknown): value is MotionCell =>
+  isRecord(value) && isMotionBlock(value["motion"]);
+/** The rig's report, read strictly: every cell carries the block this test reads. */
+interface RigReport {
+  readonly cells: readonly MotionCell[];
+}
+const isRigReport = (value: unknown): value is RigReport =>
+  isRecord(value) && Array.isArray(value["cells"]) && value["cells"].every(isMotionCell);
+/** The motion block the rig wrote for the first cell. */
+function motionBlockOf(report: unknown): MotionBlock {
+  if (!isRigReport(report)) throw new Error("the report is not the rig's");
+  const first = report.cells[0];
+  if (first === undefined) throw new Error("the rig wrote no cells");
+  return first.motion;
+}
+describe.skipIf(insideStryker)("G4 the motion window's recording", () => {
+  it("writes a motion block of samples for a settled page, with nothing from the motion layer needed", async () => {
+    const run = await drive([{ route: "/stable", width: 640, height: 480, reducedMotion: true }]);
+    expect(run.code, run.stderr).toBe(0);
+    const parsed: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    const block = motionBlockOf(parsed);
+    expect(block.windowMs).toBeGreaterThan(0);
+    expect(block.samples).toBeGreaterThan(0);
+    expect(block.regions).toEqual([]);
+    expect(block.media).toEqual([]);
+    expect(block.runningAtEnd).toBe(false);
+    expect(block.pageChanged).toBe(false);
+  }, 240_000);
+});
 describe.skipIf(insideStryker)("G1 the render driver", () => {
   it("settles a page, refuses one that never stops moving, and catches two renders that differ", async () => {
     const run = await drive([
@@ -645,171 +511,6 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(judged.map((one) => one.verdict)).toEqual(["refuse", "pass", "not-evaluated"]);
     expect(judged[0]?.findings[0]?.message).toContain("a#one shows no visible focus indicator");
   }, 180_000);
-  it("refuses the motion a two-frame window could not see, and passes the one that ends still", async () => {
-    const run = await drive([
-      { route: "/timed", width: 640, height: 480, reducedMotion: true },
-      { route: "/shadow-anim", width: 640, height: 480, reducedMotion: true },
-      { route: "/smil", width: 640, height: 480, reducedMotion: true },
-      { route: "/one-shot", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const blocks = motionBlocks(report);
-    expect(verdictsOf(blocks)).toEqual(["refuse", "refuse", "refuse", "pass"]);
-    expect(blocks[0]?.samples).toBe(11);
-  }, 240_000);
-  it("records the adapter a webgl canvas was given", async () => {
-    const run = await drive([
-      { route: "/webgl-adapter", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const gl = motionBlocks(report)[0]?.media[0];
-    expect(gl?.backend).toBe("webgl");
-    expect(gl?.adapter).not.toBeNull();
-  }, 240_000);
-  it("does not abort a window when a canvas cannot be read", async () => {
-    const run = await drive([{ route: "/tainted", width: 640, height: 480, reducedMotion: true }]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    expect(motionBlocks(report)[0]?.motionFailed).toBeUndefined();
-  }, 240_000);
-  it("names a canvas past the cap, so it is not dropped", async () => {
-    const run = await drive([
-      { route: "/nine-canvases", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const [first] = motionBlocks(report);
-    if (first === undefined) throw new Error("the rig wrote no motion block");
-    const capped = first.media.filter((one) => one.capped === true).map((one) => one.selector);
-    expect(capped).toContain("canvas#c8");
-    // Eight canvases visibly change, so the verdict is refuse; c8 is named in the block, never dropped.
-    expect(verdictsOf([first])).toEqual(["refuse"]);
-  }, 240_000);
-  it("reads an element the viewport never shows by its own kind", async () => {
-    const run = await drive([
-      { route: "/offscreen-video", width: 640, height: 480, reducedMotion: true },
-      { route: "/offscreen-canvas", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const [video, canvas] = motionBlocks(report);
-    expect(offscreenVerdicts(video, canvas)).toEqual([["pass"], ["refuse"]]);
-  }, 240_000);
-  it("refuses a blink and a carousel that starts after the window opened", async () => {
-    const run = await drive([
-      { route: "/blink", width: 640, height: 480, reducedMotion: true },
-      { route: "/carousel", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    expect(verdictsOf(motionBlocks(report))).toEqual(["refuse", "refuse"]);
-  }, 240_000);
-  it("names a rotating mover by its own element", async () => {
-    const run = await drive([
-      { route: "/rotated-allowed", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const motion = motionBlocks(report)[0];
-    const names = (motion?.regions ?? []).map((one) => one.selector);
-    expect(names).toContain("div.loader");
-    expect(names).not.toContain("body");
-  }, 240_000);
-  it("leaves an autofocused page with no mutation at all during the window", async () => {
-    const run = await drive([
-      { route: "/autofocus", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    expect(motionBlocks(report)[0]?.motionFailed).toBeUndefined();
-    expect(mutationCount()).toBe(0);
-  }, 240_000);
-  it("passes a still video, and leaves a 2d canvas that took a context and drew nothing unjudged", async () => {
-    const run = await drive([
-      { route: "/still-video", width: 640, height: 480, reducedMotion: true },
-      { route: "/offscreen-blank-2d", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const judged = motionBlocks(report).map((motion) => verdictsOf([motion])[0]);
-    expect(judged).toEqual(["pass", "not-evaluated"]);
-  }, 240_000);
-  it("never passes a webgl canvas that only clears, with a border or under a heading", async () => {
-    const run = await drive([
-      { route: "/flat-bordered", width: 640, height: 480, reducedMotion: true },
-      { route: "/flat-heading", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const judged = motionBlocks(report).map((motion) => verdictsOf([motion])[0]);
-    expect(judged).toEqual(["not-evaluated", "not-evaluated"]);
-  }, 240_000);
-  it("refuses an off-screen webgl canvas that draws, and leaves a blank 2D one unjudged", async () => {
-    const run = await drive([
-      { route: "/offscreen-webgl", width: 640, height: 480, reducedMotion: true },
-      { route: "/offscreen-blank", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const judged = motionBlocks(report).map((motion) => verdictsOf([motion])[0]);
-    expect(judged).toEqual(["refuse", "not-evaluated"]);
-  }, 240_000);
-  it("names two movers by their own elements, not the page", async () => {
-    const run = await drive([
-      { route: "/two-movers", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const names = (motionBlocks(report)[0]?.regions ?? []).map((one) => one.selector);
-    expect(names).toContain("div#a");
-    expect(names).toContain("div#b");
-    expect(names).not.toContain("body");
-  }, 240_000);
-  it("reads a webgl canvas that paints through its content box", async () => {
-    const run = await drive([
-      { route: "/webgl-paint", width: 640, height: 480, reducedMotion: true },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    const gl = motionBlocks(report)[0]?.media[0];
-    expect(gl).toMatchObject({ backend: "webgl", painted: true });
-  }, 240_000);
-  it("watches a 2 s window under reduce: a CSS loop, a rAF paint and a changing canvas refuse, a still canvas passes, a flat one is not evaluated", async () => {
-    const run = await drive(MOTION_CELLS);
-    expect(run.code, run.stderr).toBe(0);
-    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
-    expect(isMotionReport(report)).toBe(true);
-    const blocks = motionBlocks(report);
-    const judged = blocks.map(judgeBlock);
-    expect(judged.map((one) => one.verdict)).toEqual([
-      "refuse",
-      "refuse",
-      "refuse",
-      "pass",
-      "not-evaluated",
-    ]);
-    // The decision is the visible change: a region is named, and the canvas is named with its backend.
-    expect(messageOf(judgeBlock(blockAt(blocks, 0)))).toContain("changes across the last");
-    expect(messageOf(judgeBlock(blockAt(blocks, 1)))).toContain("changes across the last");
-    const second = noteOf(judgeBlock(blockAt(blocks, 1)));
-    expect(second === "" || second.includes("requestAnimationFrame")).toBe(true);
-    expect(messageOf(judgeBlock(blockAt(blocks, 2)))).toMatch(/changes across the last|2d/u);
-    // Every canvas finding records the backend, and the changing canvas had painted before it moved.
-    const changing = mediaAt(blocks, 2);
-    expect(changing.backend).toBe("2d");
-    expect(changing.painted).toBe(true);
-    expect(changing.changed).toBe(true);
-    // A still painted canvas changes nothing, and its frame holds more than one colour.
-    const still = mediaAt(blocks, 3);
-    expect(still.painted).toBe(true);
-    expect(still.changed).toBe(false);
-    expect(noteOf(judgeBlock(blockAt(blocks, 3)))).toContain("painted, still");
-    // The flat canvas ran a loop and painted nothing: never painted, so never a pass.
-    expect(mediaAt(blocks, 4).painted).toBe(false);
-    expect(reasonOf(judgeBlock(blockAt(blocks, 4)))).toContain("never painted");
-  }, 240_000);
   it("is not-evaluated when focus enters a frame: its content is not walked, and the frame is named", async () => {
     const run = await drive([{ route: "/framed", width: 640, height: 480, reducedMotion: false }]);
     expect(run.code, run.stderr).toBe(0);
@@ -1280,13 +981,7 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
   it("applies an attribute theme before the page loads, so its layout differs from the same page without one", async () => {
     const run = await drive([
       { route: "/stable", width: 640, height: 480, reducedMotion: false },
-      {
-        route: "/stable",
-        width: 640,
-        height: 480,
-        reducedMotion: false,
-        theme: attribute,
-      },
+      { route: "/stable", width: 640, height: 480, reducedMotion: false, theme: attribute },
     ]);
     expect(run.code, run.stderr).toBe(0);
     expect(answerOf(readFileSync(run.report, "utf8")).cells.map((row) => row.agreed)).toEqual([

@@ -748,25 +748,7 @@ passed to a reader. A theme is applied before the page's own scripts run: for `a
 attribute is set to the scheme; for `class`, the class `<name>-<scheme>` is added to `<html>`; for
 `media`, the scheme is emulated as `prefers-color-scheme`. The rig judges no law itself: it writes the
 matrix, the settle rule and every cell's renders, including the elements that reach past the viewport
-and the exempt selector that covers each, and W-43 to W-46 read that report. The motion
-window is the rig's too: on a cell rendered with reduce emulated it samples the whole viewport eleven
-times across 2 s, one sample every 200 ms, so a change that hides between two frames cannot pass, and
-it reads each canvas and video's own frames over the same window. The decision is the visible change:
-changed pixels are grouped into 24 px cells, the grid only deciding what touches what, and each group's
-box is the exact pixels it saw; a group is refused when it differs in the last steps of the window,
-named by the smallest element whose box, in either frame of the step, holds it within four pixels,
-unless an allowlisted element covers it. Running animations and `requestAnimationFrame` counts are
-explanation only, named in the note; a change settles only when nothing runs at the end, it began with
-the window and never stopped and restarted, and it went quiet for the last four steps. A canvas's backend is the context the page
-itself asked for, recorded by a wrapper that never changes the answer; a 2d canvas is painted when its
-pixels differ from a blank one of its size, and any other canvas is painted when its content box holds
-more than one colour. An element the viewport never shows is read by its own kind and never screenshotted: a video passes
-unless it plays or its clock steps, a 2d canvas is compared across the window's own samples, and any
-other canvas by how many times it drew. A canvas past the cap the window watches is not-evaluated by
-name, and a window that throws is not-evaluated with its message. Motion a project declares essential is the one thing
-that window lets run, and only through `layers.rendered.motion_allow`: a selector and the reason
-together, the selector covering the element and its descendants, and the reason being the
-acknowledgement the finding carries; an entry that matches nothing is a note.
+and the exempt selector that covers each, and W-43 to W-46 read that report.
 
 **The keyboard walk.** The walk is the rig's too: on the plain cell (no reduce, no theme) it presses Tab
 through the tab order, up to 200 Tabs, screenshots the region of every element it reaches focused and
@@ -936,7 +918,7 @@ These tables are generated from `laws/W-NN.yaml` (§8.3). Edit the file, not the
 | ID | Law | Sev | Reader | v0.1 |
 |---|---|---|---|---|
 | W-42 | Text and non-text contrast hold in **every** theme and color scheme the project ships: 4.5:1 for text, 3:1 for large text and for UI parts and focus indicators. Each pair is measured against its nearest painted background | R | an: theme reader over the token source and the class pairs in markup | |
-| W-43 | No visible change with reduced motion and no input | R | an: with prefers-reduced-motion emulated and no input, a 2 s window over animations, requestAnimationFrame callbacks, and canvas and video frames | |
+| W-43 | Motion honors `prefers-reduced-motion`: with reduce emulated, no canvas keeps rendering frames on its own and no CSS animation keeps running unless essential; anything that moves for more than 5 s has a visible pause (WCAG 2.2.2) | R | an: Playwright emulation, canvas frame counters, `document.getAnimations()` | |
 | W-44 | Pointer targets are at least 24 × 24 CSS px (WCAG 2.5.8); a control wrapped in its label counts the label; inline links in text are exempt | R | an: rendered | |
 | W-45 | Every element reached by keyboard changes visibly when it is focused | R | an: Tab through the page, and the region of each element it reaches, focused against unfocused | |
 | W-46 | Pages reflow at 320 CSS px with no horizontal scroll (WCAG 1.4.10); tables, code and maps exempt | R | an: the render rig's report at 320 CSS px | |
@@ -1067,12 +1049,6 @@ chooses which laws run and `enabled: false` turns the layer off.
   `themes` takes `switch` (`mechanism`: `attribute`, `class` or `media`, and its `name`), `schemes` and
   `tokens` (custom properties starting `--`). Each is optional, and an unknown key under either is
   refused.
-- `layers.rendered` and `layers.themes` have reserved shapes, validated now and read from M5 (§7).
-  `rendered` takes `routes` (paths starting `/`), `widths` (CSS px, each at least 320) and
-  `reduced_motion` (boolean) and `motion_allow` (an array of `{ selector, reason }`: the motion W-43
-  lets run, each entry the allowlist and the acknowledgement in one). `themes` takes `switch` (`mechanism`: `attribute`, `class` or `media`,
-  and its `name`), `schemes` and `tokens` (custom properties starting `--`). Each is optional, and
-  an unknown key under either is refused.
 - `format.tool` is `prettier` or `biome`. Without the key, the gate reads the one formatter config
   in the repo; none or both is `refuse`.
 - `audit.fail_on`: `low`, `moderate`, `high` or `critical`. `tests.runner`: `vitest`.
@@ -1341,7 +1317,7 @@ The law twins are in `fixtures/laws/W-NN/{bad,clean}/`: a bad and a clean twin p
 
 The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site` and `examples/web-app` gate themselves.
 
-Not yet in the tree: `src/layers/themes/`, `src/layers/contrast/`, `src/layers/custom/` (the M5 theme readers) and `src/report/html/` (the M5 HTML report).
+Not yet in the tree: `src/layers/motion/`, `src/layers/themes/`, `src/layers/contrast/`, `src/layers/custom/` (the M5 readers) and `src/report/html/` (the M5 HTML report).
 Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any release.
 
 ---
