@@ -14,11 +14,11 @@ describe("G4 the artifact each tool's reader reads", () => {
     expect(artifactOf({ tool: "bytes", name: "page-js-bytes" })).toBe("bytes-json");
     expect(artifactOf({ tool: "html-validate", name: "html-validate" })).toBe("html-report");
     expect(artifactOf({ tool: "route-bytes", name: "route-js-bytes" })).toBe("route-bytes-json");
-    expect(artifactOf({ tool: "focus", name: "visible-focus" })).toBe("render-report");
     expect(artifactOf({ tool: "reflow", name: "no-horizontal-scroll" })).toBe("render-report");
   });
 
   it("follows the rule for bun, which runs two checks", () => {
+    expect(artifactOf({ tool: "contrast", name: "contrast" })).toBe("render-report");
     expect(artifactOf({ tool: "bun", name: "audit" })).toBe("audit-json");
     expect(artifactOf({ tool: "bun", name: "install --frozen-lockfile" })).toBe("install-json");
     expect(artifactOf({ tool: "bun", name: "pack" })).toBeUndefined();
@@ -48,23 +48,19 @@ describe("G4 the artifact each tool's reader reads", () => {
     ]);
   });
 
-  it("reads a motion rule from gate 6's render report", () => {
-    expect(artifactOf({ tool: "motion", name: "motion" })).toBe("render-report");
-  });
   it("registers the reader of each tool the catalog's laws name that one reads, and no other", () => {
     expect([...defaultReaders().keys()]).toEqual([
       "astro-check",
       "attw",
       "axe",
       "bun",
+      "contrast",
       "bytes",
       "dependency-cruiser",
       "eslint",
-      "focus",
       "html-validate",
       "knip",
       "lock",
-      "motion",
       "publint",
       "reflow",
       "route-bytes",

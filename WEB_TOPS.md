@@ -768,6 +768,16 @@ that window lets run, and only through `layers.rendered.motion_allow`: a selecto
 together, the selector covering the element and its descendants, and the reason being the
 acknowledgement the finding carries; an entry that matches nothing is a note.
 
+**The contrast trace.** W-42 reads colours the page paints, in every theme and scheme. With tokens, the rig
+gives each declared colour token a unique sentinel value, renders once, and attributes every text node, focus
+ring and UI boundary to the token it was painted with, walking up to the nearest painted background; without
+tokens it renders each theme and scheme and reads the computed colours. Each pair is measured with the theme
+layer's ratio: 4.5:1 for text, 3:1 for large text and UI parts. A pair that fails in one of N schemes fails
+W-42, naming the pair, the theme and the place, and the report says which mode ran. A colour the trace cannot
+attribute — a gradient, an image, `color-mix()`, a blend mode — falls back to the per-theme render, or is
+`not-evaluated` with its location; it never passes silently.
+
+
 **The keyboard walk.** The walk is the rig's too: on the plain cell (no reduce, no theme) it presses Tab
 through the tab order, up to 200 Tabs, screenshots the region of every element it reaches focused and
 blurred, and measures the difference with pixelmatch. Under 8 px the element shows no visible focus
@@ -935,7 +945,7 @@ These tables are generated from `laws/W-NN.yaml` (§8.3). Edit the file, not the
 
 | ID | Law | Sev | Reader | v0.1 |
 |---|---|---|---|---|
-| W-42 | Text and non-text contrast hold in **every** theme and color scheme the project ships: 4.5:1 for text, 3:1 for large text and for UI parts and focus indicators. Each pair is measured against its nearest painted background | R | an: theme reader over the token source and the class pairs in markup | |
+| W-42 | Text and non-text contrast hold in **every** theme and color scheme the project ships: 4.5:1 for text, 3:1 for large text and for UI parts and focus indicators. Each pair is measured against its nearest painted background | R | an: the rendered token-pair trace, in every theme and scheme (WEB_TOPS.md section 7) | |
 | W-43 | No visible change with reduced motion and no input | R | an: with prefers-reduced-motion emulated and no input, a 2 s window over animations, requestAnimationFrame callbacks, and canvas and video frames | |
 | W-44 | Pointer targets are at least 24 × 24 CSS px (WCAG 2.5.8); a control wrapped in its label counts the label; inline links in text are exempt | R | an: rendered | |
 | W-45 | Every element reached by keyboard changes visibly when it is focused | R | an: Tab through the page, and the region of each element it reaches, focused against unfocused | |
@@ -1318,7 +1328,7 @@ web-tops/
 │   ├── init/                # webtops init: renders the drop-in set
 │   ├── lawdiff/             # webtops law-diff: what a PR weakens, surface by surface (§11)
 │   ├── laws/                # the law catalog (§8.3): the loader, the queries and the §8.2 table generator; the probe, the ESLint and compiler readers and the laws layer (§6.5)
-│   ├── layers/              # hygiene, tests, coverage, crap, mutation, laws, build, html, links, bytes, route-bytes, render, reflow, focus, motion, themes, …tes, axe, size-limit (M5 adds render, reflow, focus, motion, themes, contrast, custom)
+│   ├── layers/              # hygiene, tests, coverage, crap, mutation, laws, build, html, links, bytes, route-bytes, axe, size-limit, render, reflow, focus, motion, themes (M5 adds contrast, custom)
 │   ├── lock/                # tool pins, web-tops.lock, the Node range
 │   ├── presets/             # the drop-in rules behind web-tops/eslint, /stylelint, /depcruise and /tsconfig/strict.json (plain JavaScript: Node does not strip types in node_modules)
 │   ├── report/              # report writing, text and JSON rendering (M5 adds html/)

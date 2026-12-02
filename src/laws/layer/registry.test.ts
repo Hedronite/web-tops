@@ -1,3 +1,4 @@
+import { contrastReader } from "../../laws/readers/contrast.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -53,6 +54,7 @@ describe("the registry of the laws layer's readers", () => {
     expect(readers.get("attw")).toBe(attwReader);
     expect(readers.get("axe")).toBe(axeReader);
     expect(readers.get("bun")).toBe(bunReader);
+    expect(readers.get("contrast")).toBe(contrastReader);
     expect(readers.get("bytes")).toBe(bytesReader);
     expect(readers.get("dependency-cruiser")).toBe(depcruiseReader);
     expect(readers.get("eslint")).toBe(eslintReader);

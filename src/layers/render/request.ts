@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LayerContext } from "../../gate/types.ts";
-import type { EssentialMotion } from "../../config/types.ts";
 import type { ExemptSelector } from "../../config/types.ts";
 import type { Cell, CellTheme, SettleSettings } from "./types.ts";
 /** The packages the driver loads from the project: its own Playwright, as axe and route-bytes do. */
@@ -15,6 +14,8 @@ export interface DriverCell {
   readonly height: number;
   readonly reducedMotion: boolean;
   readonly theme: CellTheme | null;
+  /** The route the cell renders, so a contrast finding names the page it came from. */
+  readonly route: string;
 }
 /** What the driver reads: the project, its Playwright, the settle rule, where to write, the matrix and the exemptions. */
 export interface DriverRequest {
@@ -22,9 +23,9 @@ export interface DriverRequest {
   readonly tools: Readonly<Record<string, string>>;
   readonly settle: SettleSettings;
   readonly report: string;
-  /** The motion a project declares essential, each with its reason (W-43). */
-  readonly motionAllow: readonly EssentialMotion[];
   readonly exempt: readonly ExemptSelector[];
+  /** `layers.themes.tokens`: the colour custom properties a sentinel render traces (W-42); empty runs the render mode. */
+  readonly tokens: readonly string[];
   readonly cells: readonly DriverCell[];
 }
 function driverCell(origin: string, cell: Cell): DriverCell {
@@ -34,20 +35,12 @@ function driverCell(origin: string, cell: Cell): DriverCell {
     height: cell.height,
     reducedMotion: cell.reducedMotion,
     theme: cell.theme ?? null,
+    route: cell.route,
   };
 }
+/** The colour tokens a sentinel render traces (W-42), or none, which runs the render mode. */
+const tokensOf = (context: LayerContext): readonly string[] => context.config.themes?.tokens ?? [];
 /** The request the render driver reads (WEB_TOPS.md section 7): one entry per cell of the matrix. */
-/** The two lists the rig hands the driver: the motion a project allows (W-43) and the selectors W-46 exempts. */
-function listsOf(context: LayerContext): {
-  readonly motionAllow: readonly EssentialMotion[];
-  readonly exempt: readonly ExemptSelector[];
-} {
-  const rendered = context.config.rendered;
-  return {
-    motionAllow: rendered === undefined ? [] : rendered.motionAllow,
-    exempt: rendered === undefined ? [] : rendered.exempt,
-  };
-}
 export function driverRequest(
   context: LayerContext,
   origin: string,
@@ -60,7 +53,8 @@ export function driverRequest(
     tools: toolPackages(),
     settle,
     report,
-    ...listsOf(context),
+    exempt: context.config.rendered?.exempt ?? [],
+    tokens: tokensOf(context),
     cells: cells.map((cell) => driverCell(origin, cell)),
   };
 }

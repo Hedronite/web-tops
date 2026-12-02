@@ -1,12 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { contractProblems } from "../layers/themes/contract.ts";
 import { mapsStep, profileFor, STEP_KEYS, type Project, type StepKey } from "./profiles.ts";
 import { readProject } from "./project.ts";
 import { LAYER_IDS } from "./report.ts";
 import { checkLimits, checkSkipPrivate } from "./semantic-profile.ts";
 import type { Exemption, LayerConfig, Problem, RenderedLayer, WebTopsConfig } from "./types.ts";
-import { contractProblems } from "../layers/themes/contract.ts";
 
 export interface SemanticContext {
   /** Directory that the config's relative paths (the baseline) resolve against. */
@@ -117,6 +117,10 @@ function checkHard(config: WebTopsConfig, project: Project): readonly Problem[] 
 }
 
 /** A custom layer id is unique and is not a built-in layer id, so the report keeps one entry per layer. */
+/** The theme contract: `switch` and `schemes` while the layer is on, `tokens` optional (sections 9 and 16). */
+function checkThemes(config: WebTopsConfig): readonly Problem[] {
+  return contractProblems(config);
+}
 /** The rendered layer as the run sees it: absent or switched off means there is nothing to judge. */
 const renderedOn = (config: WebTopsConfig): RenderedLayer | undefined => {
   const raw = config.layers?.rendered;
@@ -204,8 +208,8 @@ export function runSemanticChecks(
     ...checkLimits(config),
     ...checkSkipPrivate(config, project),
     ...checkCustomIds(config),
+    ...checkThemes(config),
     ...checkRenderedWidths(config),
-    ...contractProblems(config),
     ...checkBaseline(config, context.cwd),
   ];
 }
