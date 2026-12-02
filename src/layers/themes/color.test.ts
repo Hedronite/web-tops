@@ -88,6 +88,10 @@ describe("G5: a theme colour parses the way the browser computes it", () => {
     expect(contrast(colour("#777"), colour("#fff"))).toBeCloseTo(4.478, 3);
     expect(contrast(colour("#fff"), colour("#fff"))).toBe(1);
   });
+  it("composites each channel by its own weight, not by one channel's", () => {
+    const landed = over(colour("rgba(0, 0, 255, 0.5)"), colour("#fff"));
+    expect([byte(landed.r), byte(landed.g), byte(landed.b)]).toEqual([128, 128, 255]);
+  });
   it("composites a translucent colour over its background before the ratio is taken", () => {
     const landed = over(colour("rgba(0, 0, 0, 0.5)"), colour("#fff"));
     expect(landed.a).toBe(1);
@@ -108,6 +112,25 @@ describe("G5: a theme colour parses the way the browser computes it", () => {
     expect(parseColor("oklch(a b c)")).toBeUndefined();
     expect(parseColor("rgb(infinity 0 0)")).toBeUndefined();
   });
+  it("splits the sRGB transfer at its own thresholds, so a dark channel is linear and a bright one is a power", () => {
+    // 10/255 is below 0.04045 and reads through the linear leg; 255 is above it and reads through the power leg.
+    expect(bytes("#0a0a0a")).toEqual([10, 10, 10]);
+    expect(bytes("#ffffff")).toEqual([255, 255, 255]);
+    expect(contrast(colour("#0a0a0a"), colour("#fff"))).toBeCloseTo(19.8, 2);
+    // A p3 colour with three different channels reads through each matrix term.
+    expect(bytes("color(display-p3 0.3 0.5 0.4)")).toEqual([57, 129, 100]);
+  });
+  it("trims the text it is given and insists the whole text is the colour", () => {
+    expect(bytes("  #ffffff  ")).toEqual([255, 255, 255]);
+    expect(bytes(" RGB( 255  0   0 ) ")).toEqual([255, 0, 0]);
+    expect(parseColor("x#fff")).toBeUndefined();
+    expect(parseColor("#fff x")).toBeUndefined();
+    expect(parseColor("rgb(1 2 3)x")).toBeUndefined();
+  });
+  it("reads the alpha of a four-digit hex as its fourth digit, and of a three-digit one as 1", () => {
+    expect(colour("#fff0").a).toBe(0);
+    expect(colour("#fff").a).toBe(1);
+  });
   it("reads percentages, the srgb space, and the comma form the theme files use", () => {
     expect(bytes("rgb(100% 0% 0%)")).toEqual([255, 0, 0]);
     expect(bytes("color(srgb 1 0 0)")).toEqual([255, 0, 0]);
@@ -120,6 +143,23 @@ describe("G5: the themes contract", () => {
   it("names the trace the declared tokens choose, and the per-theme render when none are declared", () => {
     expect(traceOf(tokens)).toBe("tokens");
     expect(traceOf(noTokens)).toBe("per-theme");
+  });
+  it("treats an empty token list as no tokens: the per-theme render runs", () => {
+    expect(
+      traceOf(
+        withThemes({
+          switch: { mechanism: "class", name: "dark" },
+          schemes: ["light"],
+          tokens: [],
+        }),
+      ),
+    ).toBe("per-theme");
+  });
+  it("asks for schemes when the key is absent, not only when it is empty", () => {
+    const noSchemes: WebTopsConfig = withThemes({ switch: { mechanism: "class", name: "dark" } });
+    expect(contractProblems(noSchemes).map((one) => one.pointer)).toEqual([
+      "/layers/themes/schemes",
+    ]);
   });
   it("fails a contract that is on without a switch or schemes, and never asks for tokens", () => {
     expect(contractProblems(bare).map((one) => one.pointer)).toEqual([
