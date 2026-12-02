@@ -23,12 +23,13 @@ export function routesOf(context: LayerContext, inventory: DistInventory): reado
  */
 export function themesOf(context: LayerContext): readonly (CellTheme | undefined)[] {
   const themes = context.config.themes;
-  if (themes === undefined || themes.schemes.length === 0) return [undefined];
+  if (themes === undefined) return [undefined];
   const schemes = themes.schemes.map((scheme) => ({
     mechanism: themes.mechanism,
     name: themes.name,
     scheme,
   }));
+  // An empty scheme list leaves the plain cell alone, which is the same answer as none declared.
   return [undefined, ...schemes];
 }
 /** The reduced-motion axis: off alone, or both, when the config asks for the reduced pass. */
