@@ -1484,6 +1484,12 @@ const settlesEarly = (steps, runningAtEnd, total) =>
   steps[0] <= 1 &&
   steps.every((step, at) => at === 0 || step - steps[at - 1] === 1) &&
   steps.at(-1) < total - TRAILING_STEPS;
+/**
+ * W-42's trace, last in a render so its sentinels never reach the motion window or the focus walk. A reduced
+ * motion cell is read by the motion window alone; the trace belongs to the theme cells.
+ */
+const tracedContrast = async (page, cell, request) =>
+  cell.reducedMotion ? {} : contrastOf(page, cell, tokensOf(request));
 async function renderOnce(browser, cell, request) {
   const started = Date.now();
   const context = await browser.newContext({
@@ -1513,9 +1519,7 @@ async function renderOnce(browser, cell, request) {
       facts,
       ...(await focusOf(page, cell)),
       ...(await motionFacts(page, cell, request.motionAllow)),
-      // W-42's trace runs last, so its sentinels never reach the motion window or the focus walk. A reduced
-      // motion cell is read by the motion window alone; the trace belongs to the theme cells.
-      ...(cell.reducedMotion ? {} : await contrastOf(page, cell, tokensOf(request))),
+      ...(await tracedContrast(page, cell, request)),
     };
   } catch (error) {
     return {
