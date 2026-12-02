@@ -1362,7 +1362,12 @@ const tokenTraceInPage = (page, sentinels) =>
         const style = g.getComputedStyle(element);
         const colour = ringColour(style);
         if (colour === undefined) return;
-        put("ring", label(element), tokenOf(colour), tokenOf(behind(ringBackground(element, style))));
+        put(
+          "ring",
+          label(element),
+          tokenOf(colour),
+          tokenOf(behind(ringBackground(element, style))),
+        );
       } finally {
         element.blur();
       }
