@@ -20,11 +20,17 @@ export function parseColor(text: string): Rgba | undefined {
   const parsed = safely(() => parse(text.trim()));
   if (parsed === undefined) return undefined;
   const rgb = toRgb(parsed);
-  return { r: clamp(rgb.r), g: clamp(rgb.g), b: clamp(rgb.b), a: clamp(rgb.alpha ?? 1) };
+  // A `none` alpha is transparent (CSS Color 4, section 4.4), not opaque as a missing one would be.
+  const none = /\/\s*none\s*\)$/iu.test(text.trim());
+  return { r: clamp(rgb.r), g: clamp(rgb.g), b: clamp(rgb.b), a: none ? 0 : clamp(rgb.alpha ?? 1) };
 }
 
-/** What sRGB can show: the browser clamps what a wider gamut asks for. */
-const clamp = (value: number): number => Math.min(1, Math.max(0, value));
+/**
+ * What sRGB can show: the browser clamps what a wider gamut asks for, and a CSS Color 4 `none`
+ * channel, which the library leaves undefined on an rgb colour, reads as zero (section 4.4).
+ */
+const clamp = (value: number): number =>
+  Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
 
 /** A parse the library answers with a value, or refuses by throwing, read as undefined. */
 function safely(read: () => ReturnType<typeof parse>): ReturnType<typeof parse> {
