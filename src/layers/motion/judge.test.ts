@@ -233,6 +233,29 @@ describe("the motion judge", () => {
     // The loop moved, so the change decides and the unpainted note never gets the last word.
     expect(loopFlat.verdict).toBe("refuse");
   });
+  it("acknowledges an allowlisted region and notes an allowlist entry that matches nothing", () => {
+    const judged = judgeMotion({
+      version: 1,
+      cells: [
+        cell(
+          facts({
+            regions: [
+              {
+                selector: "div.loader",
+                changed: true,
+                allow: { source: "layers.rendered.motion_allow", reason: "progress" },
+              },
+            ],
+            unmatchedAllow: ["div.absent"],
+          }),
+        ),
+      ],
+    });
+    expect(judged.verdict).toBe("pass");
+    const note = judged.verdict === "pass" ? judged.note : "";
+    expect(note).toContain("acknowledged");
+    expect(note).toContain("div.absent matches nothing");
+  });
   it("counts a rAF loop as explanation, with no change in the pixels", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(facts({ raf: 3, regions: [] }))] });
     expect(judged.verdict).toBe("pass");

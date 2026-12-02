@@ -752,14 +752,18 @@ and the exempt selector that covers each, and W-43 to W-46 read that report. The
 window is the rig's too: on a cell rendered with reduce emulated it samples the whole viewport eleven
 times across 2 s, one sample every 200 ms, so a change that hides between two frames cannot pass, and
 it reads each canvas and video's own frames over the same window. The decision is the visible change:
-a region that differs in the last steps of the window is refused, named by the smallest element whose
-border box holds the whole change, unless an allowlisted element covers it. Running animations and
-`requestAnimationFrame` counts are explanation only, named in the note; a change that stopped before
-the end, with nothing running at the end, moves nothing. A canvas's backend is the context the page
+changed pixels are grouped into 24 px cells, the grid only deciding what touches what, and each group's
+box is the exact pixels it saw; a group is refused when it differs in the last steps of the window,
+named by the smallest element whose box, in either frame of the step, holds it within four pixels,
+unless an allowlisted element covers it. Running animations and `requestAnimationFrame` counts are
+explanation only, named in the note; a change settles only when nothing runs at the end, it began with
+the window and never stopped and restarted, and it went quiet for the last four steps. A canvas's backend is the context the page
 itself asked for, recorded by a wrapper that never changes the answer; a 2d canvas is painted when its
 pixels differ from a blank one of its size, and any other canvas is painted when its content box holds
-more than one colour. A canvas past the cap the window watches is not-evaluated by name, and a window
-that throws is not-evaluated with its message. Motion a project declares essential is the one thing
+more than one colour. An element the viewport never shows is read by its own kind and never screenshotted: a video passes
+unless it plays or its clock steps, a 2d canvas is compared across the window's own samples, and any
+other canvas by how many times it drew. A canvas past the cap the window watches is not-evaluated by
+name, and a window that throws is not-evaluated with its message. Motion a project declares essential is the one thing
 that window lets run, and only through `layers.rendered.motion_allow`: a selector and the reason
 together, the selector covering the element and its descendants, and the reason being the
 acknowledgement the finding carries; an entry that matches nothing is a note.

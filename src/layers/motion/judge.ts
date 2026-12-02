@@ -132,10 +132,21 @@ const allowedNote = (cell: MotionCell): string | undefined => {
   const count = ackedOnes(cell).length;
   return count === 0 ? undefined : `${where(cell)}: ${String(count)} allowed motion, acknowledged`;
 };
+/** The allowlist entries that matched nothing, so an acknowledgement that buys nothing is visible. */
+const unmatchedNotes = (cell: MotionCell): readonly string[] =>
+  (factsOf(cell)?.unmatchedAllow ?? []).map(
+    (selector) => `${where(cell)}: motion_allow entry ${selector} matches nothing`,
+  );
 /** The note a verdict carries: what stayed still, and what the allowlist allowed. */
 function noteOf(cells: readonly MotionCell[]): string {
   const notes = cells
-    .flatMap((cell) => [stillNote(cell), allowedNote(cell), ...animationNotes(cell), rafNote(cell)])
+    .flatMap((cell) => [
+      stillNote(cell),
+      allowedNote(cell),
+      ...animationNotes(cell),
+      rafNote(cell),
+      ...unmatchedNotes(cell),
+    ])
     .filter((note): note is string => note !== undefined);
   if (notes.length > 0) return notes.join("; ");
   const windows = cells.flatMap((cell) =>

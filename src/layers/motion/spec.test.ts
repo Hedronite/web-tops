@@ -32,8 +32,11 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
   it("says the visible change is what is read, with no input", () => {
     const paragraph = motionParagraph();
     expect(paragraph).toContain("The decision is the visible change");
+    expect(paragraph).toContain("exact pixels it saw");
+    expect(paragraph).toContain("read by its own kind");
     expect(paragraph).toContain("explanation only");
-    expect(paragraph).toContain("stopped before");
+    expect(paragraph).toContain("never stopped and restarted");
+    expect(paragraph).toContain("quiet for the last four steps");
   });
   it("names the allowlist as the one door essential motion passes through, with its reason as the ack", () => {
     const paragraph = motionParagraph();

@@ -233,6 +233,17 @@ const OFFSCREEN_CANVAS =
 /** A canvas whose pixels cannot be read, which must not abort the window. */
 const TAINTED =
   '<!doctype html><html><body><canvas id="tainted" width="40" height="20"></canvas><script>const c = document.getElementById("tainted"); const g = c.getContext("2d"); const img = new Image(); img.src = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E"; g.drawImage(img, 0, 0);</script></body></html>';
+/** An input that focuses itself on load, with a whole-document watcher counting every mutation. */
+const AUTOFOCUS =
+  '<!doctype html><html><body><input id="field" autofocus><script>new MutationObserver((records) => { void fetch("/mo-beacon", { method: "POST", body: String(records.length) }); }).observe(document, { attributes: true, childList: true, subtree: true, characterData: true });</script></body></html>';
+/** A one-second blink and a carousel that starts long after the window opened: both must refuse. */
+const BLINK =
+  '<!doctype html><html><body><div id="dot" style="width:40px;height:40px;margin:20px;background:#333"></div><script>let on = true; setInterval(() => { on = !on; document.getElementById("dot").style.background = on ? "#333" : "#eee"; }, 500);</script></body></html>';
+const CAROUSEL =
+  '<!doctype html><html><head><style>@keyframes slide { from { transform: translateX(0); } to { transform: translateX(200px); } } .card { width: 40px; height: 40px; margin: 20px; background: #333; } .card.go { animation: slide 2.5s linear infinite; }</style></head><body><div class="card" id="card"></div><script>setTimeout(() => document.getElementById("card").classList.add("go"), 1200);</script></body></html>';
+/** A rotated square the allowlist covers, and an entry that matches nothing: one ack note, one unmatched note. */
+const ROTATED_ALLOWED =
+  '<!doctype html><html><head><style>@keyframes turn { from { transform: rotate(0deg); } to { transform: rotate(20deg); } } .loader { width: 40px; height: 40px; margin: 40px; background: #333; animation: turn 1s linear infinite alternate; }</style></head><body><div class="loader"></div></body></html>';
 const MOTION_CELLS: readonly Cell[] = [
   { route: "/css-loop", width: 640, height: 480, reducedMotion: true },
   { route: "/raf-paint", width: 640, height: 480, reducedMotion: true },
@@ -312,6 +323,10 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/one-shot": ONE_SHOT,
   "/webgl-paint": WEBGL_PAINT,
   "/two-movers": TWO_MOVERS,
+  "/autofocus": AUTOFOCUS,
+  "/blink": BLINK,
+  "/carousel": CAROUSEL,
+  "/rotated-allowed": ROTATED_ALLOWED,
   "/webgl-adapter": WEBGL_ADAPTER,
   "/offscreen-video": OFFSCREEN_VIDEO,
   "/offscreen-canvas": OFFSCREEN_CANVAS,
@@ -371,13 +386,29 @@ function pageFor(path: string, requests: number): string {
   if (fixed !== undefined) return fixed;
   return path === "/flip" ? flipPage(requests) : PAGE('<div class="box"></div>');
 }
+/** How many mutation records the last served page reported to the beacon. */
+let mutationCount = (): number => 0;
 function serve(): Promise<string> {
   let requests = 0;
+  let mutations = 0;
   const server = createServer((request, response) => {
     requests += 1;
+    if ((request.url ?? "") === "/mo-beacon") {
+      let body = "";
+      request.on("data", (chunk: string) => {
+        body += chunk;
+      });
+      request.on("end", () => {
+        mutations += Number(body === "" ? "0" : body);
+        response.writeHead(204);
+        response.end();
+      });
+      return;
+    }
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(pageFor(request.url ?? "/", requests));
   });
+  mutationCount = () => mutations;
   servers.push(server);
   const listening = Promise.withResolvers<string>();
   server.listen(0, "127.0.0.1", () => {
@@ -641,6 +672,34 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
     const [video, canvas] = motionBlocks(report);
     expect(offscreenVerdicts(video, canvas)).toEqual([["pass"], ["refuse"]]);
+  }, 240_000);
+  it("refuses a blink and a carousel that starts after the window opened", async () => {
+    const run = await drive([
+      { route: "/blink", width: 640, height: 480, reducedMotion: true },
+      { route: "/carousel", width: 640, height: 480, reducedMotion: true },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    expect(verdictsOf(motionBlocks(report))).toEqual(["refuse", "refuse"]);
+  }, 240_000);
+  it("names a rotating mover by its own element", async () => {
+    const run = await drive([
+      { route: "/rotated-allowed", width: 640, height: 480, reducedMotion: true },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    const names = (motionBlocks(report)[0]?.regions ?? []).map((one) => one.selector);
+    expect(names).toContain("div.loader");
+    expect(names).not.toContain("body");
+  }, 240_000);
+  it("leaves an autofocused page with no mutation at all during the window", async () => {
+    const run = await drive([
+      { route: "/autofocus", width: 640, height: 480, reducedMotion: true },
+    ]);
+    expect(run.code, run.stderr).toBe(0);
+    const report: unknown = JSON.parse(readFileSync(run.report, "utf8"));
+    expect(motionBlocks(report)[0]?.motionFailed).toBeUndefined();
+    expect(mutationCount()).toBe(0);
   }, 240_000);
   it("names two movers by their own elements, not the page", async () => {
     const run = await drive([

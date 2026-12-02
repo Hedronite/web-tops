@@ -1206,7 +1206,7 @@ const mediaStates = (page) =>
  */
 function regionsOf(samples, layouts, motionAllow, runningAtEnd, scale) {
   const boxes = changedBoxes(samples);
-  if (boxes.length === 0 || settlesEarly(boxes, runningAtEnd, samples.length)) return [];
+  if (boxes.length === 0 || settlesEarly(changedSteps(boxes), runningAtEnd, samples.length)) return [];
   const names = new Map();
   for (const one of boxes) {
     const region = attributeCluster(one.box, one.last, layouts, scale);
@@ -1280,14 +1280,18 @@ function stepClusters(samples, index, started) {
 }
 /** The last steps of the window: a change seen inside this many is still going, however its period falls. */
 const TRAILING_STEPS = 4;
+/** The distinct steps that changed anything, in order. */
+const changedSteps = (boxes) => [...new Set(boxes.map((one) => one.last))].sort((one, other) => one - other);
 /**
- * Ruling B, tightened: only motion already underway when the window opened may settle, and only when it stopped
- * before the trailing four steps and nothing runs at the end. Motion that starts later, from no input at all, refuses.
+ * Ruling B, tightened: a change settles only when nothing runs at the end, it started with the window and never
+ * stopped and restarted, and it went quiet for the trailing four steps. A gap, a late start or a running animation
+ * refuses, at every phase.
  */
-const settlesEarly = (boxes, runningAtEnd, steps) =>
+const settlesEarly = (steps, runningAtEnd, total) =>
   !runningAtEnd &&
-  !boxes.some((one) => one.last >= steps - TRAILING_STEPS) &&
-  boxes.every((one) => one.first <= 1);
+  steps[0] <= 1 &&
+  steps.every((step, at) => at === 0 || step - steps[at - 1] === 1) &&
+  steps.at(-1) < total - TRAILING_STEPS;
 async function renderOnce(browser, cell, request) {
   const started = Date.now();
   const context = await browser.newContext({
