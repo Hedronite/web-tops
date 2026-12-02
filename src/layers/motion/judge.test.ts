@@ -252,6 +252,12 @@ describe("the motion judge", () => {
     };
     expect(verdictOf(facts({ media: [withAdapter] }))).toBe("pass");
   });
+  it("gives a plain pass one note and nothing else", () => {
+    const judged = judgeMotion({ version: 1, cells: [cell(facts({}))] });
+    expect(judged.verdict === "pass" ? judged.note : "").toBe(
+      "no animation, no requestAnimationFrame callback, and no canvas or video moved with reduce emulated across 2000 ms",
+    );
+  });
   it("counts no acknowledgement when nothing carries one, whatever the note says", () => {
     const judged = judgeMotion({ version: 1, cells: [cell(facts({}))] });
     expect(judged.verdict === "pass" ? judged.note : "").not.toContain("allowed motion");
