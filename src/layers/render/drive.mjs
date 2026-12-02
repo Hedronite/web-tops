@@ -1115,7 +1115,8 @@ const contrastInPage = (page) =>
     const hidden = (style) =>
       style.display === "none" || style.visibility !== "visible" || style.opacity === "0";
     const zeroArea = (rect) => rect.width === 0 || rect.height === 0;
-    const srOnly = (rect, style) => rect.width <= 1 && rect.height <= 1 && style.overflow === "hidden";
+    const srOnly = (rect, style) =>
+      rect.width <= 1 && rect.height <= 1 && style.overflow === "hidden";
     const small = (rect, style) => zeroArea(rect) || srOnly(rect, style);
     const insideUnpainted = (element) => {
       let node = element;
@@ -1127,7 +1128,11 @@ const contrastInPage = (page) =>
     };
     const visible = (element) => {
       const style = g.getComputedStyle(element);
-      return !hidden(style) && !small(element.getBoundingClientRect(), style) && !insideUnpainted(element);
+      return (
+        !hidden(style) &&
+        !small(element.getBoundingClientRect(), style) &&
+        !insideUnpainted(element)
+      );
     };
     const stackOf = (element) => {
       const stack = [];
@@ -1141,7 +1146,8 @@ const contrastInPage = (page) =>
     const whyOf = (style) => {
       if (style.backgroundImage !== "none") return "background is a gradient or an image";
       if (style.backgroundBlendMode !== "normal") return "background uses a blend mode";
-      if (style.mixBlendMode !== "normal") return `background uses blend mode ${style.mixBlendMode}`;
+      if (style.mixBlendMode !== "normal")
+        return `background uses blend mode ${style.mixBlendMode}`;
       return undefined;
     };
     const whyAt = (node) => (node === null ? undefined : whyOf(g.getComputedStyle(node)));
@@ -1155,35 +1161,50 @@ const contrastInPage = (page) =>
       return undefined;
     };
     const asPair = (element, kind, colour, large, from) => ({
-      pair: { selector: label(element), kind, foreground: colour, large, background: stackOf(from) },
+      pair: {
+        selector: label(element),
+        kind,
+        foreground: colour,
+        large,
+        background: stackOf(from),
+      },
     });
     const pair = (element, kind, colour, large, start) => {
       const from = start ?? element;
       const why = blocked(from);
-      return why === undefined ? asPair(element, kind, colour, large, from) : { why, selector: label(element) };
+      return why === undefined
+        ? asPair(element, kind, colour, large, from)
+        : { why, selector: label(element) };
     };
     const paintsText = (walker) =>
       walker.currentNode.parentElement !== null && walker.currentNode.textContent.trim() !== "";
-    const recordable = (walker) =>
-      paintsText(walker) && visible(walker.currentNode.parentElement);
+    const recordable = (walker) => paintsText(walker) && visible(walker.currentNode.parentElement);
     const textElements = () => {
       const found = [];
       if (g.document.body === null) return found;
       const walker = g.document.createTreeWalker(g.document.body, g.NodeFilter.SHOW_TEXT);
-      while (walker.nextNode()) if (recordable(walker)) found.push(walker.currentNode.parentElement);
+      while (walker.nextNode())
+        if (recordable(walker)) found.push(walker.currentNode.parentElement);
       return found.slice(0, 400);
     };
     const textPair = (element) => {
       const style = g.getComputedStyle(element);
       const size = Number.parseFloat(style.fontSize);
       const weight = Number.parseInt(style.fontWeight, 10);
-      return pair(element, "text", rgb(style.color), size >= 24 || (size >= 18.66 && weight >= 700));
+      return pair(
+        element,
+        "text",
+        rgb(style.color),
+        size >= 24 || (size >= 18.66 && weight >= 700),
+      );
     };
     const SIDES = ["Top", "Right", "Bottom", "Left"];
     const sideStyle = (style, side) => style[`border${side}Style`];
     const sideWidth = (style, side) => Number.parseFloat(style[`border${side}Width`]);
     const sidePainted = (style, side) =>
-      sideStyle(style, side) !== "none" && sideStyle(style, side) !== "hidden" && sideWidth(style, side) > 0;
+      sideStyle(style, side) !== "none" &&
+      sideStyle(style, side) !== "hidden" &&
+      sideWidth(style, side) > 0;
     const borderPairs = (element) => {
       const style = g.getComputedStyle(element);
       const parent = element.parentElement ?? element;
@@ -1223,9 +1244,13 @@ const contrastInPage = (page) =>
     const ringPairs = () =>
       [...g.document.querySelectorAll(FOCUSABLE)].filter(visible).slice(0, 80).flatMap(ringPair);
     const collect = (results) => ({
-      pairs: results.flatMap((one) => (one === undefined || one.pair === undefined ? [] : [one.pair])),
+      pairs: results.flatMap((one) =>
+        one === undefined || one.pair === undefined ? [] : [one.pair],
+      ),
       unattributed: results.flatMap((one) =>
-        one === undefined || one.why === undefined ? [] : [{ selector: one.selector, reason: one.why }],
+        one === undefined || one.why === undefined
+          ? []
+          : [{ selector: one.selector, reason: one.why }],
       ),
     });
     if (g.document.activeElement !== null) g.document.activeElement.blur();
@@ -1241,32 +1266,39 @@ const contrastInPage = (page) =>
 
 /** The colours a token trace maps: selector to the token its foreground or single background was painted with. */
 const tokenTraceInPage = (page, sentinels) =>
-  page.evaluate(
-    (painted) => {
-      const g = globalThis;
-      const rgb = (value) => value.replace(/\s+/gu, " ").trim();
-      const label = (element) => {
-        const id = element.id === "" ? "" : `#${element.id}`;
-        const classes =
-          element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
-        return `${element.tagName.toLowerCase()}${id}${classes}`;
-      };
-      const tokenOf = (colour) => {
-        const found = painted.find((one) => rgb(one.colour) === rgb(colour));
-        return found === undefined ? undefined : found.token;
-      };
-      const traceOf = (element) => {
-        const style = g.getComputedStyle(element);
-        const token = tokenOf(style.color);
-        const backgroundToken = tokenOf(style.backgroundColor);
-        const found = token !== undefined || backgroundToken !== undefined;
-        return found ? [label(element), { token, backgroundToken }] : [];
-      };
-      const traces = [...g.document.querySelectorAll("body *")].flatMap(traceOf);
-      return Object.fromEntries(traces);
-    },
-    sentinels,
-  );
+  page.evaluate((painted) => {
+    const g = globalThis;
+    const rgb = (value) => value.replace(/\s+/gu, " ").trim();
+    const label = (element) => {
+      const id = element.id === "" ? "" : `#${element.id}`;
+      const classes =
+        element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+      return `${element.tagName.toLowerCase()}${id}${classes}`;
+    };
+    const tokenOf = (colour) => {
+      const found = painted.find((one) => rgb(one.colour) === rgb(colour));
+      return found === undefined ? undefined : found.token;
+    };
+    const behind = (element) => {
+      let node = element;
+      while (node !== null) {
+        const value = g.getComputedStyle(node).backgroundColor;
+        if (!/rgba\([^)]*,\s*0\)$/u.test(value)) return value;
+        node = node.parentElement;
+      }
+      return "rgb(255, 255, 255)";
+    };
+    const traceOf = (element) => {
+      const style = g.getComputedStyle(element);
+      const token = tokenOf(style.color);
+      // The background token is declared on whatever actually paints behind the element.
+      const backgroundToken = tokenOf(behind(element));
+      const found = token !== undefined || backgroundToken !== undefined;
+      return found ? [[label(element), { token, backgroundToken }]] : [];
+    };
+    const traces = [...g.document.querySelectorAll("body *")].flatMap(traceOf);
+    return Object.fromEntries(traces);
+  }, sentinels);
 
 /** A colour as culori reads it, in sRGB with its alpha, or undefined. */
 const parsedColour = (culori, text) => {
@@ -1298,9 +1330,7 @@ const WHITE = "rgb(255, 255, 255)";
 
 /** The parsed layers of a stack that paint anything at all. */
 const paintedLayers = (culori, stack) =>
-  stack
-    .map((one) => parsedColour(culori, one))
-    .filter((one) => one !== undefined && one.a > 0);
+  stack.map((one) => parsedColour(culori, one)).filter((one) => one !== undefined && one.a > 0);
 
 /**
  * The stack composited bottom-up: layers below the first opaque one are irrelevant, and every layer above it lands
@@ -1325,15 +1355,14 @@ const backgroundOf = (culori, stack) => {
 
 /** A pair with its composited background, and the token each side was painted with when the trace ran. */
 const tokenPart = (trace) => (trace.token === undefined ? {} : { token: trace.token });
-const backgroundTokenPart = (pair, trace) =>
-  trace.backgroundToken === undefined || pair.background.length > 1
-    ? {}
-    : { backgroundToken: trace.backgroundToken };
+/** The background token, when the trace found one: it already names the nearest painted layer. */
+const backgroundTokenPart = (trace) =>
+  trace.backgroundToken === undefined ? {} : { backgroundToken: trace.backgroundToken };
 
 const pairWithBackground = (culori, pair, traces) => {
   const back = backgroundOf(culori, pair.background);
   const trace = traces[pair.selector] ?? {};
-  const tokens = { ...tokenPart(trace), ...backgroundTokenPart(pair, trace) };
+  const tokens = { ...tokenPart(trace), ...backgroundTokenPart(trace) };
   return {
     selector: pair.selector,
     kind: pair.kind,
@@ -1374,7 +1403,8 @@ async function withSentinels(page, sentinels) {
     const g = globalThis;
     const sheet = new g.CSSStyleSheet();
     const css = painted.map(({ token, colour }) => `${token}: ${colour} !important;`).join("\n");
-    sheet.replaceSync(`:root { ${css} }`);
+    // Every element, not just :root: an inherited !important never beats a direct declaration on body or a card.
+    sheet.replaceSync(`:root, * { ${css} }`);
     g.__webtopsSentinelSheet = sheet;
     g.document.adoptedStyleSheets = [...g.document.adoptedStyleSheets, sheet];
   }, sentinels);

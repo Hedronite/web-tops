@@ -339,7 +339,9 @@ const GRADIENT =
   '<!doctype html><html><head><style>body { margin: 0; } .hero { background: linear-gradient(#fff, #eee); } .note { color: #111; font-size: 16px; }</style></head><body><div class="hero"><p class="note">prices</p></div></body></html>';
 /** A page under a policy that refuses injected styles, whose text is painted with two declared tokens. */
 const CSP_TOKENS =
-  '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="style-src \'self\'"><style>:root { --ink: #111111; --paper: #ffffff; } body { background: var(--paper); margin: 0; } p { color: var(--ink); font-size: 16px; }</style></head><body><p class="note">prices</p></body></html>';
+  '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="style-src \'self\'"><link rel="stylesheet" href="/csp.css"></head><body><p class="note">prices</p></body></html>';
+const CSP_TOKENS_CSS =
+  ":root { --ink: #111111; --paper: #ffffff; } body { background: var(--paper); margin: 0; } p { color: var(--ink); font-size: 16px; }";
 /** Two translucent cards: black at 0.85 over white passes, white at 0.9 over black refuses. */
 const TRANSLUCENT =
   '<!doctype html><html><head><style>body { margin: 0; background: #fff; } .ok { background: rgba(0, 0, 0, 0.85); } .bad { background: #000; } .bad .inner { background: rgba(255, 255, 255, 0.9); color: #fff; } p { font-size: 16px; margin: 0; } .ok p { color: #fff; }</style></head><body><div class="ok"><p class="on-dark">prices</p></div><div class="bad"><div class="inner"><p class="on-white">prices</p></div></div></body></html>';
@@ -444,10 +446,17 @@ const FIXED_PAGES: Readonly<Record<string, string>> = {
   "/csp-unringed": CSP_PAGE(false),
   "/navigates": NAVIGATES,
 };
+/** A stylesheet the CSP page loads from its own origin, which `style-src 'self'` allows where an inline tag is not. */
+const CSS_ROUTES: Readonly<Record<string, string>> = { "/csp.css": CSP_TOKENS_CSS };
+const typeOf = (path: string): string =>
+  CSS_ROUTES[path] === undefined ? "text/html; charset=utf-8" : "text/css; charset=utf-8";
 function pageFor(path: string, requests: number): string {
-  if (path === "/never") return movingPage();
-  const fixed = FIXED_PAGES[path];
-  if (fixed !== undefined) return fixed;
+  const known = CSS_ROUTES[path] ?? FIXED_PAGES[path];
+  if (known !== undefined) return known;
+  return path === "/never" ? movingPage() : variadic(path, requests);
+}
+/** The pages the server makes up: the moving one, the width-per-request one, and the plain box. */
+function variadic(path: string, requests: number): string {
   return path === "/flip" ? flipPage(requests) : PAGE('<div class="box"></div>');
 }
 /** How many mutation records the last served page reported to the beacon. */
@@ -457,7 +466,7 @@ function serve(): Promise<string> {
   let mutations = 0;
   const server = createServer((request, response) => {
     requests += 1;
-    if ((request.url ?? "") === "/mo-beacon") {
+    if (request.url === "/mo-beacon") {
       let body = "";
       request.on("data", (chunk: string) => {
         body += chunk;
@@ -469,7 +478,7 @@ function serve(): Promise<string> {
       });
       return;
     }
-    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.writeHead(200, { "content-type": typeOf(request.url ?? "/") });
     response.end(pageFor(request.url ?? "/", requests));
   });
   mutationCount = () => mutations;
