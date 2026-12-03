@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { tempProject, type TempProject } from "../gate/testkit.ts";
 import { resolveReportPath } from "./write.ts";
