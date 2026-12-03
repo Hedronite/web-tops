@@ -80,7 +80,9 @@ const SMALL = "width:13px;height:13px;padding:0;margin:0;border:0";
 const small = (label: string): string =>
   `<button type="button" aria-label="${label}" style="${SMALL}"></button>`;
 
-const CLEAN = page('<p>Read <a href="/about/">about us</a>.</p><button type="button">Go</button>');
+const CLEAN = page(
+  '<p>Read <a href="/about/">about us</a>.</p><button type="button" style="min-width:24px;min-height:24px">Go</button>',
+);
 const CROWDED = page(`<div style="display:flex">${small("a")}${small("b")}</div>`);
 const NO_ALT = page('<img src="/a.png" width="30" height="30">');
 const GRADIENT = page(
@@ -163,8 +165,19 @@ describe.skipIf(insideStryker)(
       expect(reportOf(first)).toHaveProperty("violations.0.impact", "serious");
     });
 
-    it("passes a lone small target with room around it, as WCAG 2.5.8 does", async () => {
+    it("fails a lone small target with room around it under strict W-44", async () => {
       const result = await judged({ "dist/index.html": page(small("a")) });
+      expect(result.verdict).toBe("fail");
+      expect(shown(result)).toEqual([
+        ["fail", "W-44", "axe:target-size", 'axe target-size at button[aria-label="a"]'],
+      ]);
+    });
+
+    it("passes a 13px checkbox when its label is 24×24 CSS px", async () => {
+      const wrapped = page(
+        '<label style="display:inline-block;min-width:24px;min-height:24px"><input type="checkbox" aria-label="Subscribe" style="width:13px;height:13px;margin:0;padding:0"></label>',
+      );
+      const result = await judged({ "dist/index.html": wrapped });
       expect(result).toMatchObject({ verdict: "pass", findings: [] });
     });
 
