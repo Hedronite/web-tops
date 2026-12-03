@@ -3,7 +3,7 @@ import { BUILTIN_IDS, type GateConfig } from "./types.ts";
 import { cfg, noExec, off, opts, tickingClock } from "./testkit.ts";
 import { buildRegistry } from "./registry.ts";
 import { runGate } from "./runner.ts";
-import { stubLayer } from "./stubs.ts";
+import { stubLayer, unmappedCustomLayer } from "./stubs.ts";
 
 function runReal(config: GateConfig, extra = stubLayer("later", 6, 1, "M4")) {
   return runGate({
@@ -123,5 +123,28 @@ describe("G2e stubs and custom layers: unbuilt stubs report not-run when enabled
     expect([bare.requires, bare.produces, bare.consumes]).toEqual([[], [], []]);
     const waiting = stubLayer("later", "laws", 1, "a later milestone", ["hygiene"]);
     expect(waiting.requires).toEqual(["hygiene"]);
+  });
+  it("an unmapped custom layer serves every launch class", async () => {
+    const layer = unmappedCustomLayer("budgets", 1);
+    expect(layer.classes).toEqual([
+      "ts-library",
+      "ui-components",
+      "astro-site",
+      "web-app",
+      "node-service",
+    ]);
+    expect([layer.requires, layer.produces]).toEqual([[], []]);
+    const result = await layer.run({
+      cwd: "/unused",
+      config: cfg(),
+      base: "origin/main",
+      enforce: "hard",
+      env: {},
+      exec: noExec,
+      outDir: "/unused/.web-tops/out",
+      artifacts: new Map(),
+    });
+    expect(result.verdict).toBe("not-run");
+    expect(result.reason).toBe("no command is mapped to this layer");
   });
 });

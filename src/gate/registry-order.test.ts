@@ -57,3 +57,44 @@ describe("a custom layer is a gate 6 layer that reads the report its command wro
     expect(result.findings[0]?.message).toContain("judged nothing");
   });
 });
+
+describe("unmapped custom config entries", () => {
+  it("wires a custom entry without command as unmapped", () => {
+    const config = cfg({ custom: [{ id: "budgets", tier: 1 }] });
+    const entry = buildRegistry(config).find((layer) => layer.id === "budgets");
+    expect(entry).toMatchObject({ gate: 6, tier: 1, produces: [] });
+    expect(entry?.requires).toEqual([]);
+    expect(entry?.classes).toEqual([
+      "ts-library",
+      "ui-components",
+      "astro-site",
+      "web-app",
+      "node-service",
+    ]);
+  });
+
+  it("treats empty command as unmapped", () => {
+    const config = cfg({
+      custom: [{ id: "bare", tier: 1, command: "", report: ".web-tops/out/bare/report.json" }],
+    });
+    const entry = buildRegistry(config).find((layer) => layer.id === "bare");
+    expect(entry?.produces).toEqual([]);
+  });
+  it("maps a full custom entry to the real custom layer", () => {
+    const config = cfg({
+      custom: [
+        { id: "extra", tier: 1, command: "true", report: ".web-tops/out/extra/report.json" },
+      ],
+    });
+    const entry = buildRegistry(config).find((layer) => layer.id === "extra");
+    expect(entry?.produces).toEqual(["report"]);
+  });
+
+  it("treats empty report as unmapped", () => {
+    const config = cfg({
+      custom: [{ id: "bare", tier: 1, command: "true", report: "" }],
+    });
+    const entry = buildRegistry(config).find((layer) => layer.id === "bare");
+    expect(entry?.produces).toEqual([]);
+  });
+});

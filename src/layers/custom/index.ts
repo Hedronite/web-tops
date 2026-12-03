@@ -44,13 +44,35 @@ function failedRun(
   return refusal(id, `${id} judged nothing: ${why}${tail === "" ? "" : ` (${tail})`}`);
 }
 /** The path the report is read from: the item's own, resolved against the project's root. */
-const reportPath = (context: LayerContext, item: CustomLayer): string =>
-  isAbsolute(item.report) ? item.report : resolve(context.cwd, item.report);
+const reportPath = (context: LayerContext, path: string): string =>
+  isAbsolute(path) ? path : resolve(context.cwd, path);
 /**
  * A custom layer (WEB_TOPS.md section 7): its command runs under the rules every built-in layer runs under, and its
  * report is read as the findings schema. A missing tool, an empty report and a non-zero exit refuse; a report the kit
  * cannot map is not-run, never a pass.
  */
+
+async function runCustomLayer(context: LayerContext, item: CustomLayer): Promise<LayerResult> {
+  const { binary, args } = splitCommand(item.command);
+  const result = await context.exec(binary, args, { cwd: context.cwd, env: context.env });
+  if (result.failure !== undefined || result.code !== 0) {
+    return { verdict: "refuse", findings: [failedRun(item.id, result)], artifacts: {} };
+  }
+  const path = reportPath(context, item.report);
+  const report = readReport(path);
+  if (!report.ok) {
+    return {
+      verdict: "not-run",
+      reason: `${item.id}: ${report.reason}`,
+      findings: [],
+      artifacts: {},
+    };
+  }
+  const findings = report.findings;
+  const verdict = verdictOf(findings);
+  return { verdict, findings, artifacts: { report: path } };
+}
+
 export function customLayer(item: CustomLayer): Layer {
   return {
     id: item.id,
@@ -60,25 +82,6 @@ export function customLayer(item: CustomLayer): Layer {
     requires: [],
     produces: ["report"],
     consumes: [],
-    run: async (context: LayerContext): Promise<LayerResult> => {
-      const { binary, args } = splitCommand(item.command);
-      const result = await context.exec(binary, args, { cwd: context.cwd, env: context.env });
-      if (result.failure !== undefined || result.code !== 0) {
-        return { verdict: "refuse", findings: [failedRun(item.id, result)], artifacts: {} };
-      }
-      const path = reportPath(context, item);
-      const report = readReport(path);
-      if (!report.ok) {
-        return {
-          verdict: "not-run",
-          reason: `${item.id}: ${report.reason}`,
-          findings: [],
-          artifacts: {},
-        };
-      }
-      const findings = report.findings;
-      const verdict = verdictOf(findings);
-      return { verdict, findings, artifacts: { report: path } };
-    },
+    run: async (context: LayerContext): Promise<LayerResult> => runCustomLayer(context, item),
   };
 }

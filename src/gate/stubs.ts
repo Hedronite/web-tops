@@ -31,3 +31,22 @@ export function stubLayer(
       }),
   };
 }
+/** A config custom entry with no command: not-run until the project maps one (G9 RUBRIC). */
+export function unmappedCustomLayer(id: string, tier: Tier): Layer {
+  return {
+    id,
+    gate: 6,
+    tier,
+    classes: ALL_LAUNCH_CLASSES,
+    requires: [],
+    produces: [],
+    consumes: [],
+    run: () =>
+      Promise.resolve({
+        verdict: "not-run",
+        reason: "no command is mapped to this layer",
+        findings: [],
+        artifacts: {},
+      }),
+  };
+}

@@ -1,15 +1,6 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { mutationLedger } from "./runner.ts";
 import type { Exec, GateConfig, GateOptions } from "./types.ts";
-
-const dirs: string[] = [];
-
-afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
 
 const noExec: Exec = () => Promise.resolve({ code: 0, stdout: "", stderr: "" });
 
@@ -38,23 +29,20 @@ const baseOpts: GateOptions = {
 };
 
 describe("G9 mutationLedger caches the survivor ledger once per unsharded run", () => {
-  it("reads the survivor ledger once per input object on the mutation layer", () => {
-    const dir = mkdtempSync(join(tmpdir(), "wt-g9-ledger-cache-"));
-    dirs.push(dir);
-    mkdirSync(join(dir, ".web-tops"), { recursive: true });
-    writeFileSync(join(dir, ".web-tops", "survivors.yaml"), "ledger: []\n");
+  it("returns the same ledger object when mutationLedger runs twice on the same input", () => {
     const input = {
       layers: [],
       config: baseConfig,
       options: baseOpts,
-      cwd: dir,
+      cwd: "/unused",
       env: {},
       exec: noExec,
-      outDir: join(dir, ".web-tops", "out"),
+      outDir: "/unused/.web-tops/out",
       now: () => 1_700_000_000_000,
     };
-    const once = mutationLedger("mutation", input);
-    expect(mutationLedger("mutation", input)).toBe(once);
-    expect(once).toBeDefined();
+    const first = mutationLedger("mutation", input);
+    const second = mutationLedger("mutation", input);
+    expect(second).toBe(first);
+    expect(first).toBeDefined();
   });
 });
