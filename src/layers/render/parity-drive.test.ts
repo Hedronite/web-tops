@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { isReport as isContrastReport } from "../contrast/report.ts";
 import type { ContrastFacts } from "../contrast/types.ts";
+import { REAL_TOOL_TIMEOUT } from "../../gate/test-support-timeouts.ts";
 import { realExec } from "../../gate/exec.ts";
 import { cfg, tempProject } from "../../gate/testkit.ts";
 import type { LayerContext } from "../../gate/types.ts";
@@ -251,51 +252,55 @@ describe.skipIf(insideStryker)("G7 parity in the render driver", () => {
     );
   }, 120_000);
 
-  it("measures ring contrast against the parent background when outline-offset is positive", async () => {
-    const positive =
-      '<!doctype html><html><head><style>body{margin:0;background:#fff}button{background:#111;color:#fff;outline:2px solid #fff;outline-offset:4px}</style></head><body><button id="b">Go</button></body></html>';
-    const server = createServer((_request, response) => {
-      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      response.end(positive);
-    });
-    servers.push(server);
-    const origin = await new Promise<string>((resolve) => {
-      server.listen(0, "127.0.0.1", () => {
-        const address = server.address();
-        const port = typeof address === "object" && address !== null ? address.port : 0;
-        resolve(`http://127.0.0.1:${String(port)}/`);
+  it(
+    "measures ring contrast against the parent background when outline-offset is positive",
+    async () => {
+      const positive =
+        '<!doctype html><html><head><style>body{margin:0;background:#fff}button{background:#111;color:#fff;outline:2px solid #fff;outline-offset:4px}</style></head><body><button id="b">Go</button></body></html>';
+      const server = createServer((_request, response) => {
+        response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        response.end(positive);
       });
-    });
-    const dir = project();
-    const context = contextFor(dir);
-    const report = join(context.outDir, "rendered", "report.json");
-    const request = writeRequest(
-      context,
-      driverRequest(
+      servers.push(server);
+      const origin = await new Promise<string>((resolve) => {
+        server.listen(0, "127.0.0.1", () => {
+          const address = server.address();
+          const port = typeof address === "object" && address !== null ? address.port : 0;
+          resolve(`http://127.0.0.1:${String(port)}/`);
+        });
+      });
+      const dir = project();
+      const context = contextFor(dir);
+      const report = join(context.outDir, "rendered", "report.json");
+      const request = writeRequest(
         context,
-        origin,
-        [{ route: "/", width: 640, height: 480, reducedMotion: false }],
-        settle,
-        report,
-      ),
-    );
-    const result = await realExec(
-      process.execPath,
-      [join(import.meta.dirname, "drive.mjs"), request],
-      {
-        cwd: dir,
-        env: process.env,
-        timeoutMs: 180_000,
-      },
-    );
-    expect(result.code, result.stderr).toBe(0);
-    const block = contrastOf(report);
-    const rings = block.pairs.filter(
-      (one) => one.kind === "ring" && one.selector.startsWith("button#b"),
-    );
-    expect(rings).toHaveLength(1);
-    expect(rings[0]?.selector).toBe("button#b");
-  }, 120_000);
+        driverRequest(
+          context,
+          origin,
+          [{ route: "/", width: 640, height: 480, reducedMotion: false }],
+          settle,
+          report,
+        ),
+      );
+      const result = await realExec(
+        process.execPath,
+        [join(import.meta.dirname, "drive.mjs"), request],
+        {
+          cwd: dir,
+          env: process.env,
+          timeoutMs: 180_000,
+        },
+      );
+      expect(result.code, result.stderr).toBe(0);
+      const block = contrastOf(report);
+      const rings = block.pairs.filter(
+        (one) => one.kind === "ring" && one.selector.startsWith("button#b"),
+      );
+      expect(rings).toHaveLength(1);
+      expect(rings[0]?.selector).toBe("button#b");
+    },
+    REAL_TOOL_TIMEOUT,
+  );
 
   it("refuses an isolated checkbox whose wrapping label is only 20×20 CSS px", async () => {
     const violations = await axePage(
