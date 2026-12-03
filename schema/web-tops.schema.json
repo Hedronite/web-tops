@@ -314,7 +314,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["id", "tier", "command"],
+            "required": ["id", "tier", "command", "report"],
             "additionalProperties": false,
             "properties": {
               "id": {
