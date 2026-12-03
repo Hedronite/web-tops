@@ -16,7 +16,7 @@ const pair = {
   large: false,
   token: "accent",
 };
-/** A project whose stored report names the render artifact, as a real gate run records it. */
+/** A project whose stored report names the render artifact on build-output, as runner.ts records it. */
 function project(): { readonly dir: string; readonly reportPath: string } {
   const dir = tempDir();
   const artifact = join(dir, ".web-tops", "out", "rendered", "report.json");
@@ -37,20 +37,26 @@ function project(): { readonly dir: string; readonly reportPath: string } {
     }),
   );
   const reportPath = join(dir, ".web-tops", "report.json");
-  const report = buildReport(
-    {},
-    {
-      extra: [
-        {
-          ...buildLayer("rendered", 6, "pass"),
-          artifacts: [".web-tops/out/rendered/report.json"],
-        },
-      ],
-    },
-  );
+  const report = {
+    ...buildReport({ "build-output": "pass" }),
+    layers: layersWithBuildOutputArtifacts(buildReport({ "build-output": "pass" }), [
+      ".web-tops/out/rendered/report.json",
+    ]),
+  };
   writeFileSync(reportPath, JSON.stringify(report));
   return { dir, reportPath };
 }
+
+type GateLayer = ReturnType<typeof buildLayer>;
+function layersWithBuildOutputArtifacts(
+  report: ReturnType<typeof buildReport>,
+  artifacts: readonly string[],
+): GateLayer[] {
+  return report.layers.map((layer) =>
+    layer.id === "build-output" ? { ...layer, artifacts: [...artifacts] } : layer,
+  );
+}
+
 const cli = async (argv: readonly string[], cwd: string): Promise<{ out: string; err: string }> => {
   let out = "";
   let err = "";
@@ -66,14 +72,10 @@ const cli = async (argv: readonly string[], cwd: string): Promise<{ out: string;
   });
   return { out, err };
 };
-/** The stored report with the rendered layer's artifacts set to the given list. */
+/** The stored report with build-output artifacts set to the given list. */
 function reportWith(artifacts: readonly string[], dir: string): unknown {
-  const report = buildReport(
-    {},
-    {
-      extra: [{ ...buildLayer("rendered", 6, "pass"), artifacts: [...artifacts] }],
-    },
-  );
+  const base = buildReport({ "build-output": "pass" });
+  const report = { ...base, layers: layersWithBuildOutputArtifacts(base, artifacts) };
   writeFileSync(join(dir, ".web-tops", "report.json"), JSON.stringify(report));
   return report;
 }
@@ -91,9 +93,11 @@ describe("M5 G8: the report reads its own artifact", () => {
     expect(isRecord(contrast) ? contrast["mode"] : undefined).toBe("sentinel");
     expect(Array.isArray(isRecord(contrast) ? contrast["pairs"] : undefined)).toBe(true);
   });
-  it("carries no trace when the report names no rendered artifact", async () => {
+  it("carries no trace when build-output has no artifacts and another layer has none", async () => {
     const { dir, reportPath } = project();
-    writeFileSync(reportPath, JSON.stringify(reportWith([], dir)));
+    const base = buildReport({ "build-output": "pass" });
+    const report = { ...base, layers: layersWithBuildOutputArtifacts(base, []) };
+    writeFileSync(reportPath, JSON.stringify(report));
     expect(contrastIn((await cli(["--format", "json"], dir)).out)).toBeUndefined();
   });
   it("carries no trace when the report names another artifact that exists", async () => {
