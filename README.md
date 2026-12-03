@@ -110,7 +110,7 @@ This tree holds milestones M1 to M5: the `webtops` CLI (`init`, `check`, `gate`,
 | **M2** | The risk engine, shipped: native CRAP, the Stryker adapter, the survivor ledger, baseline and ratchet; the kit runs CRAP and mutation on itself at `hard` |
 | **M3** | Laws v1, shipped: `laws/W-NN.yaml`, law fixtures, `eslint-plugin-webtops`, the non-lint readers, the ack ledger, `law-diff`; the kit and `examples/node-service` run the laws layer at `hard` |
 | **M4** | Build output, in the tree: HTML validity, links, page and route bytes, axe, `size-limit` per entry; the `astro-site` and `web-app` examples pass, and four planted defects are red |
-| **M5** | Rendered interface and themes: the render rig, reflow, focus, motion, theme contrast, and `report --format html` |
+| **M5** | Rendered interface and themes, in the tree: the render rig, reflow, focus, motion, theme contrast, `report --format html`, and custom layers |
 | **M6** | Workspaces and adoption: the `workspace-root` and `cli` profiles, the adopter PRs |
 | **M7** | Calibration and 1.0 |
 

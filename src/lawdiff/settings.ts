@@ -131,7 +131,7 @@ function globsOf(config: WebTopsConfig): string[] {
 
 /** What the settings surface leaves out, said in its note. */
 export function notCompared(): string {
-  return "not compared: gates.tests.runner, the hygiene format tool and ESLint config path, mutation engine, base and time budget, toolchain, custom layers, the details of rendered and themes, report.path; an .eslintignore file, which ESLint 10 does not read (flat config only)";
+  return "not compared: gates.tests.runner, the hygiene format tool and ESLint config path, mutation engine, base and time budget, toolchain, custom layers, report.path; an .eslintignore file, which ESLint 10 does not read (flat config only)";
 }
 
 /** One entry per declared value, so a value that is gone is a weaker setting by name. */

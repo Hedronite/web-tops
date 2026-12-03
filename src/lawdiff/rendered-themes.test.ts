@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WebTopsConfig } from "../config/types.ts";
 import { parseConfig } from "../config/validate.ts";
-import { settingsOf } from "./settings.ts";
+import { notCompared, settingsOf } from "./settings.ts";
 
 const HEAD = 'protocol: "0.3.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n';
 const RENDERED = `layers:
@@ -29,6 +29,10 @@ const switchOf = (extra: string): readonly [string | undefined, boolean | undefi
   return [found?.shown, found?.review];
 };
 describe("G10: law-diff reads the rendered matrix and the theme contract", () => {
+  it("does not list rendered and themes as not compared", () => {
+    expect(notCompared()).not.toContain("rendered and themes");
+  });
+
   it("ranks a declared route and width above a removed one", () => {
     expect(rank(RENDERED, "rendered route /docs")).toBe(1);
     expect(rank(RENDERED, "rendered width 320")).toBe(1);
