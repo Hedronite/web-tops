@@ -28,11 +28,11 @@ const THEME_RESET =
   '</style></head><body><p class="mark">x</p></body></html>';
 
 const RING_SELECT =
-  '<!doctype html><html><head><style>body { margin: 0; background: #fff; } #hdr { background: #ede7e1; outline: 2px solid rgb(86, 148, 159); outline-offset: 0; }</style></head>' +
+  "<!doctype html><html><head><style>body { margin: 0; background: #fff; } #hdr { background: #ede7e1; outline: 2px solid rgb(86, 148, 159); outline-offset: 0; }</style></head>" +
   '<body><select id="hdr"><option>one</option></select></body></html>';
 
 const DECOR_BORDER =
-  '<!doctype html><html><head><style>body { margin: 0; background: #fff; } .rule { border-bottom: 1px solid #ccc; height: 4px; } #btn { border: 2px solid #111; background: #fff; font-size: 16px; }</style></head>' +
+  "<!doctype html><html><head><style>body { margin: 0; background: #fff; } .rule { border-bottom: 1px solid #ccc; height: 4px; } #btn { border: 2px solid #111; background: #fff; font-size: 16px; }</style></head>" +
   '<body><div class="rule"></div><button id="btn">Send</button><input id="field" value="x" style="border:0;border-bottom:1px solid #111;font-size:16px"></body></html>';
 
 const PAGES: Readonly<Record<string, string>> = {
@@ -78,7 +78,10 @@ function project(): string {
 function contextFor(dir: string): LayerContext {
   return {
     cwd: dir,
-    config: cfg({ class: "web-app", themes: { mechanism: "attribute", name: "data-preset", schemes: ["rose", "neutral"] } }),
+    config: cfg({
+      class: "web-app",
+      themes: { mechanism: "attribute", name: "data-preset", schemes: ["rose", "neutral"] },
+    }),
     base: "origin/main",
     enforce: "hard",
     env: process.env,
@@ -103,11 +106,15 @@ async function drive(cells: readonly Cell[], env: NodeJS.ProcessEnv = process.en
   const context = contextFor(dir);
   const report = join(context.outDir, "rendered", "report.json");
   const request = writeRequest(context, driverRequest(context, origin, cells, settle, report));
-  const result = await realExec(process.execPath, [join(import.meta.dirname, "drive.mjs"), request], {
-    cwd: dir,
-    env,
-    timeoutMs: 180_000,
-  });
+  const result = await realExec(
+    process.execPath,
+    [join(import.meta.dirname, "drive.mjs"), request],
+    {
+      cwd: dir,
+      env,
+      timeoutMs: 180_000,
+    },
+  );
   return { report, code: result.code, stderr: result.stderr };
 }
 
@@ -177,11 +184,15 @@ async function axePage(html: string): Promise<readonly AxeViolation[]> {
     }),
   );
   const env = process.env;
-  const result = await realExec(process.execPath, [join(KIT, "src/layers/axe/drive.mjs"), requestPath], {
-    cwd: dir,
-    env,
-    timeoutMs: 180_000,
-  });
+  const result = await realExec(
+    process.execPath,
+    [join(KIT, "src/layers/axe/drive.mjs"), requestPath],
+    {
+      cwd: dir,
+      env,
+      timeoutMs: 180_000,
+    },
+  );
   expect(result.code, result.stderr).toBe(0);
   return violationsOf(result.stdout);
 }
@@ -191,10 +202,10 @@ const targetHits = (violations: readonly AxeViolation[], id: string): number =>
 
 describe.skipIf(insideStryker)("G7 parity in the render driver", () => {
   it("launches Chromium with WEBTOPS_CHROMIUM_ARGS when the variable is set", async () => {
-    const run = await drive(
-      [{ route: "/decor", width: 640, height: 480, reducedMotion: false }],
-      { ...process.env, WEBTOPS_CHROMIUM_ARGS: "--disable-blink-features=AutomationControlled" },
-    );
+    const run = await drive([{ route: "/decor", width: 640, height: 480, reducedMotion: false }], {
+      ...process.env,
+      WEBTOPS_CHROMIUM_ARGS: "--disable-blink-features=AutomationControlled",
+    });
     expect(run.code, run.stderr).toBe(0);
   }, 120_000);
 
@@ -215,7 +226,9 @@ describe.skipIf(insideStryker)("G7 parity in the render driver", () => {
   }, 120_000);
 
   it("emits parent and element ring pairs when outline-offset is zero and the control paints a background", async () => {
-    const run = await drive([{ route: "/ring-select", width: 640, height: 480, reducedMotion: false }]);
+    const run = await drive([
+      { route: "/ring-select", width: 640, height: 480, reducedMotion: false },
+    ]);
     expect(run.code, run.stderr).toBe(0);
     const block = contrastOf(run.report);
     const rings = block.pairs.filter((one) => one.kind === "ring" && one.selector === "select#hdr");
@@ -227,9 +240,15 @@ describe.skipIf(insideStryker)("G7 parity in the render driver", () => {
     const run = await drive([{ route: "/decor", width: 640, height: 480, reducedMotion: false }]);
     expect(run.code, run.stderr).toBe(0);
     const block = contrastOf(run.report);
-    expect(block.pairs.some((one) => one.kind === "ui" && one.selector.startsWith("div.rule"))).toBe(false);
-    expect(block.pairs.some((one) => one.kind === "ui" && one.selector === "button#btn")).toBe(true);
-    expect(block.pairs.some((one) => one.kind === "ui" && one.selector === "input#field")).toBe(true);
+    expect(
+      block.pairs.some((one) => one.kind === "ui" && one.selector.startsWith("div.rule")),
+    ).toBe(false);
+    expect(block.pairs.some((one) => one.kind === "ui" && one.selector === "button#btn")).toBe(
+      true,
+    );
+    expect(block.pairs.some((one) => one.kind === "ui" && one.selector === "input#field")).toBe(
+      true,
+    );
   }, 120_000);
 
   it("measures ring contrast against the parent background when outline-offset is positive", async () => {
@@ -252,16 +271,28 @@ describe.skipIf(insideStryker)("G7 parity in the render driver", () => {
     const report = join(context.outDir, "rendered", "report.json");
     const request = writeRequest(
       context,
-      driverRequest(context, origin, [{ route: "/", width: 640, height: 480, reducedMotion: false }], settle, report),
+      driverRequest(
+        context,
+        origin,
+        [{ route: "/", width: 640, height: 480, reducedMotion: false }],
+        settle,
+        report,
+      ),
     );
-    const result = await realExec(process.execPath, [join(import.meta.dirname, "drive.mjs"), request], {
-      cwd: dir,
-      env: process.env,
-      timeoutMs: 180_000,
-    });
+    const result = await realExec(
+      process.execPath,
+      [join(import.meta.dirname, "drive.mjs"), request],
+      {
+        cwd: dir,
+        env: process.env,
+        timeoutMs: 180_000,
+      },
+    );
     expect(result.code, result.stderr).toBe(0);
     const block = contrastOf(report);
-    const rings = block.pairs.filter((one) => one.kind === "ring" && one.selector.startsWith("button#b"));
+    const rings = block.pairs.filter(
+      (one) => one.kind === "ring" && one.selector.startsWith("button#b"),
+    );
     expect(rings).toHaveLength(1);
     expect(rings[0]?.selector).toBe("button#b");
   }, 120_000);
