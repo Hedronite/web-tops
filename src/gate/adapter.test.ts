@@ -58,11 +58,18 @@ describe("toGateConfig: the validated web-tops.yaml as the runner sees it", () =
     });
   });
 
-  it("passes custom layers through with their tier and command", () => {
+  it("passes custom layers through with their tier, command and report", () => {
     const config = adapt(
-      `${HEAD}class: ts-library\nlayers:\n  custom:\n    - { id: budgets, tier: 2, command: "bun run budgets" }\n`,
+      `${HEAD}class: ts-library\nlayers:\n  custom:\n    - { id: budgets, tier: 2, command: "bun run budgets", report: ".web-tops/out/budgets/report.json" }\n`,
     );
-    expect(config.custom).toEqual([{ id: "budgets", tier: 2, command: "bun run budgets" }]);
+    expect(config.custom).toEqual([
+      {
+        id: "budgets",
+        tier: 2,
+        command: "bun run budgets",
+        report: ".web-tops/out/budgets/report.json",
+      },
+    ]);
   });
 
   it("derives the gate 1 steps from the class profile and the config switches", () => {

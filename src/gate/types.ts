@@ -179,7 +179,9 @@ export interface BudgetsSettings {
 export interface CustomLayer {
   readonly id: string;
   readonly tier: Tier;
-  readonly command?: string;
+  readonly command: string;
+  /** Where the command writes its findings report (WEB_TOPS.md section 7). */
+  readonly report: string;
 }
 
 /** Gate 1 steps (WEB_TOPS.md section 9); `package_exports` runs publint and attw inside the gate. */
@@ -252,6 +254,9 @@ export interface MutationSettings {
   readonly ledger?: string;
 }
 
+/** Partial custom config used in tests and when command/report are not yet mapped. */
+export type CustomLayerEntry = CustomLayer | { readonly id: string; readonly tier: Tier };
+
 /** What the runner needs from a validated `web-tops.yaml`; a layer's own settings join it in G3 and G4. */
 export interface GateConfig {
   readonly protocol: string;
@@ -270,7 +275,7 @@ export interface GateConfig {
   readonly toggles: Readonly<Record<string, Toggle>>;
   /** Gate 6 sub-layer switches keyed by sub-layer id (`size-limit`, `html`, `axe`, `rendered`, `themes`). */
   readonly subLayers?: Readonly<Record<string, Toggle>>;
-  readonly custom: readonly CustomLayer[];
+  readonly custom: readonly CustomLayerEntry[];
   /** Built-in layers the class profile does not require (section 3.3); every other layer is required. */
   readonly optionalLayers: readonly string[];
   readonly hygiene: HygieneSettings;

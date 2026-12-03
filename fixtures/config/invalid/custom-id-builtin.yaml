@@ -5,4 +5,4 @@ class: ts-library
 enforce: hard
 layers:
   custom:
-    - { id: hygiene, tier: 1, command: "true" }
+    - { id: hygiene, tier: 1, command: "true", report: "r.json" }

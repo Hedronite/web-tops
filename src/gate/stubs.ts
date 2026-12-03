@@ -31,9 +31,8 @@ export function stubLayer(
       }),
   };
 }
-
-/** A custom layer (WEB_TOPS.md section 7): unmapped is `not-run`, and running one is not built yet. */
-export function customLayer(id: string, tier: Tier, command: string | undefined): Layer {
+/** A config custom entry with no command: not-run until the project maps one (G9 RUBRIC). */
+export function unmappedCustomLayer(id: string, tier: Tier): Layer {
   return {
     id,
     gate: 6,
@@ -45,10 +44,7 @@ export function customLayer(id: string, tier: Tier, command: string | undefined)
     run: () =>
       Promise.resolve({
         verdict: "not-run",
-        reason:
-          command === undefined
-            ? "no command is mapped to this layer"
-            : "custom layers are not run yet",
+        reason: "no command is mapped to this layer",
         findings: [],
         artifacts: {},
       }),

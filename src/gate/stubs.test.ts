@@ -3,7 +3,7 @@ import { BUILTIN_IDS, type GateConfig } from "./types.ts";
 import { cfg, noExec, off, opts, tickingClock } from "./testkit.ts";
 import { buildRegistry } from "./registry.ts";
 import { runGate } from "./runner.ts";
-import { stubLayer } from "./stubs.ts";
+import { stubLayer, unmappedCustomLayer } from "./stubs.ts";
 
 function runReal(config: GateConfig, extra = stubLayer("later", 6, 1, "M4")) {
   return runGate({
@@ -124,38 +124,27 @@ describe("G2e stubs and custom layers: unbuilt stubs report not-run when enabled
     const waiting = stubLayer("later", "laws", 1, "a later milestone", ["hygiene"]);
     expect(waiting.requires).toEqual(["hygiene"]);
   });
-
-  it("a custom layer with a command is not-run too: custom layers are not run yet", async () => {
-    const config = cfg({ custom: [{ id: "budgets", tier: 1, command: "bun run budgets" }] });
-    const report = await runGate({
-      layers: buildRegistry(config),
-      config,
-      options: opts({ keepGoing: true }),
+  it("an unmapped custom layer serves every launch class", async () => {
+    const layer = unmappedCustomLayer("budgets", 1);
+    expect(layer.classes).toEqual([
+      "ts-library",
+      "ui-components",
+      "astro-site",
+      "web-app",
+      "node-service",
+    ]);
+    expect([layer.requires, layer.produces]).toEqual([[], []]);
+    const result = await layer.run({
       cwd: "/unused",
+      config: cfg(),
+      base: "origin/main",
+      enforce: "hard",
       env: {},
       exec: noExec,
       outDir: "/unused/.web-tops/out",
-      now: tickingClock(),
+      artifacts: new Map(),
     });
-    const withEnabledKnown = cfg({
-      toggles: { hygiene: { enabled: true } },
-      custom: [{ id: "budgets", tier: 1, command: "bun run budgets" }],
-    });
-    const knownReport = await runGate({
-      layers: buildRegistry(withEnabledKnown),
-      config: withEnabledKnown,
-      options: opts({ keepGoing: true }),
-      cwd: "/unused",
-      env: {},
-      exec: noExec,
-      outDir: "/unused/.web-tops/out",
-      now: tickingClock(),
-    });
-    expect(knownReport.layers.filter((entry) => entry.id === "hygiene")).toHaveLength(1);
-
-    expect(report.layers.find((entry) => entry.id === "budgets")).toMatchObject({
-      verdict: "not-run",
-      reason: "custom layers are not run yet",
-    });
+    expect(result.verdict).toBe("not-run");
+    expect(result.reason).toBe("no command is mapped to this layer");
   });
 });
