@@ -13,6 +13,14 @@ import { PNG } from "pngjs";
 const request = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const load = createRequire(join(request.cwd, "package.json"));
 const { chromium } = load(request.tools.playwright);
+
+/** Optional args for parity runs (e.g. SwiftShader or Metal); empty launches default Chromium. */
+const chromiumLaunchOptions = () => {
+  const raw = process.env.WEBTOPS_CHROMIUM_ARGS;
+  if (raw === undefined || raw.trim() === "") return {};
+  return { args: raw.trim().split(/\s+/u) };
+};
+
 const SETTLE = request.settle;
 /** Pixels a keyboard-reachable element's region is padded by, so a ring drawn outside its box is compared too. */
 const FOCUS_PAD = 4;
@@ -197,6 +205,30 @@ const ready = (sample, stable, state) =>
   sample.fonts === "loaded" && quiet(state) && stable >= SETTLE.stableSamples;
 
 /** Samples the page until it settles, or reports what was there when the time ran out. */
+
+/** After the page settles, put the matrix theme back when a SPA overwrote it from storage. */
+async function ensureThemeOnPage(page, theme) {
+  if (theme === null || theme.mechanism === "media") return;
+  const changed = await page.evaluate(
+    ({ mechanism, name, scheme }) => {
+      const root = document.documentElement;
+      const wanted =
+        mechanism === "attribute"
+          ? root.getAttribute(name) === scheme
+          : root.classList.contains(`${name}-${scheme}`);
+      if (wanted) return false;
+      if (mechanism === "attribute") root.setAttribute(name, scheme);
+      else root.classList.add(`${name}-${scheme}`);
+      return true;
+    },
+    { mechanism: theme.mechanism, name: theme.name, scheme: theme.scheme },
+  );
+  if (changed)
+    await page.evaluate(
+      () => new Promise((resolve) => globalThis.requestAnimationFrame(() => resolve())),
+    );
+}
+
 async function settleTo(page, started) {
   const state = track(page);
   let previous = null;
@@ -1160,20 +1192,25 @@ const contrastInPage = (page) =>
       }
       return undefined;
     };
-    const asPair = (element, kind, colour, large, from) => ({
-      pair: {
-        selector: label(element),
-        kind,
-        foreground: colour,
-        large,
-        background: stackOf(from),
-      },
-    });
-    const pair = (element, kind, colour, large, start) => {
+    const asPair = (element, kind, colour, large, from, side = "") => {
+      const base = label(element);
+      const traceKey = side === "" ? base : `${base}${side}`;
+      return {
+        pair: {
+          selector: base,
+          traceKey,
+          kind,
+          foreground: colour,
+          large,
+          background: stackOf(from),
+        },
+      };
+    };
+    const pair = (element, kind, colour, large, start, side = "") => {
       const from = start ?? element;
       const why = blocked(from);
       return why === undefined
-        ? asPair(element, kind, colour, large, from)
+        ? asPair(element, kind, colour, large, from, side)
         : { why, selector: label(element) };
     };
     const paintsText = (walker) =>
@@ -1214,6 +1251,9 @@ const contrastInPage = (page) =>
     };
     const FOCUSABLE =
       "button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1'])";
+    const ROLE_CONTROLS =
+      "[role='button'], [role='checkbox'], [role='radio'], [role='switch'], [role='combobox'], [role='textbox'], [role='slider'], [role='tab']";
+    const INTERACTIVE = `${FOCUSABLE}, ${ROLE_CONTROLS}`;
     const colourIn = (text) => {
       const found = /(?:rgba?|oklch|oklab|color|hsla?|lab|lch)\([^)]*\)/u.exec(text);
       return found === null ? undefined : found[0];
@@ -1227,16 +1267,57 @@ const contrastInPage = (page) =>
     };
     const ringColour = (style) => (outlined(style) ? rgb(style.outlineColor) : shadowColour(style));
     const insetRing = (style) => style.boxShadow !== "none" && /inset/u.test(style.boxShadow);
-    const ringBack = (element, style) =>
-      insetRing(style) ? element : (element.parentElement ?? element);
+    function alphaPart(raw) {
+      return raw.endsWith("%") ? Number.parseFloat(raw) / 100 : Number.parseFloat(raw);
+    }
+    function alphaIn(text) {
+      const slash = /\/\s*([\d.]+%?)\s*\)\s*$/u.exec(text);
+      if (slash !== null) return alphaPart(slash[1]);
+      const comma = /,\s*([\d.]+%?)\s*\)\s*$/u.exec(text);
+      return comma === null ? undefined : alphaPart(comma[1]);
+    }
+    function colorPaints(value) {
+      const text = value.replace(/\s+/gu, " ").trim();
+      if (text === "transparent") return false;
+      const alpha = alphaIn(text);
+      if (alpha !== undefined) return alpha > 0;
+      return /^(?:rgb|hsl|hwb|lab|lch|oklch|oklab|color)\(/iu.test(text);
+    }
+    function paintsBackground(element) {
+      return colorPaints(g.getComputedStyle(element).backgroundColor);
+    }
+    function ringUsesElementBack(style) {
+      if (style.boxShadow !== "none" && insetRing(style)) return true;
+      return (Number.parseFloat(style.outlineOffset) || 0) < 0;
+    }
+    function ringPositiveParent(element, style) {
+      const offset = Number.parseFloat(style.outlineOffset) || 0;
+      if (offset <= 0) return undefined;
+      return { from: element.parentElement ?? element, side: "parent" };
+    }
+    function ringOffsetBack(element, style) {
+      if (ringUsesElementBack(style)) return { from: element, side: "element" };
+      return ringPositiveParent(element, style);
+    }
+    const ringBackgrounds = (element, style) => {
+      const forced = ringOffsetBack(element, style);
+      if (forced !== undefined) return [forced];
+      const parent = element.parentElement ?? element;
+      const targets = [{ from: parent, side: "parent" }];
+      if (paintsBackground(element)) targets.push({ from: element, side: "element" });
+      return targets;
+    };
     const ringPair = (element) => {
       element.focus();
       try {
         const style = g.getComputedStyle(element);
         const colour = ringColour(style);
-        return colour === undefined
-          ? []
-          : [pair(element, "ring", colour, false, ringBack(element, style))];
+        if (colour === undefined) return [];
+        const targets = ringBackgrounds(element, style);
+        const tagSide = (side) => (targets.length === 1 ? "" : side);
+        return targets.map(({ from, side }) =>
+          pair(element, "ring", colour, false, from, tagSide(side)),
+        );
       } finally {
         element.blur();
       }
@@ -1255,7 +1336,7 @@ const contrastInPage = (page) =>
     });
     if (g.document.activeElement !== null) g.document.activeElement.blur();
     const text = collect(textElements().map(textPair));
-    const controls = [...g.document.querySelectorAll("body *")].slice(0, 400).filter(visible);
+    const controls = [...g.document.querySelectorAll(INTERACTIVE)].filter(visible).slice(0, 400);
     const borders = collect(controls.flatMap(borderPairs));
     const rings = collect(ringPairs());
     return {
@@ -1329,7 +1410,10 @@ const tokenTraceInPage = (page, sentinels) =>
       return undefined;
     };
     const traceUi = () => {
-      for (const element of [...g.document.querySelectorAll("body *")].slice(0, 400)) {
+      const ROLE_CONTROLS =
+        "[role='button'], [role='checkbox'], [role='radio'], [role='switch'], [role='combobox'], [role='textbox'], [role='slider'], [role='tab']";
+      const INTERACTIVE = `button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1']), ${ROLE_CONTROLS}`;
+      for (const element of [...g.document.querySelectorAll(INTERACTIVE)].slice(0, 400)) {
         const style = g.getComputedStyle(element);
         const side = firstBorder(style);
         if (side === undefined) continue;
@@ -1352,9 +1436,45 @@ const tokenTraceInPage = (page, sentinels) =>
       if (style.outlineStyle !== "none" && width > 0) return rgb(style.outlineColor);
       return shadowRing(style);
     };
-    const ringBackground = (element, style) => {
-      const inset = style.boxShadow !== "none" && /inset/u.test(style.boxShadow);
-      return inset ? element : (element.parentElement ?? element);
+    function alphaPart(raw) {
+      return raw.endsWith("%") ? Number.parseFloat(raw) / 100 : Number.parseFloat(raw);
+    }
+    function alphaIn(text) {
+      const slash = /\/\s*([\d.]+%?)\s*\)\s*$/u.exec(text);
+      if (slash !== null) return alphaPart(slash[1]);
+      const comma = /,\s*([\d.]+%?)\s*\)\s*$/u.exec(text);
+      return comma === null ? undefined : alphaPart(comma[1]);
+    }
+    function colorPaints(value) {
+      const text = value.replace(/\s+/gu, " ").trim();
+      if (text === "transparent") return false;
+      const alpha = alphaIn(text);
+      if (alpha !== undefined) return alpha > 0;
+      return /^(?:rgb|hsl|hwb|lab|lch|oklch|oklab|color)\(/iu.test(text);
+    }
+    function paintsRingBackground(element) {
+      return colorPaints(g.getComputedStyle(element).backgroundColor);
+    }
+    function ringTraceUsesElement(style) {
+      if (style.boxShadow !== "none" && /inset/u.test(style.boxShadow)) return true;
+      return (Number.parseFloat(style.outlineOffset) || 0) < 0;
+    }
+    function ringTraceParent(element, style) {
+      const offset = Number.parseFloat(style.outlineOffset) || 0;
+      if (offset <= 0) return undefined;
+      return { node: element.parentElement ?? element, side: "parent" };
+    }
+    function ringTraceBack(element, style) {
+      if (ringTraceUsesElement(style)) return { node: element, side: "element" };
+      return ringTraceParent(element, style);
+    }
+    const ringTraceTargets = (element, style) => {
+      const forced = ringTraceBack(element, style);
+      if (forced !== undefined) return [forced];
+      const parent = element.parentElement ?? element;
+      const targets = [{ node: parent, side: "parent" }];
+      if (paintsRingBackground(element)) targets.push({ node: element, side: "element" });
+      return targets;
     };
     const traceOneRing = (element) => {
       element.focus();
@@ -1362,12 +1482,13 @@ const tokenTraceInPage = (page, sentinels) =>
         const style = g.getComputedStyle(element);
         const colour = ringColour(style);
         if (colour === undefined) return;
-        put(
-          "ring",
-          label(element),
-          tokenOf(colour),
-          tokenOf(behind(ringBackground(element, style))),
-        );
+        const base = label(element);
+        const targets = ringTraceTargets(element, style);
+        const tagSide = (side) => (targets.length === 1 ? "" : side);
+        for (const { node, side } of targets) {
+          const key = tagSide(side) === "" ? base : `${base}${side}`;
+          put("ring", key, tokenOf(colour), tokenOf(behind(node)));
+        }
       } finally {
         element.blur();
       }
@@ -1448,7 +1569,8 @@ const backgroundTokenPart = (trace) =>
 
 const pairWithBackground = (culori, pair, traces) => {
   const back = backgroundOf(culori, pair.background);
-  const trace = traces[traceKeyOf(pair.kind, pair.selector)] ?? {};
+  const lookup = pair.traceKey ?? pair.selector;
+  const trace = traces[traceKeyOf(pair.kind, lookup)] ?? {};
   const tokens = { ...tokenPart(trace), ...backgroundTokenPart(trace) };
   return {
     selector: pair.selector,
@@ -1777,6 +1899,7 @@ async function renderOnce(browser, cell, request) {
     const page = await context.newPage();
     const response = await page.goto(cell.url, { waitUntil: "load", timeout: SETTLE.timeoutMs });
     const outcome = await settleTo(page, started);
+    await ensureThemeOnPage(page, cell.theme);
     const facts = {
       settled: outcome.settled,
       elapsedMs: Date.now() - started,
@@ -1855,7 +1978,7 @@ async function renderCell(browser, cell, origin) {
 
 async function renderAll() {
   const origin = new URL(request.cells[0]?.url ?? "http://127.0.0.1/").origin;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(chromiumLaunchOptions());
   try {
     const cells = [];
     for (const cell of request.cells) {
