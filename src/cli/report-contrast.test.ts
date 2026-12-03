@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
-import { buildLayer, buildReport } from "../config/test-support-report.ts";
+import { buildReport } from "../config/test-support-report.ts";
 import { tempDir } from "../init/test-support.ts";
 import { runReportCli } from "./report.ts";
 const pair = {
@@ -47,7 +47,7 @@ function project(): { readonly dir: string; readonly reportPath: string } {
   return { dir, reportPath };
 }
 
-type GateLayer = ReturnType<typeof buildLayer>;
+type GateLayer = ReturnType<typeof buildReport>["layers"][number];
 function layersWithBuildOutputArtifacts(
   report: ReturnType<typeof buildReport>,
   artifacts: readonly string[],
