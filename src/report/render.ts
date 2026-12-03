@@ -2,13 +2,15 @@ import { readFileSync } from "node:fs";
 import { validateReport } from "../config/report.ts";
 import type { Problem } from "../config/types.ts";
 import type { Report } from "./types.ts";
+import { renderHtml } from "./html/index.ts";
 import { formatText } from "./text.ts";
 
-export type ReportFormat = "text" | "json";
+export type ReportFormat = "text" | "json" | "html";
 
-/** The stored report as text (the one printer `gate` also uses) or as indented JSON. */
+/** The stored report as text (the one printer `gate` also uses), as indented JSON, or as one self-contained page. */
 export function renderReport(report: Report, format: ReportFormat): string {
-  return format === "json" ? `${JSON.stringify(report, null, 2)}\n` : formatText(report);
+  if (format === "json") return `${JSON.stringify(report, null, 2)}\n`;
+  return format === "html" ? renderHtml(report) : formatText(report);
 }
 
 export type ReportLoad =

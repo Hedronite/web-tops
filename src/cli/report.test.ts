@@ -59,6 +59,36 @@ describe("webtops report", () => {
     },
   );
 
+  it.each([["--format", "html"], ["--format=html"]])(
+    "prints one self-contained page with %s",
+    async (...argv) => {
+      const { code, out } = await cli(argv, projectWithReport());
+      expect(code).toBe(0);
+      expect(out).toContain("<!doctype html>");
+      expect(out).toContain("</html>");
+      expect(out).not.toMatch(/https?:\/\//iu);
+    },
+  );
+  it.each([["pre--format=json"], ["--format=json\nnope"]])(
+    "refuses %s, which only looks like the inline spelling",
+    async (arg) => {
+      const { code } = await cli([arg], projectWithReport());
+      expect(code).toBe(2);
+    },
+  );
+  it.each([["--format"], ["--other", "json"], ["--format", "json", "extra"]])(
+    "refuses %s, which is not a format and nothing else",
+    async (...argv) => {
+      const { code, err } = await cli(argv, projectWithReport());
+      expect(code).toBe(2);
+      expect(err).toContain("bad arguments");
+    },
+  );
+  it("refuses a format it does not print, and names the ones it does", async () => {
+    const { code, err } = await cli(["--format", "pdf"], projectWithReport());
+    expect(code).toBe(2);
+    expect(err).toContain("text|json|html");
+  });
   it("writes nothing: the stored file is as the gate left it", async () => {
     const dir = projectWithReport();
     await cli([], dir);

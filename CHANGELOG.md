@@ -3,6 +3,10 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+- `report --format html` writes a page of the gate's report (M5 G8): findings grouped by layer, a theme's failing
+  colour pairs grouped by cause, and every finding's text escaped, so a page that carries markup cannot break the
+  report that names it. `src/report/html` holds the page, its groups and its escaping.
+
 - W-42 has a reader and the rig traces contrast (M5 G6): on each cell the rig reads every text node, focus ring
   and UI boundary with the nearest painted background behind it, attributing each colour to the token it was
   painted with when `layers.themes.tokens` declares any, and to the computed colour otherwise, so the report

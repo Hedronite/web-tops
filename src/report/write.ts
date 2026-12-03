@@ -38,7 +38,7 @@ function isProtected(directory: string, resolved: string): boolean {
 }
 
 function refusal(directory: string, path: string, resolved: string): string | undefined {
-  if (path === "" || escapes(directory, resolved)) {
+  if (escapes(directory, resolved)) {
     return `report.path "${path}" must name a file inside the config directory`;
   }
   return isProtected(directory, resolved)

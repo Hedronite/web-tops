@@ -82,6 +82,33 @@ export interface Metrics {
   readonly mutation?: MutationMetric;
 }
 
+/** One pair the trace measured (WEB_TOPS.md section 7): a foreground painted on a background. */
+export interface ReportPair {
+  readonly theme: string;
+  readonly route: string;
+  readonly selector: string;
+  readonly kind: "text" | "ui" | "ring";
+  readonly foreground: string;
+  readonly background: string;
+  readonly large: boolean;
+  /** The token the sentinel trace gave the foreground; the render mode has none. */
+  readonly token?: string;
+  /** The token behind a single-layer background, when the trace found one there. */
+  readonly backgroundToken?: string;
+}
+/** A colour no trace could attribute: a gradient, an image, `color-mix()`, a blend mode. */
+export interface ReportMiss {
+  readonly theme: string;
+  readonly route: string;
+  readonly selector: string;
+  readonly reason: string;
+}
+/** The token-pair trace as W-42 read it, so the JSON report and the HTML page count the same pairs. */
+export interface ContrastBlock {
+  readonly mode: "sentinel" | "render";
+  readonly pairs: readonly ReportPair[];
+  readonly unattributed: readonly ReportMiss[];
+}
 /** The package and the root the run judged. */
 export interface Subject {
   readonly package: string;
@@ -278,6 +305,8 @@ export interface GateReport {
   readonly crap_scope?: "all" | "diff";
   readonly exit_code?: 0 | 1 | 2 | 3 | 4;
   readonly problems?: readonly { readonly path: string; readonly message: string }[];
+  /** The pair trace W-42 read, when the render rig left one: the HTML report counts the same pairs. */
+  readonly contrast?: ContrastBlock;
 }
 
 const validate = ajv.compile<GateReport>(schema);
