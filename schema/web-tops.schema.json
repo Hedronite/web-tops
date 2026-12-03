@@ -480,8 +480,14 @@
             "required": ["selector", "reason"],
             "additionalProperties": false,
             "properties": {
-              "selector": { "type": "string", "pattern": "\\S" },
-              "reason": { "type": "string", "pattern": "\\S" }
+              "selector": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "reason": {
+                "type": "string",
+                "pattern": "\\S"
+              }
             }
           }
         },
@@ -492,8 +498,14 @@
             "required": ["selector", "reason"],
             "additionalProperties": false,
             "properties": {
-              "selector": { "type": "string", "pattern": "\\S" },
-              "reason": { "type": "string", "pattern": "\\S" }
+              "selector": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "reason": {
+                "type": "string",
+                "pattern": "\\S"
+              }
             }
           }
         }

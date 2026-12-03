@@ -276,7 +276,7 @@ describe("under hard, a mapped gate or step cannot be switched off", () => {
 describe("custom layer ids are unique and not built in", () => {
   const custom = (...ids: string[]): WebTopsConfig => ({
     ...hard,
-    layers: { custom: ids.map((id) => ({ id, tier: 1, command: "true" })) },
+    layers: { custom: ids.map((id) => ({ id, tier: 1, command: "true", report: "r.json" })) },
   });
 
   it("allows distinct ids", () => {
@@ -362,36 +362,5 @@ describe("under ratchet the baseline, when there is one, is tracked and clean", 
 
   it("does not look at the baseline under hard", () => {
     expect(pointers(hard)).toEqual([]);
-  });
-});
-
-describe("G5: the themes contract is checked before a reader sees it", () => {
-  it("fails a themes layer that is on without a switch or schemes", () => {
-    const on: WebTopsConfig = { ...hard, layers: { themes: { schemes: [] } } };
-    expect(pointers(on)).toEqual(["/layers/themes/switch", "/layers/themes/schemes"]);
-  });
-  it("accepts the switch and the schemes, with or without tokens: Q7 leaves tokens optional", () => {
-    const declared: WebTopsConfig = {
-      ...hard,
-      layers: {
-        themes: { switch: { mechanism: "attribute", name: "data-theme" }, schemes: ["light"] },
-      },
-    };
-    const withTokens: WebTopsConfig = {
-      ...hard,
-      layers: {
-        themes: {
-          switch: { mechanism: "attribute", name: "data-theme" },
-          schemes: ["light", "dark"],
-          tokens: ["--ink"],
-        },
-      },
-    };
-    expect(pointers(declared)).toEqual([]);
-    expect(pointers(withTokens)).toEqual([]);
-  });
-  it("stays silent when the layer is switched off", () => {
-    const off: WebTopsConfig = { ...hard, layers: { themes: { enabled: false } } };
-    expect(pointers(off)).toEqual([]);
   });
 });

@@ -65,8 +65,8 @@ export interface CustomLayer {
   readonly id: string;
   readonly tier: Tier;
   readonly command: string;
-  /** Where the command writes its report; section 7 asks for one, section 9 does not list it. */
-  readonly report?: string;
+  /** Where the command writes its report (WEB_TOPS.md section 7): the findings schema, required. */
+  readonly report: string;
 }
 
 export interface Exclusion {

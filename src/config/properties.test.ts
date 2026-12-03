@@ -105,7 +105,7 @@ const layers: fc.Arbitrary<Layers> = fc.record(
     axe: layer,
     rendered: layer,
     themes: layer,
-    custom: fc.array(fc.record({ id: word, tier, command: word }), { maxLength: 3 }),
+    custom: fc.array(fc.record({ id: word, tier, command: word, report: file }), { maxLength: 3 }),
   },
   optional,
 );
