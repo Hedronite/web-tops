@@ -1192,15 +1192,20 @@ const contrastInPage = (page) =>
       }
       return undefined;
     };
-    const asPair = (element, kind, colour, large, from, side = "") => ({
-      pair: {
-        selector: side === "" ? label(element) : `${label(element)}${side}`,
-        kind,
-        foreground: colour,
-        large,
-        background: stackOf(from),
-      },
-    });
+    const asPair = (element, kind, colour, large, from, side = "") => {
+      const base = label(element);
+      const traceKey = side === "" ? base : `${base}${side}`;
+      return {
+        pair: {
+          selector: base,
+          traceKey,
+          kind,
+          foreground: colour,
+          large,
+          background: stackOf(from),
+        },
+      };
+    };
     const pair = (element, kind, colour, large, start, side = "") => {
       const from = start ?? element;
       const why = blocked(from);
@@ -1262,15 +1267,27 @@ const contrastInPage = (page) =>
     };
     const ringColour = (style) => (outlined(style) ? rgb(style.outlineColor) : shadowColour(style));
     const insetRing = (style) => style.boxShadow !== "none" && /inset/u.test(style.boxShadow);
+    function alphaPart(raw) {
+      return raw.endsWith("%") ? Number.parseFloat(raw) / 100 : Number.parseFloat(raw);
+    }
+    function alphaIn(text) {
+      const slash = /\/\s*([\d.]+%?)\s*\)\s*$/u.exec(text);
+      if (slash !== null) return alphaPart(slash[1]);
+      const comma = /,\s*([\d.]+%?)\s*\)\s*$/u.exec(text);
+      return comma === null ? undefined : alphaPart(comma[1]);
+    }
+    function colorPaints(value) {
+      const text = value.replace(/\s+/gu, " ").trim();
+      if (text === "transparent") return false;
+      const alpha = alphaIn(text);
+      if (alpha !== undefined) return alpha > 0;
+      return /^(?:rgb|hsl|hwb|lab|lch|oklch|oklab|color)\(/iu.test(text);
+    }
     function paintsBackground(element) {
-      const value = g.getComputedStyle(element).backgroundColor.replace(/\s+/gu, " ");
-      if (value === "transparent") return false;
-      const alpha = /rgba\([^)]*,\s*([\d.]+)\s*\)/u.exec(value);
-      if (alpha !== null) return Number(alpha[1]) > 0;
-      return value.startsWith("rgb(");
+      return colorPaints(g.getComputedStyle(element).backgroundColor);
     }
     function ringUsesElementBack(style) {
-      if (insetRing(style)) return true;
+      if (style.boxShadow !== "none" && insetRing(style)) return true;
       return (Number.parseFloat(style.outlineOffset) || 0) < 0;
     }
     function ringPositiveParent(element, style) {
@@ -1419,16 +1436,27 @@ const tokenTraceInPage = (page, sentinels) =>
       if (style.outlineStyle !== "none" && width > 0) return rgb(style.outlineColor);
       return shadowRing(style);
     };
+    function alphaPart(raw) {
+      return raw.endsWith("%") ? Number.parseFloat(raw) / 100 : Number.parseFloat(raw);
+    }
+    function alphaIn(text) {
+      const slash = /\/\s*([\d.]+%?)\s*\)\s*$/u.exec(text);
+      if (slash !== null) return alphaPart(slash[1]);
+      const comma = /,\s*([\d.]+%?)\s*\)\s*$/u.exec(text);
+      return comma === null ? undefined : alphaPart(comma[1]);
+    }
+    function colorPaints(value) {
+      const text = value.replace(/\s+/gu, " ").trim();
+      if (text === "transparent") return false;
+      const alpha = alphaIn(text);
+      if (alpha !== undefined) return alpha > 0;
+      return /^(?:rgb|hsl|hwb|lab|lch|oklch|oklab|color)\(/iu.test(text);
+    }
     function paintsRingBackground(element) {
-      const value = g.getComputedStyle(element).backgroundColor.replace(/\s+/gu, " ");
-      if (value === "transparent") return false;
-      const alpha = /rgba\([^)]*,\s*([\d.]+)\s*\)/u.exec(value);
-      if (alpha !== null) return Number(alpha[1]) > 0;
-      return value.startsWith("rgb(");
+      return colorPaints(g.getComputedStyle(element).backgroundColor);
     }
     function ringTraceUsesElement(style) {
-      if (style.boxShadow === "none") return false;
-      if (/inset/u.test(style.boxShadow)) return true;
+      if (style.boxShadow !== "none" && /inset/u.test(style.boxShadow)) return true;
       return (Number.parseFloat(style.outlineOffset) || 0) < 0;
     }
     function ringTraceParent(element, style) {
@@ -1541,7 +1569,8 @@ const backgroundTokenPart = (trace) =>
 
 const pairWithBackground = (culori, pair, traces) => {
   const back = backgroundOf(culori, pair.background);
-  const trace = traces[traceKeyOf(pair.kind, pair.selector)] ?? {};
+  const lookup = pair.traceKey ?? pair.selector;
+  const trace = traces[traceKeyOf(pair.kind, lookup)] ?? {};
   const tokens = { ...tokenPart(trace), ...backgroundTokenPart(trace) };
   return {
     selector: pair.selector,

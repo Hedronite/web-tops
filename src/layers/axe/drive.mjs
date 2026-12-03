@@ -75,38 +75,17 @@ function measureTargetsInPage(min) {
   }
 
   function labelFits(control) {
-    const list = control.labels;
-    if (list === undefined || list.length === 0) return false;
-    const label = list[0];
+    const label = control.closest("label");
     return label instanceof g.HTMLElement ? fitsTarget(boxOf(label)) : false;
   }
 
-  function tooClose(box, other) {
-    const gap = Math.max(
-      other.left - box.right,
-      box.left - other.right,
-      other.top - box.bottom,
-      box.top - other.bottom,
-    );
-    return gap >= 0 && gap < min;
+  function passesTargetLaw(control, box) {
+    return isInlineLink(control) || labelFits(control) || fitsTarget(box);
   }
 
-  function overlapsOther(box, rects) {
-    return rects.some(
-      (other) =>
-        other.element !== box.element && !isInlineLink(other.element) && tooClose(box, other),
-    );
-  }
-
-  function passesTargetLaw(control, box, rects) {
-    if (isInlineLink(control) || labelFits(control)) return true;
-    if (fitsTarget(box)) return true;
-    return overlapsOther(box, rects) === false;
-  }
-
-  function violationFor(control, rects) {
+  function violationFor(control) {
     const box = boxOf(control);
-    if (passesTargetLaw(control, box, rects)) return null;
+    if (passesTargetLaw(control, box)) return null;
     return {
       target: [targetName(control)],
       impact: "serious",
@@ -115,8 +94,7 @@ function measureTargetsInPage(min) {
   }
 
   const controls = [...g.document.querySelectorAll(selector)].filter(isVisible);
-  const rects = controls.map(boxOf);
-  return controls.map((control) => violationFor(control, rects)).filter((one) => one !== null);
+  return controls.map((control) => violationFor(control)).filter((one) => one !== null);
 }
 
 /** The interactive controls W-44 measures, and the inline links the law exempts. */
