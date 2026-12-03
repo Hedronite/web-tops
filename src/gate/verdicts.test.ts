@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { validateReport } from "../config/report.ts";
 import { VERDICTS, type Verdict } from "../report/types.ts";
 import { cfg, fakeBuiltins, fakeLayer, noExec, opts, tickingClock } from "./testkit.ts";
-import { buildRegistry } from "./registry.ts";
 import { runGate } from "./runner.ts";
 import type { GateConfig, GateOptions, Layer } from "./types.ts";
 
@@ -67,16 +66,6 @@ describe("G2b runner: not-run fails, a short layer count fails, not-evaluated ne
       const stops = verdict !== "pass" && verdict !== "vacuous";
       expect(calls, verdict).toEqual(stops ? ["hygiene"] : ["hygiene", "tests"]);
     }
-  });
-
-  it("fails an enabled custom layer that has no command as not-run", async () => {
-    const config = cfg({ custom: [{ id: "budgets", tier: 1 }] });
-    const report = await run(buildRegistry(config), config, opts({ keepGoing: true }));
-    expect(report.layers.find((layer) => layer.id === "budgets")).toMatchObject({
-      verdict: "not-run",
-      reason: "no command is mapped to this layer",
-    });
-    expect(report.exit_code).toBe(1);
   });
 
   it("fails when the config enables a layer the run never reached: ran 6 of 7", async () => {

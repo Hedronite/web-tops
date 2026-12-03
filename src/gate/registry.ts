@@ -6,12 +6,12 @@ import { mutationLayer } from "../layers/mutation/index.ts";
 import { hygieneLayer } from "../layers/hygiene/index.ts";
 import { testsLayer } from "../layers/tests/index.ts";
 import { buildOutputLayer } from "./build-output.ts";
-import { customLayer } from "./stubs.ts";
+import { customLayer } from "../layers/custom/index.ts";
 import type { GateConfig, Layer } from "./types.ts";
 
 /** The layers of one run: the seven built-ins and the config's custom layers, in gate order. */
 export function buildRegistry(config: GateConfig): Layer[] {
-  const custom = config.custom.map((entry) => customLayer(entry.id, entry.tier, entry.command));
+  const custom = config.custom.map((entry) => customLayer(entry));
   return [
     hygieneLayer,
     testsLayer,

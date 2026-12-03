@@ -124,38 +124,4 @@ describe("G2e stubs and custom layers: unbuilt stubs report not-run when enabled
     const waiting = stubLayer("later", "laws", 1, "a later milestone", ["hygiene"]);
     expect(waiting.requires).toEqual(["hygiene"]);
   });
-
-  it("a custom layer with a command is not-run too: custom layers are not run yet", async () => {
-    const config = cfg({ custom: [{ id: "budgets", tier: 1, command: "bun run budgets" }] });
-    const report = await runGate({
-      layers: buildRegistry(config),
-      config,
-      options: opts({ keepGoing: true }),
-      cwd: "/unused",
-      env: {},
-      exec: noExec,
-      outDir: "/unused/.web-tops/out",
-      now: tickingClock(),
-    });
-    const withEnabledKnown = cfg({
-      toggles: { hygiene: { enabled: true } },
-      custom: [{ id: "budgets", tier: 1, command: "bun run budgets" }],
-    });
-    const knownReport = await runGate({
-      layers: buildRegistry(withEnabledKnown),
-      config: withEnabledKnown,
-      options: opts({ keepGoing: true }),
-      cwd: "/unused",
-      env: {},
-      exec: noExec,
-      outDir: "/unused/.web-tops/out",
-      now: tickingClock(),
-    });
-    expect(knownReport.layers.filter((entry) => entry.id === "hygiene")).toHaveLength(1);
-
-    expect(report.layers.find((entry) => entry.id === "budgets")).toMatchObject({
-      verdict: "not-run",
-      reason: "custom layers are not run yet",
-    });
-  });
 });

@@ -691,7 +691,7 @@ A rule that is off everywhere is not a census item: for a required law it is `re
 | Theme contrast | `webtops` measures each text, focus-ring and UI-boundary color pair against its nearest painted background, in every theme and color scheme. With `layers.themes.tokens` it maps each pair to its tokens in a sentinel render; without them it renders each theme and reads the computed colors. The report names the mode that ran | W-42 | 1 when the project declares themes |
 | Visual regression | Playwright screenshots | Opt-in per project | 2 |
 | Cross-browser e2e | Playwright: Chromium, WebKit, Firefox | Any failure | 2 |
-| Custom | `layers.custom: [{ id, command, tier, report }]` | Same rules: missing tool fails, empty report fails, unmapped is `not-run` | declared |
+| Custom | `layers.custom: [{ id, command, tier, report }]` | The command runs without a shell, under the gate's own exec: a missing tool, a timeout, a non-zero exit or an empty report refuses, and an unmapped report is `not-run`, never `pass`. A project's scripted review that writes the findings schema is judged as a reader: its findings are mapped to laws by tool and rule and proved on the same law fixtures as a built-in reader (§8.3) | 1 |
 
 **Budgets are bytes, not scores.** Byte counts from `dist/` are the same on every run, so they
 can gate a merge. Lighthouse scores vary between runs and machines, so they gate nothing at
@@ -1057,8 +1057,8 @@ chooses which laws run and `enabled: false` turns the layer off.
 
 - `enabled` and `reason` apply to each gate (`gates.hygiene`), each step inside a gate
   (`gates.hygiene.stylelint`) and each named entry under `layers`. A `layers.custom` item is
-  `{ id, tier, command, report }` (§7; `report` optional). Its `id` is unique and is not a built-in
-  layer id. To switch one off, remove it.
+  `{ id, tier, command, report }` (§7; `report` required, the file the command writes its findings
+  to). Its `id` is unique and is not a built-in layer id. To switch one off, remove it.
 - Gate 1 steps: `install`, `tsc`, `astro_check`, `eslint`, `stylelint`, `format`,
   `dependency_cruiser`, `audit`. `astro_check` is mapped for `astro-site`, and for `web-app` and
   `ui-components` when the `package.json` beside `web-tops.yaml` lists `astro` in `dependencies`,
@@ -1327,10 +1327,10 @@ web-tops/
 │   ├── init/                # webtops init: renders the drop-in set
 │   ├── lawdiff/             # webtops law-diff: what a PR weakens, surface by surface (§11)
 │   ├── laws/                # the law catalog (§8.3): the loader, the queries and the §8.2 table generator; the probe, the ESLint and compiler readers and the laws layer (§6.5)
-│   ├── layers/              # hygiene, tests, coverage, crap, mutation, laws, build, html, links, bytes, route-bytes, axe, size-limit, render, reflow, focus, motion, themes, contrast (M5 adds custom)
+│   ├── layers/              # hygiene, tests, coverage, crap, mutation, laws, build, html, links, bytes, route-bytes, axe, size-limit, render, reflow, focus, motion, themes, contrast, custom
 │   ├── lock/                # tool pins, web-tops.lock, the Node range
 │   ├── presets/             # the drop-in rules behind web-tops/eslint, /stylelint, /depcruise and /tsconfig/strict.json (plain JavaScript: Node does not strip types in node_modules)
-│   ├── report/              # report writing, text, JSON and the HTML page
+│   ├── report/              # report writing, text and JSON rendering (M5 adds html/)
 │   └── survivors/           # the survivor key (section 6.4), and the ledger when it lands
 ├── profiles/                # one profile per launch class: the data init renders from
 ├── packages/                # eslint-plugin-webtops: the custom ESLint rules behind W-23, W-36 and W-37, built into the web-tops package
@@ -1352,7 +1352,6 @@ The law twins are in `fixtures/laws/W-NN/{bad,clean}/`: a bad and a clean twin p
 
 The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site` and `examples/web-app` gate themselves.
 
-The M5 HTML report has landed: `src/report/html/` holds the `report --format html` page, which escapes every finding and groups a theme's failing pairs by cause.
 Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any release.
 
 ---

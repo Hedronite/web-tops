@@ -179,7 +179,9 @@ export interface BudgetsSettings {
 export interface CustomLayer {
   readonly id: string;
   readonly tier: Tier;
-  readonly command?: string;
+  readonly command: string;
+  /** Where the command writes its findings report (WEB_TOPS.md section 7). */
+  readonly report: string;
 }
 
 /** Gate 1 steps (WEB_TOPS.md section 9); `package_exports` runs publint and attw inside the gate. */

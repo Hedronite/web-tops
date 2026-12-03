@@ -417,7 +417,12 @@ function themesSettings(config: WebTopsConfig): { readonly themes?: ThemesSettin
   return declared === undefined ? {} : { themes: declared };
 }
 function customOf(config: WebTopsConfig): GateConfig["custom"] {
-  return (config.layers?.custom ?? []).map(({ id, tier, command }) => ({ id, tier, command }));
+  return (config.layers?.custom ?? []).map(({ id, tier, command, report }) => ({
+    id,
+    tier,
+    command,
+    report,
+  }));
 }
 
 /** Narrows a validated `web-tops.yaml` to what the runner needs (the class profile and the switches). */

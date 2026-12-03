@@ -314,7 +314,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["id", "tier", "command"],
+            "required": ["id", "tier", "command", "report"],
             "additionalProperties": false,
             "properties": {
               "id": {
@@ -480,14 +480,8 @@
             "required": ["selector", "reason"],
             "additionalProperties": false,
             "properties": {
-              "selector": {
-                "type": "string",
-                "pattern": "\\S"
-              },
-              "reason": {
-                "type": "string",
-                "pattern": "\\S"
-              }
+              "selector": { "type": "string", "pattern": "\\S" },
+              "reason": { "type": "string", "pattern": "\\S" }
             }
           }
         },
@@ -498,14 +492,8 @@
             "required": ["selector", "reason"],
             "additionalProperties": false,
             "properties": {
-              "selector": {
-                "type": "string",
-                "pattern": "\\S"
-              },
-              "reason": {
-                "type": "string",
-                "pattern": "\\S"
-              }
+              "selector": { "type": "string", "pattern": "\\S" },
+              "reason": { "type": "string", "pattern": "\\S" }
             }
           }
         }

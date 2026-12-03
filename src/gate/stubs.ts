@@ -31,26 +31,3 @@ export function stubLayer(
       }),
   };
 }
-
-/** A custom layer (WEB_TOPS.md section 7): unmapped is `not-run`, and running one is not built yet. */
-export function customLayer(id: string, tier: Tier, command: string | undefined): Layer {
-  return {
-    id,
-    gate: 6,
-    tier,
-    classes: ALL_LAUNCH_CLASSES,
-    requires: [],
-    produces: [],
-    consumes: [],
-    run: () =>
-      Promise.resolve({
-        verdict: "not-run",
-        reason:
-          command === undefined
-            ? "no command is mapped to this layer"
-            : "custom layers are not run yet",
-        findings: [],
-        artifacts: {},
-      }),
-  };
-}
