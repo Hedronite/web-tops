@@ -25,6 +25,19 @@ const cell = (contrast: ContrastFacts | undefined): ContrastCell => ({
   ...(contrast === undefined ? {} : { contrast }),
 });
 const report = (cells: readonly ContrastCell[]) => ({ version: 1 as const, cells });
+/** A pair that fails its threshold, with the tokens the trace gave it when there are any. */
+const faint = (token?: string, backgroundToken?: string): ContrastPair =>
+  pair({
+    foreground: "rgb(232, 232, 232)",
+    background: "rgb(255, 255, 255)",
+    ...(token === undefined ? {} : { token }),
+    ...(backgroundToken === undefined ? {} : { backgroundToken }),
+  });
+/** The first refusal message a pair is judged with. */
+function failingMessage(one: ContrastPair): string {
+  const judged = judgeContrast(report([cell(facts({ pairs: [one] }))]));
+  return judged.verdict === "refuse" ? (judged.findings[0]?.message ?? "") : "";
+}
 /** The note a pass over one cell of these pairs carries. */
 const notes = (pairs: readonly ContrastPair[]): string => {
   const judged = judgeContrast(report([cell(facts({ pairs }))]));
@@ -109,6 +122,12 @@ describe("G6 the contrast judge: thresholds, modes, and what decides nothing", (
     );
     expect(judged.verdict).toBe("refuse");
     expect(judged.verdict === "refuse" ? judged.mode : "").toBe("sentinel");
+  });
+  it("names the token beside each colour the trace attributed, and the plain colour when it did not", () => {
+    expect(failingMessage(faint("--ink", "--paper"))).toContain(
+      "--ink (rgb(232, 232, 232)) on --paper (rgb(255, 255, 255))",
+    );
+    expect(failingMessage(faint())).toContain("p.note: rgb(232, 232, 232) on rgb(255, 255, 255)");
   });
   it("compares the exact ratio: 4.4999 fails 4.5, 4.5 passes, 2.9999 fails 3, 3.0 passes", () => {
     expect(belowThreshold(4.4999, 4.5)).toBe(true);

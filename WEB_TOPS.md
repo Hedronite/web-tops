@@ -777,7 +777,6 @@ W-42, naming the pair, the theme and the place, and the report says which mode r
 attribute — a gradient, an image, `color-mix()`, a blend mode — falls back to the per-theme render, or is
 `not-evaluated` with its location; it never passes silently.
 
-
 **The keyboard walk.** The walk is the rig's too: on the plain cell (no reduce, no theme) it presses Tab
 through the tab order, up to 200 Tabs, screenshots the region of every element it reaches focused and
 blurred, and measures the difference with pixelmatch. Under 8 px the element shows no visible focus

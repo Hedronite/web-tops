@@ -1096,146 +1096,417 @@ const overflowOf = async (page, exempt) =>
 /** The sentinel colour the trace paints a token with: a value no page paints by accident (W-42). */
 const sentinelFor = (index) =>
   `rgb(${String(13 + index)}, ${String(7 + index * 3)}, ${String(211 - index)})`;
-/** The pairs and unattributed places the page carries, read in the page itself. */
-const contrastInPage = (page, sentinels, mode) =>
-  page.evaluate(
-    ([painted, run]) => {
-      const g = globalThis;
-      const rgb = (value) => value.replace(/\s+/gu, " ").trim();
-      const label = (element) => {
-        const id = element.id === "" ? "" : `#${element.id}`;
-        const classes =
-          element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
-        return `${element.tagName.toLowerCase()}${id}${classes}`;
-      };
-      const tokenOf = (colour) => {
-        const found = painted.find((one) => rgb(one.colour) === rgb(colour));
-        return found === undefined ? undefined : found.token;
-      };
-      /** The nearest painted background, or why it cannot be attributed. */
-      /** What one node's background says: a colour to stop at, a reason, or nothing to decide here. */
-      const paintOf = (style) => {
-        if (style.backgroundImage !== "none")
-          return { why: "background is a gradient or an image" };
-        if (style.mixBlendMode !== "normal")
-          return { why: `background uses blend mode ${style.mixBlendMode}` };
-        const clear = /rgba\([^)]*,\s*0(?:\.\d+)?\)$/u.test(style.backgroundColor);
-        return clear ? undefined : { colour: rgb(style.backgroundColor) };
-      };
-      const backgroundOf = (element) => {
-        let node = element;
-        while (node !== null) {
-          const paint = paintOf(g.getComputedStyle(node));
-          if (paint !== undefined) return paint;
-          node = node.parentElement;
-        }
-        return { colour: "rgb(255, 255, 255)" };
-      };
-      /** The ring or boundary an element paints: outline first, then a box shadow, then a border. */
-      const outlined = (style) =>
-        style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0;
-      const bordered = (style) => style.borderTopWidth !== "0px" && style.borderTopStyle !== "none";
-      const ringOf = (style) => {
-        if (outlined(style)) return { kind: "ring", colour: rgb(style.outlineColor) };
-        return shadowOrBorder(style);
-      };
-      const shadowOrBorder = (style) => {
-        const shadow = /rgba?\([^)]+\)/u.exec(style.boxShadow);
-        if (shadow !== null) return { kind: "ring", colour: rgb(shadow[0]) };
-        return bordered(style) ? { kind: "ui", colour: rgb(style.borderTopColor) } : undefined;
-      };
-      /** One pair for an element, or the reason it cannot be attributed. */
-      const attributed = (element, kind, colour, large, back) => {
-        const one = {
-          selector: label(element),
-          kind,
-          foreground: colour,
-          background: back.colour,
-          large,
-        };
-        const token = tokenOf(colour);
-        return { pair: token === undefined ? one : { ...one, token } };
-      };
-      const pairOf = (element, kind, colour, large) => {
-        const back = backgroundOf(element);
-        return back.why === undefined
-          ? attributed(element, kind, colour, large, back)
-          : { why: back.why, selector: label(element) };
-      };
-      const textElements = () => {
-        const found = [];
-        if (g.document.body === null) return found;
-        const walker = g.document.createTreeWalker(g.document.body, g.NodeFilter.SHOW_TEXT);
-        while (walker.nextNode()) {
-          if (walker.currentNode.textContent.trim() !== "")
-            found.push(walker.currentNode.parentElement);
-        }
-        return found.slice(0, 400);
-      };
-      const textPair = (element) => {
-        const style = g.getComputedStyle(element);
-        const size = Number.parseFloat(style.fontSize);
-        const weight = Number.parseInt(style.fontWeight, 10);
-        return pairOf(
-          element,
-          "text",
-          rgb(style.color),
-          size >= 24 || (size >= 18.66 && weight >= 700),
-        );
-      };
-      const ringedPair = (element) => {
-        const style = g.getComputedStyle(element);
-        const ring = ringOf(style);
-        return ring === undefined ? undefined : pairOf(element, ring.kind, ring.colour, false);
-      };
-      const pairsOf = (results) =>
-        results.flatMap((one) => (one === undefined || one.pair === undefined ? [] : [one.pair]));
-      const whysOf = (results) =>
-        results.flatMap((one) =>
-          one === undefined || one.why === undefined
-            ? []
-            : [{ selector: one.selector, reason: one.why }],
-        );
-      const collect = (results) => ({ pairs: pairsOf(results), unattributed: whysOf(results) });
-      const text = collect(textElements().map(textPair));
-      const rings = collect(
-        [...g.document.querySelectorAll("body *")].slice(0, 400).map(ringedPair),
+
+/** The tags that paint nothing a reader can see, and their descendants. */
+const UNPAINTED = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TITLE", "HEAD", "META", "LINK"];
+
+/** The page-side reader: real computed colours first, the token trace only when a project declares tokens. */
+const contrastInPage = (page) =>
+  page.evaluate((unpainted) => {
+    const g = globalThis;
+    const roots = new Set(unpainted);
+    const rgb = (value) => value.replace(/\s+/gu, " ").trim();
+    const label = (element) => {
+      const id = element.id === "" ? "" : `#${element.id}`;
+      const classes =
+        element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+      return `${element.tagName.toLowerCase()}${id}${classes}`;
+    };
+    const hidden = (style) =>
+      style.display === "none" || style.visibility !== "visible" || style.opacity === "0";
+    const zeroArea = (rect) => rect.width === 0 || rect.height === 0;
+    const srOnly = (rect, style) =>
+      rect.width <= 1 && rect.height <= 1 && style.overflow === "hidden";
+    const small = (rect, style) => zeroArea(rect) || srOnly(rect, style);
+    const insideUnpainted = (element) => {
+      let node = element;
+      while (node !== null) {
+        if (roots.has(node.tagName)) return true;
+        node = node.parentElement;
+      }
+      return false;
+    };
+    const visible = (element) => {
+      const style = g.getComputedStyle(element);
+      return (
+        !hidden(style) &&
+        !small(element.getBoundingClientRect(), style) &&
+        !insideUnpainted(element)
       );
-      return {
-        mode: run,
-        pairs: [...text.pairs, ...rings.pairs],
-        unattributed: [...text.unattributed, ...rings.unattributed],
-      };
-    },
-    [sentinels, mode],
-  );
+    };
+    const stackOf = (element) => {
+      const stack = [];
+      let node = element;
+      while (node !== null) {
+        stack.push(rgb(g.getComputedStyle(node).backgroundColor));
+        node = node.parentElement;
+      }
+      return stack;
+    };
+    const whyOf = (style) => {
+      if (style.backgroundImage !== "none") return "background is a gradient or an image";
+      if (style.backgroundBlendMode !== "normal") return "background uses a blend mode";
+      if (style.mixBlendMode !== "normal")
+        return `background uses blend mode ${style.mixBlendMode}`;
+      return undefined;
+    };
+    const whyAt = (node) => (node === null ? undefined : whyOf(g.getComputedStyle(node)));
+    const blocked = (element) => {
+      let node = element;
+      while (node !== null) {
+        const why = whyAt(node);
+        if (why !== undefined) return why;
+        node = node.parentElement;
+      }
+      return undefined;
+    };
+    const asPair = (element, kind, colour, large, from) => ({
+      pair: {
+        selector: label(element),
+        kind,
+        foreground: colour,
+        large,
+        background: stackOf(from),
+      },
+    });
+    const pair = (element, kind, colour, large, start) => {
+      const from = start ?? element;
+      const why = blocked(from);
+      return why === undefined
+        ? asPair(element, kind, colour, large, from)
+        : { why, selector: label(element) };
+    };
+    const paintsText = (walker) =>
+      walker.currentNode.parentElement !== null && walker.currentNode.textContent.trim() !== "";
+    const recordable = (walker) => paintsText(walker) && visible(walker.currentNode.parentElement);
+    const textElements = () => {
+      const found = [];
+      if (g.document.body === null) return found;
+      const walker = g.document.createTreeWalker(g.document.body, g.NodeFilter.SHOW_TEXT);
+      while (walker.nextNode())
+        if (recordable(walker)) found.push(walker.currentNode.parentElement);
+      return found.slice(0, 400);
+    };
+    const textPair = (element) => {
+      const style = g.getComputedStyle(element);
+      const size = Number.parseFloat(style.fontSize);
+      const weight = Number.parseInt(style.fontWeight, 10);
+      return pair(
+        element,
+        "text",
+        rgb(style.color),
+        size >= 24 || (size >= 18.66 && weight >= 700),
+      );
+    };
+    const SIDES = ["Top", "Right", "Bottom", "Left"];
+    const sideStyle = (style, side) => style[`border${side}Style`];
+    const sideWidth = (style, side) => Number.parseFloat(style[`border${side}Width`]);
+    const sidePainted = (style, side) =>
+      sideStyle(style, side) !== "none" &&
+      sideStyle(style, side) !== "hidden" &&
+      sideWidth(style, side) > 0;
+    const borderPairs = (element) => {
+      const style = g.getComputedStyle(element);
+      const parent = element.parentElement ?? element;
+      return SIDES.filter((side) => sidePainted(style, side)).map((side) =>
+        pair(element, "ui", rgb(style[`border${side}Color`]), false, parent),
+      );
+    };
+    const FOCUSABLE =
+      "button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1'])";
+    const colourIn = (text) => {
+      const found = /(?:rgba?|oklch|oklab|color|hsla?|lab|lch)\([^)]*\)/u.exec(text);
+      return found === null ? undefined : found[0];
+    };
+    const outlined = (style) =>
+      style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0;
+    const shadowColour = (style) => {
+      if (style.boxShadow === "none") return undefined;
+      const found = colourIn(style.boxShadow);
+      return found === undefined ? undefined : rgb(found);
+    };
+    const ringColour = (style) => (outlined(style) ? rgb(style.outlineColor) : shadowColour(style));
+    const insetRing = (style) => style.boxShadow !== "none" && /inset/u.test(style.boxShadow);
+    const ringBack = (element, style) =>
+      insetRing(style) ? element : (element.parentElement ?? element);
+    const ringPair = (element) => {
+      element.focus();
+      try {
+        const style = g.getComputedStyle(element);
+        const colour = ringColour(style);
+        return colour === undefined
+          ? []
+          : [pair(element, "ring", colour, false, ringBack(element, style))];
+      } finally {
+        element.blur();
+      }
+    };
+    const ringPairs = () =>
+      [...g.document.querySelectorAll(FOCUSABLE)].filter(visible).slice(0, 80).flatMap(ringPair);
+    const collect = (results) => ({
+      pairs: results.flatMap((one) =>
+        one === undefined || one.pair === undefined ? [] : [one.pair],
+      ),
+      unattributed: results.flatMap((one) =>
+        one === undefined || one.why === undefined
+          ? []
+          : [{ selector: one.selector, reason: one.why }],
+      ),
+    });
+    if (g.document.activeElement !== null) g.document.activeElement.blur();
+    const text = collect(textElements().map(textPair));
+    const controls = [...g.document.querySelectorAll("body *")].slice(0, 400).filter(visible);
+    const borders = collect(controls.flatMap(borderPairs));
+    const rings = collect(ringPairs());
+    return {
+      pairs: [...text.pairs, ...borders.pairs, ...rings.pairs],
+      unattributed: [...text.unattributed, ...borders.unattributed, ...rings.unattributed],
+    };
+  }, UNPAINTED);
+
+/** The colours a token trace maps: kind and selector to the token each pair kind was painted with. */
+const traceKeyOf = (kind, selector) => `${kind}\u001e${selector}`;
+
+const tokenTraceInPage = (page, sentinels) =>
+  page.evaluate((painted) => {
+    const g = globalThis;
+    const rgb = (value) => value.replace(/\s+/gu, " ").trim();
+    const label = (element) => {
+      const id = element.id === "" ? "" : `#${element.id}`;
+      const classes =
+        element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+      return `${element.tagName.toLowerCase()}${id}${classes}`;
+    };
+    const tokenOf = (colour) => {
+      const found = painted.find((one) => rgb(one.colour) === rgb(colour));
+      return found === undefined ? undefined : found.token;
+    };
+    const behind = (element) => {
+      let node = element;
+      while (node !== null) {
+        const value = g.getComputedStyle(node).backgroundColor;
+        if (!/rgba\([^)]*,\s*0\)$/u.test(value)) return value;
+        node = node.parentElement;
+      }
+      return "rgb(255, 255, 255)";
+    };
+    const traces = {};
+    const put = (kind, selector, token, backgroundToken) => {
+      if (token === undefined && backgroundToken === undefined) return;
+      traces[`${kind}\u001e${selector}`] = { token, backgroundToken };
+    };
+    const parentOfText = (node) => {
+      const parent = node.parentElement;
+      if (parent === null) return undefined;
+      if (node.textContent.trim() === "") return undefined;
+      return parent;
+    };
+    const textParents = () => {
+      if (g.document.body === null) return [];
+      const found = [];
+      const walker = g.document.createTreeWalker(g.document.body, g.NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const parent = parentOfText(walker.currentNode);
+        if (parent !== undefined) found.push(parent);
+      }
+      return found.slice(0, 400);
+    };
+    const traceText = () => {
+      for (const element of textParents()) {
+        const style = g.getComputedStyle(element);
+        put("text", label(element), tokenOf(style.color), tokenOf(behind(element)));
+      }
+    };
+    const borderPaints = (style, side) => {
+      const styleName = style[`border${side}Style`];
+      const width = Number.parseFloat(style[`border${side}Width`]);
+      return styleName !== "none" && styleName !== "hidden" && width > 0;
+    };
+    const firstBorder = (style) => {
+      for (const side of ["Top", "Right", "Bottom", "Left"]) {
+        if (borderPaints(style, side)) return side;
+      }
+      return undefined;
+    };
+    const traceUi = () => {
+      for (const element of [...g.document.querySelectorAll("body *")].slice(0, 400)) {
+        const style = g.getComputedStyle(element);
+        const side = firstBorder(style);
+        if (side === undefined) continue;
+        const parent = element.parentElement ?? element;
+        put(
+          "ui",
+          label(element),
+          tokenOf(rgb(style[`border${side}Color`])),
+          tokenOf(behind(parent)),
+        );
+      }
+    };
+    const shadowRing = (style) => {
+      if (style.boxShadow === "none") return undefined;
+      const found = /(?:rgba?|oklch|oklab|color|hsla?|lab|lch)\([^)]*\)/u.exec(style.boxShadow);
+      return found === null ? undefined : rgb(found[0]);
+    };
+    const ringColour = (style) => {
+      const width = Number.parseFloat(style.outlineWidth);
+      if (style.outlineStyle !== "none" && width > 0) return rgb(style.outlineColor);
+      return shadowRing(style);
+    };
+    const ringBackground = (element, style) => {
+      const inset = style.boxShadow !== "none" && /inset/u.test(style.boxShadow);
+      return inset ? element : (element.parentElement ?? element);
+    };
+    const traceOneRing = (element) => {
+      element.focus();
+      try {
+        const style = g.getComputedStyle(element);
+        const colour = ringColour(style);
+        if (colour === undefined) return;
+        put(
+          "ring",
+          label(element),
+          tokenOf(colour),
+          tokenOf(behind(ringBackground(element, style))),
+        );
+      } finally {
+        element.blur();
+      }
+    };
+    const traceRings = () => {
+      const FOCUSABLE =
+        "button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1'])";
+      if (g.document.activeElement !== null) g.document.activeElement.blur();
+      for (const element of [...g.document.querySelectorAll(FOCUSABLE)].slice(0, 80)) {
+        traceOneRing(element);
+      }
+    };
+    traceText();
+    traceUi();
+    traceRings();
+    return traces;
+  }, sentinels);
+
+/** A colour as culori reads it, in sRGB with its alpha, or undefined. */
+const parsedColour = (culori, text) => {
+  const parsed = culori.parse(text);
+  if (parsed === undefined) return undefined;
+  const rgb = culori.converter("rgb")(parsed);
+  return { r: rgb.r, g: rgb.g, b: rgb.b, a: rgb.alpha ?? 1 };
+};
+
+/** One colour over another, source-over, in sRGB channels. */
+const overColour = (above, below) => ({
+  r: above.r * above.a + below.r * (1 - above.a),
+  g: above.g * above.a + below.g * (1 - above.a),
+  b: above.b * above.a + below.b * (1 - above.a),
+  a: above.a + below.a * (1 - above.a),
+});
+
+/** A colour as the CSS the report carries. */
+const cssColour = (colour) => {
+  const channel = (value) => Math.round(Math.min(1, Math.max(0, value)) * 255);
+  return `rgb(${String(channel(colour.r))}, ${String(channel(colour.g))}, ${String(channel(colour.b))})`;
+};
+
 /**
- * The contrast trace (WEB_TOPS.md sections 7 and 9): every text node, focus ring and UI boundary with the nearest painted
- * background behind it, each attributed to the token it was painted with when tokens are declared.
+ * The painted background behind a pair: the stack the page read, composited from the bottom up with source-over,
+ * stopping at the first opaque layer. A single layer is kept verbatim.
  */
+const WHITE = "rgb(255, 255, 255)";
+
+/** The parsed layers of a stack that paint anything at all. */
+const paintedLayers = (culori, stack) =>
+  stack.map((one) => parsedColour(culori, one)).filter((one) => one !== undefined && one.a > 0);
+
+/**
+ * The stack composited bottom-up: layers below the first opaque one are irrelevant, and every layer above it lands
+ * over what is under it, which is what a translucent card over a page background paints.
+ */
+const blendStack = (painted) => {
+  const floor = painted.findIndex((one) => one.a >= 1);
+  const relevant =
+    floor === -1 ? [...painted, { r: 1, g: 1, b: 1, a: 1 }] : painted.slice(0, floor + 1);
+  const bottom = relevant[relevant.length - 1] ?? { r: 1, g: 1, b: 1, a: 1 };
+  return relevant
+    .slice(0, -1)
+    .reverse()
+    .reduce((under, layer) => overColour(layer, under), bottom);
+};
+
+const backgroundOf = (culori, stack) => {
+  const painted = paintedLayers(culori, stack);
+  if (painted.length === 0) return { colour: WHITE };
+  if (stack.length === 1) return { colour: stack[0] ?? WHITE };
+  return { colour: cssColour(blendStack(painted)) };
+};
+
+/** A pair with its composited background, and the token each side was painted with when the trace ran. */
+const tokenPart = (trace) => (trace.token === undefined ? {} : { token: trace.token });
+/** The background token, when the trace found one: it already names the nearest painted layer. */
+const backgroundTokenPart = (trace) =>
+  trace.backgroundToken === undefined ? {} : { backgroundToken: trace.backgroundToken };
+
+const pairWithBackground = (culori, pair, traces) => {
+  const back = backgroundOf(culori, pair.background);
+  const trace = traces[traceKeyOf(pair.kind, pair.selector)] ?? {};
+  const tokens = { ...tokenPart(trace), ...backgroundTokenPart(trace) };
+  return {
+    selector: pair.selector,
+    kind: pair.kind,
+    large: pair.large,
+    foreground: pair.foreground,
+    background: back.colour,
+    ...tokens,
+  };
+};
+
 /** The tokens a request asks the trace to paint, or none, which runs the render mode. */
 const tokensOf = (request) => request.tokens ?? [];
+
+/**
+ * The contrast trace (WEB_TOPS.md sections 7 and 9): every text node, focus ring and UI boundary with the nearest
+ * painted background behind it, read from the untouched page; a project's tokens are then traced with one adopted
+ * style sheet, in a `finally`, so a policy that refuses injected tags never sees one and no measured colour moves.
+ */
 async function contrastOf(page, cell, tokens) {
+  const measured = await contrastInPage(page);
+  const culori = await import("culori");
   const sentinels = tokens.map((token, index) => ({ token, colour: sentinelFor(index) }));
-  if (sentinels.length > 0) {
-    const css = sentinels.map(({ token, colour }) => `${token}: ${colour} !important;`).join("\n");
-    await page.addStyleTag({ content: `:root { ${css} }` });
-  }
+  const traces = sentinels.length === 0 ? {} : await withSentinels(page, sentinels);
   const theme = cell.theme === null ? "default" : cell.theme.scheme;
   const clause = (one) => ({ ...one, theme, route: cell.route });
-  const measured = await contrastInPage(
-    page,
-    sentinels,
-    sentinels.length > 0 ? "sentinel" : "render",
-  );
   return {
     contrast: {
-      mode: measured.mode,
-      pairs: measured.pairs.map(clause),
+      mode: sentinels.length === 0 ? "render" : "sentinel",
+      pairs: measured.pairs.map((one) => clause(pairWithBackground(culori, one, traces))),
       unattributed: measured.unattributed.map(clause),
     },
   };
 }
+
+/** Runs the token trace with a constructed style sheet adopted into the document, and takes it off again. */
+async function withSentinels(page, sentinels) {
+  await page.evaluate((painted) => {
+    const g = globalThis;
+    const sheet = new g.CSSStyleSheet();
+    const css = painted.map(({ token, colour }) => `${token}: ${colour} !important;`).join("\n");
+    // Every element, not just :root: an inherited !important never beats a direct declaration on body or a card.
+    sheet.replaceSync(`:root, * { ${css} }`);
+    g.__webtopsSentinelSheet = sheet;
+    g.document.adoptedStyleSheets = [...g.document.adoptedStyleSheets, sheet];
+  }, sentinels);
+  try {
+    return await tokenTraceInPage(page, sentinels);
+  } finally {
+    await page.evaluate(() => {
+      const g = globalThis;
+      const sheet = g.__webtopsSentinelSheet;
+      g.document.adoptedStyleSheets = g.document.adoptedStyleSheets.filter((one) => one !== sheet);
+      g.__webtopsSentinelSheet = undefined;
+    });
+  }
+}
+
 async function motionFacts(page, cell, motionAllow) {
   try {
     return await motionOf(page, cell, motionAllow);

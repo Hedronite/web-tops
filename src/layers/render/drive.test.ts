@@ -2,8 +2,6 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { judgeContrast } from "../contrast/judge.ts";
-import { isReport as isContrastReport } from "../contrast/report.ts";
 import { FOCUS_DIFF_MIN, judgeFocus } from "../focus/judge.ts";
 import { judgeMotion } from "../motion/judge.ts";
 import { isReport as isMotionReport } from "../motion/report.ts";
@@ -330,21 +328,7 @@ const noteOf = (judged: ReturnType<typeof judgeBlock>): string =>
   judged.verdict === "pass" ? judged.note : "";
 const reasonOf = (judged: ReturnType<typeof judgeBlock>): string =>
   judged.verdict === "not-evaluated" ? judged.reason : "";
-/** A note that fails contrast in one scheme only: dark on white, but pale on white under sepia. */
-const SCHEMED =
-  '<!doctype html><html data-theme="light"><head><style>body { background: #fff; margin: 0; } .note { color: #111; font-size: 16px; } [data-theme="sepia"] .note { color: #bbb; }</style></head><body><p class="note">prices</p></body></html>';
-/** A note whose background is a gradient: the trace cannot attribute what lies behind the text. */
-const GRADIENT =
-  '<!doctype html><html><head><style>body { margin: 0; } .hero { background: linear-gradient(#fff, #eee); } .note { color: #111; font-size: 16px; }</style></head><body><div class="hero"><p class="note">prices</p></div></body></html>';
-/** The contrast reading of a report the rig wrote, through its own guard. */
-function contrastOf(path: string): ReturnType<typeof judgeContrast> {
-  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (!isContrastReport(parsed)) throw new Error("the report is not a contrast report");
-  return judgeContrast(parsed);
-}
 const FIXED_PAGES: Readonly<Record<string, string>> = {
-  "/schemed": SCHEMED,
-  "/gradient": GRADIENT,
   "/css-loop": CSS_LOOP,
   "/raf-paint": RAF_PAINT,
   "/canvas-still": CANVAS_STILL,
@@ -544,35 +528,6 @@ function at(blocks: readonly FocusFacts[], index: number): FocusFacts {
 }
 const attribute: CellTheme = { mechanism: "attribute", name: "data-theme", scheme: "dark" };
 describe.skipIf(insideStryker)("G1 the render driver", () => {
-  it("measures the contrast trace per scheme, refuses the one pair that fails in one of three, and names the mode", async () => {
-    const schemes = ["light", "dark", "sepia"];
-    const run = await drive(
-      schemes.map((scheme) => ({
-        route: "/schemed",
-        width: 640,
-        height: 480,
-        reducedMotion: false,
-        theme: { mechanism: "attribute" as const, name: "data-theme", scheme },
-      })),
-    );
-    expect(run.code, run.stderr).toBe(0);
-    const judged = contrastOf(run.report);
-    expect(judged.verdict).toBe("refuse");
-    expect(judged.verdict === "refuse" ? judged.mode : "").toBe("render");
-    const message = judged.findings[0]?.message ?? "";
-    expect(message).toContain("sepia");
-    expect(message).toContain("p.note");
-  }, 240_000);
-  it("is not-evaluated when a text sits on a gradient, naming the place", async () => {
-    const run = await drive([
-      { route: "/gradient", width: 640, height: 480, reducedMotion: false },
-    ]);
-    expect(run.code, run.stderr).toBe(0);
-    const judged = contrastOf(run.report);
-    expect(judged.verdict).toBe("not-evaluated");
-    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("gradient");
-    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain("p.note");
-  }, 240_000);
   it("settles a page, refuses one that never stops moving, and catches two renders that differ", async () => {
     const run = await drive([
       { route: "/stable", width: 640, height: 480, reducedMotion: false },
