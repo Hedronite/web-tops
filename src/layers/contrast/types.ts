@@ -19,6 +19,8 @@ export interface ContrastPair {
   readonly large: boolean;
   /** The token the trace gave the foreground, when one was declared and found; absent in the render mode. */
   readonly token?: string;
+  /** The token behind a single-layer background, when the trace found one there. */
+  readonly backgroundToken?: string;
 }
 /** A colour the trace could not attribute: a gradient, an image, `color-mix()`, a blend mode. */
 export interface Unattributed {

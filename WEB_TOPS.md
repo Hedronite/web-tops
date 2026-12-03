@@ -777,7 +777,6 @@ W-42, naming the pair, the theme and the place, and the report says which mode r
 attribute — a gradient, an image, `color-mix()`, a blend mode — falls back to the per-theme render, or is
 `not-evaluated` with its location; it never passes silently.
 
-
 **The keyboard walk.** The walk is the rig's too: on the plain cell (no reduce, no theme) it presses Tab
 through the tab order, up to 200 Tabs, screenshots the region of every element it reaches focused and
 blurred, and measures the difference with pixelmatch. Under 8 px the element shows no visible focus
@@ -1331,7 +1330,7 @@ web-tops/
 │   ├── layers/              # hygiene, tests, coverage, crap, mutation, laws, build, html, links, bytes, route-bytes, axe, size-limit, render, reflow, focus, motion, themes, contrast (M5 adds custom)
 │   ├── lock/                # tool pins, web-tops.lock, the Node range
 │   ├── presets/             # the drop-in rules behind web-tops/eslint, /stylelint, /depcruise and /tsconfig/strict.json (plain JavaScript: Node does not strip types in node_modules)
-│   ├── report/              # report writing, text and JSON rendering (M5 adds html/)
+│   ├── report/              # report writing, text, JSON and the HTML page
 │   └── survivors/           # the survivor key (section 6.4), and the ledger when it lands
 ├── profiles/                # one profile per launch class: the data init renders from
 ├── packages/                # eslint-plugin-webtops: the custom ESLint rules behind W-23, W-36 and W-37, built into the web-tops package
@@ -1353,7 +1352,8 @@ The law twins are in `fixtures/laws/W-NN/{bad,clean}/`: a bad and a clean twin p
 
 The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site` and `examples/web-app` gate themselves.
 
-Not yet in the tree: `src/layers/custom/` (the M5 theme readers) and `src/report/html/` (the M5 HTML report).
+Not yet in the tree: `src/layers/custom/` (the M5 custom layers).
+The M5 HTML report has landed: `src/report/html/` holds the `report --format html` page, which escapes every finding and groups a theme's failing pairs by cause.
 Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any release.
 
 ---

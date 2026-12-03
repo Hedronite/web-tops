@@ -83,6 +83,14 @@ describe("G1 the render matrix", () => {
     ).toBe(true);
     expect(themesOf(context)).toHaveLength(3);
   });
+  it("renders the plain cell alone when the theme contract declares no scheme", () => {
+    const context = contextFor({
+      routes: ["/"],
+      rendered: { reducedMotion: false, motionAllow: [], widths: [320], exempt: [] },
+      themes: { mechanism: "attribute", name: "data-theme", schemes: [] },
+    });
+    expect(themesOf(context)).toEqual([undefined]);
+  });
   it("keeps the project's routes when the rendered layer declares an empty list of its own", () => {
     const own = contextFor({
       class: "web-app",

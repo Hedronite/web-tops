@@ -3,12 +3,20 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LARGE_MIN, TEXT_MIN } from "./judge.ts";
 const KIT = resolve(import.meta.dirname, "../../..");
-const paragraph = (): string => {
+/** Section 7 alone, so a change outside it cannot satisfy or break what this file pins. */
+const section7 = (): string => {
   const text = readFileSync(resolve(KIT, "WEB_TOPS.md"), "utf8");
-  const at = text.indexOf("**The contrast trace.**");
+  const start = text.indexOf("## 7. Build-output and class layers");
+  const end = text.indexOf("## 8. ");
+  if (start === -1 || end === -1) throw new Error("WEB_TOPS.md has no section 7 or 8");
+  return text.slice(start, end);
+};
+const paragraph = (): string => {
+  const section = section7();
+  const at = section.indexOf("**The contrast trace.**");
   if (at === -1) throw new Error("section 7 has no contrast-trace paragraph");
-  const end = text.indexOf("\n**", at + 1);
-  return text.slice(at, end === -1 ? undefined : end).replace(/\s+/gu, " ");
+  const end = section.indexOf("\n**", at + 1);
+  return section.slice(at, end === -1 ? undefined : end).replace(/\s+/gu, " ");
 };
 describe("M5 G6: section 7 states the contrast trace the judge keeps", () => {
   it("names both modes, the token sentinel, and the nearest painted background", () => {
