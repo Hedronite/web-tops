@@ -62,7 +62,8 @@ describe("the semantic checks: the messages", () => {
   });
 
   it("names a custom layer id that is already taken, by its place", () => {
-    const layer = (id: string): string => `    - { id: ${id}, tier: 2, command: "true" }\n`;
+    const layer = (id: string): string =>
+      `    - { id: ${id}, tier: 2, command: "true", report: ".web-tops/out/${id}/report.json" }\n`;
     const body = `class: ts-library\nenforce: ratchet\nlayers:\n  custom:\n${layer("mine")}${layer("mine")}`;
     expect(problems(body)).toEqual([
       { pointer: "/layers/custom/1/id", message: 'layer id "mine" is already taken' },

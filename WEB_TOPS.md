@@ -1057,7 +1057,7 @@ chooses which laws run and `enabled: false` turns the layer off.
 
 - `enabled` and `reason` apply to each gate (`gates.hygiene`), each step inside a gate
   (`gates.hygiene.stylelint`) and each named entry under `layers`. A `layers.custom` item is
-  `{ id, tier, command, report }` (§7; `report` optional). Its `id` is unique and is not a built-in
+  `{ id, tier, command, report }` (§7; `report` required). Its `id` is unique and is not a built-in
   layer id. To switch one off, remove it.
 - Gate 1 steps: `install`, `tsc`, `astro_check`, `eslint`, `stylelint`, `format`,
   `dependency_cruiser`, `audit`. `astro_check` is mapped for `astro-site`, and for `web-app` and
@@ -1352,7 +1352,6 @@ The law twins are in `fixtures/laws/W-NN/{bad,clean}/`: a bad and a clean twin p
 
 The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site` and `examples/web-app` gate themselves.
 
-Not yet in the tree: `src/layers/custom/` (the M5 custom layers).
 The M5 HTML report has landed: `src/report/html/` holds the `report --format html` page, which escapes every finding and groups a theme's failing pairs by cause.
 Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any release.
 
