@@ -17,15 +17,20 @@ export function routesOf(context: LayerContext, inventory: DistInventory): reado
   if (declared !== undefined && declared.length > 0) return declared;
   return context.config.class === "web-app" ? [] : inventory.pages.map((page) => page.route);
 }
-/** The schemes cells are rendered in: one per declared scheme, or a single cell with no theme. */
+/**
+ * The schemes cells are rendered in: one per declared scheme, after the plain cell. The plain cell is always
+ * there, because the keyboard walk and the settle rule read a page with no theme applied (section 7).
+ */
 export function themesOf(context: LayerContext): readonly (CellTheme | undefined)[] {
   const themes = context.config.themes;
-  if (themes === undefined || themes.schemes.length === 0) return [undefined];
-  return themes.schemes.map((scheme) => ({
+  if (themes === undefined) return [undefined];
+  const schemes = themes.schemes.map((scheme) => ({
     mechanism: themes.mechanism,
     name: themes.name,
     scheme,
   }));
+  // An empty scheme list leaves the plain cell alone, which is the same answer as none declared.
+  return [undefined, ...schemes];
 }
 /** The reduced-motion axis: off alone, or both, when the config asks for the reduced pass. */
 export function motionsOf(context: LayerContext): readonly boolean[] {

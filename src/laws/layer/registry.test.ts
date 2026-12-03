@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { astroCheckReader } from "../readers/astro-check.ts";
 import { attwReader } from "../readers/attw.ts";
+import { contrastReader } from "../readers/contrast.ts";
 import { axeReader } from "../readers/axe.ts";
 import { bunReader } from "../readers/bun.ts";
 import { bytesReader, routeBytesReader } from "../readers/bytes.ts";
@@ -55,6 +56,7 @@ describe("the registry of the laws layer's readers", () => {
     expect(readers.get("bun")).toBe(bunReader);
     expect(readers.get("bytes")).toBe(bytesReader);
     expect(readers.get("dependency-cruiser")).toBe(depcruiseReader);
+    expect(readers.get("contrast")).toBe(contrastReader);
     expect(readers.get("eslint")).toBe(eslintReader);
     expect(readers.get("html-validate")).toBe(htmlValidateReader);
     expect(readers.get("knip")).toBe(knipReader);

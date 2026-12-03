@@ -6,8 +6,9 @@ severity: R
 classes: [astro-site, web-app]
 reader:
   kinds: [an]
-  text: "an: theme reader over the token source and the class pairs in markup"
-rules: []
-judged: no
+  text: "an: the rendered token-pair trace, in every theme and scheme (WEB_TOPS.md section 7)"
+rules:
+  - { tool: contrast, name: "contrast" }
+judged: m5
 rationale: "Text that fails contrast in one theme is unreadable there."
 fix: "Adjust the token pair until each meets its ratio in every theme."

@@ -17,7 +17,7 @@ plant() {
     broken-link) echo "astro-site||links" ;; # section 8.2 has no law for links: the layer's rule alone is red
     w29-page-script) echo "astro-site|W-29|W-29" ;;
     # W-22 reads axe on built pages too (section 8.2), so it is refused beside W-21.
-    a11y-contrast-target) echo "web-app|W-21 W-22 W-44|axe:target-size" ;;
+    a11y-contrast-target) echo "web-app|W-21 W-22 W-42 W-44|axe:target-size" ;;
     *) echo "unknown plant: $1 (one of: $ALL)" >&2; return 2 ;;
   esac
 }
