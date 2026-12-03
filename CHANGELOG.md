@@ -3,6 +3,11 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+### M5 close (G10)
+
+- Milestone M5 is met in the docs and examples: README, this changelog and §19 record the exit bar. Parity on the first adopter is verified at `570304bddabb8f882b0131cdc36ef0d70365f21d` versus `04cc3a334f8233c00ffba9fe3ac4ae55a3dca903` on hosted Chromium (SwiftShader WebGL) and on Apple Metal WebGPU — W-43 (Effects motion), W-44 (16 small checkbox targets), and both failing Rosé Pine pairs under W-42 at the bad commit and none at the good commit. `fixtures/plants/run.sh` runs the M4 plants plus W-42, W-43, W-45 and W-46 plants.
+
 - `report --format html` writes a page of the gate's report (M5 G8): findings grouped by layer, a theme's failing
   colour pairs grouped by cause, and every finding's text escaped, so a page that carries markup cannot break the
   report that names it. `src/report/html` holds the page, its groups and its escaping.

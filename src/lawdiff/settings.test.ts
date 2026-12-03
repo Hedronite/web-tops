@@ -96,6 +96,16 @@ describe("the switches of a config", () => {
     );
     expect(shown('laws: { enabled: false, reason: "later" }\n', "laws")).toBe("off");
   });
+
+  it("ranks rendered reduced_motion off weaker than on", () => {
+    expect(
+      rank("layers:\n  rendered:\n    reduced_motion: false\n", "layers.rendered.reduced_motion"),
+    ).toBe(0);
+    expect(rank("", "layers.rendered.reduced_motion")).toBe(1);
+    expect(
+      shown("layers:\n  rendered:\n    reduced_motion: false\n", "layers.rendered.reduced_motion"),
+    ).toBe("off");
+  });
 });
 
 describe("the floors and caps of a config", () => {
