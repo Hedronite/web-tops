@@ -100,7 +100,7 @@ The gate judges what ships: the browser receives HTML, CSS, and JavaScript, not 
 
 Draft. Protocol **0.3.0**; this tree implements it: one verdict set, the report shape, required layers and laws per class, and the protocol id checked by range. The package is version 0.4.0 (the 0.1.0 release implements 0.2.1): a GitHub release, private, not published to npm.
 
-This tree holds milestones M1 to M4 (M4 is not yet released): the `webtops` CLI (`init`, `check`, `gate`, `report`, `lock`, `doctor`, `version`, `survivors`, `baseline`, `laws`, `acks`, `law-diff`) runs from source on Bun and gates this repo on itself at tier 1, under `enforce: hard`, with native CRAP at cap 4 and StrykerJS mutation on the diff, no unexplained survivors. CI runs on Ubuntu and macOS: a four-shard `gate-shard` matrix splits the mutation run, and a `gate` job joins the shards into one judgment. The laws layer runs on the kit at `hard`: every law the `ts-library` profile requires is judged (22 of 22), and `examples/node-service` gates itself the same way in the `gate` job (21 of 21). Build output (M4) is off for the kit, which has no pages: `examples/astro-site` and `examples/web-app` run it and the laws layer at `hard` in the `web-tops-examples` workflow, which also shows four planted defects red over them. The package is not published to npm.
+This tree holds milestones M1 to M5: the `webtops` CLI (`init`, `check`, `gate`, `report`, `lock`, `doctor`, `version`, `survivors`, `baseline`, `laws`, `acks`, `law-diff`) runs from source on Bun and gates this repo on itself at tier 1, under `enforce: hard`, with native CRAP at cap 4 and StrykerJS mutation on the diff, no unexplained survivors. CI runs on Ubuntu and macOS: a four-shard `gate-shard` matrix splits the mutation run, and a `gate` job joins the shards into one judgment. The laws layer runs on the kit at `hard`: every law the `ts-library` profile requires is judged (22 of 22), and `examples/node-service` gates itself the same way in the `gate` job (21 of 21). Build output (M4) is off for the kit, which has no pages: `examples/astro-site` and `examples/web-app` run it and the laws layer at `hard` in the `web-tops-examples` workflow, which also shows M4 planted defects red over them, and M5 plants for W-42, W-43, W-45 and W-46. The package is not published to npm.
 
 | Milestone | Contents |
 | --- | --- |
@@ -110,7 +110,7 @@ This tree holds milestones M1 to M4 (M4 is not yet released): the `webtops` CLI 
 | **M2** | The risk engine, shipped: native CRAP, the Stryker adapter, the survivor ledger, baseline and ratchet; the kit runs CRAP and mutation on itself at `hard` |
 | **M3** | Laws v1, shipped: `laws/W-NN.yaml`, law fixtures, `eslint-plugin-webtops`, the non-lint readers, the ack ledger, `law-diff`; the kit and `examples/node-service` run the laws layer at `hard` |
 | **M4** | Build output, in the tree: HTML validity, links, page and route bytes, axe, `size-limit` per entry; the `astro-site` and `web-app` examples pass, and four planted defects are red |
-| **M5** | Rendered interface and themes: reflow, focus, motion, theme contrast |
+| **M5** | Rendered interface and themes, in the tree: the render rig, reflow, focus, motion, theme contrast, `report --format html`, and custom layers |
 | **M6** | Workspaces and adoption: the `workspace-root` and `cli` profiles, the adopter PRs |
 | **M7** | Calibration and 1.0 |
 

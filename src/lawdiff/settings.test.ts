@@ -73,6 +73,10 @@ describe("every setting of a default config", () => {
       ["build.dir", "dist", 0],
       ["build.command", "unset", 0],
       ["budgets.class_js_ceiling", "51200", -51200],
+      ["layers.rendered.reduced_motion", "on", 1],
+      ["layers.rendered.exempt", "0 declared", 0],
+      ["layers.rendered.motion_allow", "0 declared", 0],
+      ["layers.themes.switch", "unset", 0],
     ]);
   });
 });
@@ -91,6 +95,16 @@ describe("the switches of a config", () => {
       "off",
     );
     expect(shown('laws: { enabled: false, reason: "later" }\n', "laws")).toBe("off");
+  });
+
+  it("ranks rendered reduced_motion off weaker than on", () => {
+    expect(
+      rank("layers:\n  rendered:\n    reduced_motion: false\n", "layers.rendered.reduced_motion"),
+    ).toBe(0);
+    expect(rank("", "layers.rendered.reduced_motion")).toBe(1);
+    expect(
+      shown("layers:\n  rendered:\n    reduced_motion: false\n", "layers.rendered.reduced_motion"),
+    ).toBe("off");
   });
 });
 
