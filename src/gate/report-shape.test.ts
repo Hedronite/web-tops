@@ -108,7 +108,9 @@ describe("G2b required comes from the class profile", () => {
     const config = cfg({
       optionalLayers: ["crap"],
       toggles: { mutation: { enabled: false, reason: "M2" } },
-      custom: [{ id: "budgets", tier: 1 }],
+      custom: [
+        { id: "budgets", tier: 1, command: "true", report: ".web-tops/out/budgets/report.json" },
+      ],
     });
     const layers = [...fakeBuiltins([]), fakeLayer({ id: "budgets", gate: 6 })];
     const report = await run(layers, config);

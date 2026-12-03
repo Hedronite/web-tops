@@ -68,4 +68,9 @@ describe("an id the config enables and nothing registers", () => {
     const plan = planGate(layers, enabled("ghost"), opts({ maxTier: 0 }));
     expect(plan.find((item) => item.id === "ghost")?.skip).toBe("tier 1 is above --max-tier 0");
   });
+
+  it("drops a disabled toggle for an id nothing registers", () => {
+    const config = cfg({ toggles: { ghost: { enabled: false } } });
+    expect(planGate(layers, config, opts()).map((item) => item.id)).toEqual(["hygiene"]);
+  });
 });

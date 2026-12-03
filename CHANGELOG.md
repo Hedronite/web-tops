@@ -3,6 +3,8 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+- Custom layers run at gate 6 (M5 G9): each `layers.custom` item declares `command` and `report`; the layer runs the command without a shell, reads the report as findings, and refuses on a missing tool, timeout, non-zero exit, or empty report; an unmapped report is `not-run`, never `pass`. `src/layers/custom` holds the reader and delegate fixture; the gate registry wires `customLayer` for every declared custom layer.
+
 - `report --format html` writes a page of the gate's report (M5 G8): findings grouped by layer, a theme's failing
   colour pairs grouped by cause, and every finding's text escaped, so a page that carries markup cannot break the
   report that names it. `src/report/html` holds the page, its groups and its escaping.
