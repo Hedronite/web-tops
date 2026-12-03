@@ -41,17 +41,18 @@ export function findingsOf(text0: string | undefined): readonly RawFinding[] | u
 /** A report a custom layer wrote: its findings, or the reason the kit will not read it. */
 export type CustomReport =
   | { readonly ok: true; readonly findings: readonly RawFinding[] }
-  | { readonly ok: false; readonly reason: string };
+  | { readonly ok: false; readonly reason: string; readonly empty: boolean };
 /** Reads the file a custom layer declared, and answers with its findings or the reason it cannot. */
 export function readReport(path: string): CustomReport {
   const found = findingsOf(readOutput(path));
   if (found === undefined) {
-    return { ok: false, reason: `the report at ${path} is not the findings schema` };
+    return { ok: false, reason: `the report at ${path} is not the findings schema`, empty: false };
   }
   if (found.length === 0) {
     return {
       ok: false,
       reason: `the report at ${path} holds no findings: an empty report is not a pass`,
+      empty: true,
     };
   }
   return { ok: true, findings: found };

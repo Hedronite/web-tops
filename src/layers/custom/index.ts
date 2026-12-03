@@ -2,7 +2,7 @@ import { isAbsolute, resolve } from "node:path";
 import type { CustomLayer } from "../../config/types.ts";
 import type { RawFinding } from "../../report/findings.ts";
 import type { Layer, LayerContext, LayerResult } from "../../gate/types.ts";
-import { readReport, verdictOf } from "./report.ts";
+import { readReport, verdictOf, type CustomReport } from "./report.ts";
 const ALL_LAUNCH_CLASSES = ["ts-library", "ui-components", "astro-site", "web-app", "node-service"];
 /** A command as the kit runs it: its binary, then the rest split on runs of whitespace, never through a shell. */
 function splitCommand(command: string): {
@@ -52,6 +52,22 @@ const reportPath = (context: LayerContext, path: string): string =>
  * cannot map is not-run, never a pass.
  */
 
+/** A report the kit will not treat as findings: empty ones refuse; unmapped schema ones are not-run. */
+function reportFailure(
+  id: string,
+  report: Extract<CustomReport, { readonly ok: false }>,
+): LayerResult {
+  if (report.empty) {
+    return { verdict: "refuse", findings: [refusal(id, report.reason)], artifacts: {} };
+  }
+  return {
+    verdict: "not-run",
+    reason: `${id}: ${report.reason}`,
+    findings: [],
+    artifacts: {},
+  };
+}
+
 async function runCustomLayer(context: LayerContext, item: CustomLayer): Promise<LayerResult> {
   const { binary, args } = splitCommand(item.command);
   const result = await context.exec(binary, args, { cwd: context.cwd, env: context.env });
@@ -61,12 +77,7 @@ async function runCustomLayer(context: LayerContext, item: CustomLayer): Promise
   const path = reportPath(context, item.report);
   const report = readReport(path);
   if (!report.ok) {
-    return {
-      verdict: "not-run",
-      reason: `${item.id}: ${report.reason}`,
-      findings: [],
-      artifacts: {},
-    };
+    return reportFailure(item.id, report);
   }
   const findings = report.findings;
   const verdict = verdictOf(findings);

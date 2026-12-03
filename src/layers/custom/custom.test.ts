@@ -192,14 +192,16 @@ describe("G9 the custom layer runs its command under the rules every layer runs 
   it("refuses an empty report: an empty report is not a pass", async () => {
     const { dir, item } = project({ findings: [] });
     const result = await customLayer(item).run(context(dir, execOnce({})));
-    expect(result.verdict).toBe("not-run");
-    expect(result.reason).toContain("holds no findings");
+    expect(result.verdict).toBe("refuse");
+    expect(result.findings[0]).toMatchObject({ rule: "custom/budgets", verdict: "refuse" });
+    expect(result.findings[0]?.message).toContain("no findings");
   });
   it("is not-run when the report is not the findings schema, never a pass", async () => {
     const { dir, item } = project({ rows: [] });
     const result = await customLayer(item).run(context(dir, execOnce({})));
     expect(result.verdict).toBe("not-run");
     expect(result.reason).toContain("not the findings schema");
+    expect(result.findings).toEqual([]);
   });
   it("passes findings through, writes the report as its artifact, and refuses when one of them breaks", async () => {
     const passing = project({ findings: [finding("pass")] });
@@ -253,10 +255,22 @@ describe("the findings guard a delegate's report is read through", () => {
       ),
     ).toHaveLength(1);
   });
-  it("refuses a missing report and an unreadable one, with its path in the reason", () => {
+  it("marks a missing or unreadable report as not schema and not empty", () => {
     const missing = readReport("/nonexistent/report.json");
     expect(missing.ok).toBe(false);
-    expect(missing.ok ? "" : missing.reason).toContain("not the findings schema");
+    if (!missing.ok) {
+      expect(missing.empty).toBe(false);
+      expect(missing.reason).toContain("not the findings schema");
+    }
+  });
+  it("marks an on-disk empty findings array as empty", () => {
+    const { dir } = project({ findings: [] });
+    const empty = readReport(join(dir, "report.json"));
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) {
+      expect(empty.empty).toBe(true);
+      expect(empty.reason).toContain("no findings");
+    }
   });
   it("adds findings up: one break refuses a mixed report, and a pass-only report passes", () => {
     expect(verdictOf([finding("pass")])).toBe("pass");
