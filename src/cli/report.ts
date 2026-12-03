@@ -64,10 +64,13 @@ function locate(cwd: string): Located {
 
 /** The render-report path the stored report itself names: the artifact the rendered layer recorded. */
 function tracePathOf(report: Report, cwd: string): string | undefined {
-  const named = report.layers
-    .flatMap((layer) => layer.artifacts ?? [])
-    .find((path) => path.endsWith("rendered/report.json"));
-  return named === undefined ? undefined : resolve(cwd, named);
+  for (const layer of report.layers) {
+    const named = layer.artifacts?.find((path) => path.endsWith("rendered/report.json"));
+    if (named !== undefined) {
+      return resolve(cwd, named);
+    }
+  }
+  return undefined;
 }
 /** The render report the stored report names, read and checked; undefined when there is none to read. */
 function traceAt(report: Report, cwd: string) {
