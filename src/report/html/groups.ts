@@ -53,7 +53,7 @@ function orderCauses(one: Cause, other: Cause): number {
   return one.label.localeCompare(other.label);
 }
 const causeLabel = (pair: ContrastPair): string =>
-  `${pair.token ?? pair.foreground} on ${pair.background}`;
+  `${pair.token ?? pair.foreground} on ${pair.backgroundToken ?? pair.background}`;
 const fails = (pair: ContrastPair): boolean => {
   const measured = ratioOf(pair);
   return measured !== undefined && belowThreshold(measured, thresholdOf(pair));

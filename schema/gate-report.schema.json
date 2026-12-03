@@ -332,6 +332,10 @@
         "token": {
           "type": "string",
           "minLength": 1
+        },
+        "backgroundToken": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },

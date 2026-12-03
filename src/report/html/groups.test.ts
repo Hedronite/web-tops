@@ -59,6 +59,12 @@ describe("M5 G8: the pair causes", () => {
       "accent on #ffffff",
     ]);
   });
+  it("labels the background by the background token the trace named, else by the colour", () => {
+    const groups = pairGroups(
+      block([pair({ token: "accent", backgroundToken: "surface-raised", background: "#ffffff" })]),
+    );
+    expect(groups[0]?.causes[0]?.label).toBe("accent on surface-raised");
+  });
   it("orders causes by failures, then by how many pairs each covers, then by label", () => {
     const fail = { foreground: "#eeeeee" };
     const groups = pairGroups(

@@ -93,6 +93,8 @@ export interface ReportPair {
   readonly large: boolean;
   /** The token the sentinel trace gave the foreground; the render mode has none. */
   readonly token?: string;
+  /** The token behind a single-layer background, when the trace found one there. */
+  readonly backgroundToken?: string;
 }
 /** A colour no trace could attribute: a gradient, an image, `color-mix()`, a blend mode. */
 export interface ReportMiss {
