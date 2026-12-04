@@ -1,4 +1,5 @@
 import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { madeDirs, tempDir } from "../init/test-support.ts";
 import { resolveLedgerPath } from "./path.ts";
@@ -17,5 +18,14 @@ describe("a ledger path that spells a protected file another way", () => {
       message:
         'ledger "web-tops.loc\u212A" names a file the kit must not overwrite (web-tops.yaml, web-tops.lock, package.json)',
     });
+  });
+});
+
+describe("a very deep ledger path that does not exist yet", () => {
+  // The nearest existing directory is found by walking up, which must not cost a stack frame a level.
+  it("is walked up to the project without running out of stack", () => {
+    const dir = tempDir();
+    const deep = `${"a/".repeat(20_000)}survivors.yaml`;
+    expect(resolveLedgerPath(dir, deep)).toEqual({ ok: true, path: join(dir, deep) });
   });
 });

@@ -15,15 +15,6 @@ survivors:
       out instead changes columns, and the census reads lines.
     owner: web-platform
   - file: src/census/tsconfig.ts
-    function: src/census/tsconfig.ts::readHits
-    mutator: StringLiteral
-    original: "\" \""
-    replacement: "\"\""
-    occurrence: 1
-    reason: The separator only shows in a diagnostic that is a chain of messages;
-      the syntax error tsc reports for a tsconfig.json is a single message.
-    owner: web-platform
-  - file: src/census/tsconfig.ts
     function: src/census/tsconfig.ts::withoutExclude
     mutator: ArrayDeclaration
     original: "[]"
@@ -41,16 +32,6 @@ survivors:
     occurrence: 1
     reason: playwrightCheck returns before this line when the class is undefined, so
       className is always a string here; the fallback is a dead branch the types
-      require.
-    owner: web-platform
-  - file: src/cli/lock.ts
-    function: src/cli/lock.ts::confirm
-    mutator: StringLiteral
-    original: "\"?\""
-    replacement: "\"\""
-    occurrence: 1
-    reason: confirm runs only when verify found no problem, which needs a Node on
-      the PATH inside the lock's range; the fallback is a dead branch the types
       require.
     owner: web-platform
   - file: src/cli/lock.ts
@@ -97,34 +78,6 @@ survivors:
     reason: lawIds is called with ids of two digits (20 to 31, 42 to 46), where
       padStart has nothing to pad; the pad character cannot show.
     owner: web-platform
-  - file: src/config/semantic.ts
-    function: src/config/semantic.ts::<module>
-    mutator: Regex
-    original: "/^\\s*$/u"
-    replacement: "/^\\S*$/u"
-    occurrence: 1
-    reason: git status --porcelain answers with nothing or with lines that carry the
-      XY status columns, so every non-empty answer holds a space and none is
-      whitespace-only; blank and non-blank therefore mark the same replies clean
-    owner: web-platform
-  - file: src/config/validate.ts
-    function: src/config/validate.ts::loadConfig
-    mutator: StringLiteral
-    original: "\"unknown error\""
-    replacement: "\"\""
-    occurrence: 1
-    reason: readFileSync throws only Error instances, so the fallback text is a dead
-      branch.
-    owner: web-platform
-  - file: src/config/validate.ts
-    function: src/config/validate.ts::parseYaml
-    mutator: StringLiteral
-    original: "\"cannot read the YAML document\""
-    replacement: "\"\""
-    occurrence: 1
-    reason: document.toJS throws only Error instances (the YAML library), so the
-      fallback text is a dead branch.
-    owner: web-platform
   - file: src/diff/coverage.ts
     function: src/diff/coverage.ts::innermostHolding
     mutator: ConditionalExpression
@@ -153,16 +106,6 @@ survivors:
     occurrence: 1
     reason: An arrow function has no name, so the next line gives undefined for it
       as well; the test exists for the type of the node, not for the result.
-    owner: web-platform
-  - file: src/diff/scope.ts
-    function: src/diff/scope.ts::scopeOf
-    mutator: ConditionalExpression
-    original: "file.status !== \"deleted\""
-    replacement: "true"
-    occurrence: 1
-    reason: A deleted file has no added lines, so it adds no range to mutate and no
-      function to the changed ones, whether or not it is counted among the
-      sources.
     owner: web-platform
   - file: src/diff/test-support.ts
     function: src/diff/test-support.ts::<module>
@@ -223,15 +166,6 @@ survivors:
     reason: profileOf is reached only after floorFor, which already throws the same
       message for a class with no launch profile; the second throw is a dead
       branch the types require.
-    owner: web-platform
-  - file: src/gate/exec.ts
-    function: src/gate/exec.ts::environmentOf
-    mutator: ConditionalExpression
-    original: "value !== undefined"
-    replacement: "true"
-    occurrence: 1
-    reason: Node drops an environment variable whose value is undefined when it
-      starts a process, so passing one makes no difference to the child.
     owner: web-platform
   - file: src/init/meta.ts
     function: src/init/meta.ts::readPackageMeta
@@ -297,37 +231,6 @@ survivors:
     reason: Configs without a size_limit layer still rank the same on classes the
       tests exercise.
     owner: web-platform
-  - file: src/lawdiff/budgets.ts
-    function: src/lawdiff/budgets.ts::sizeLimitFrom
-    mutator: BlockStatement
-    original: "{
-
-      \    return defaultBytes === undefined ? {} : { defaultBytes };
-
-      \  }"
-    replacement: "{}"
-    occurrence: 1
-    reason: When entryNames is empty, sizeLimitFrom falls through to the same
-      defaultBytes return.
-    owner: web-platform
-  - file: src/lawdiff/budgets.ts
-    function: src/lawdiff/budgets.ts::sizeLimitLayer
-    mutator: ConditionalExpression
-    original: "entryNames.length === 0 && defaultBytes === undefined"
-    replacement: "false"
-    occurrence: 1
-    reason: With no merged entries and no default_bytes, law-diff emits no
-      entry-budget rows either way.
-    owner: web-platform
-  - file: src/lock/candidates.ts
-    function: src/lock/candidates.ts::readPackage
-    mutator: StringLiteral
-    original: "\"unreadable\""
-    replacement: "\"\""
-    occurrence: 1
-    reason: JSON.parse and readFileSync throw only Error instances, so the fallback
-      text is a dead branch.
-    owner: web-platform
   - file: src/lock/config.ts
     function: src/lock/config.ts::firstMessage
     mutator: StringLiteral
@@ -336,15 +239,6 @@ survivors:
     occurrence: 1
     reason: firstMessage is called with a problem list that schema validation made
       non-empty, so the fallback is a dead branch the types require.
-    owner: web-platform
-  - file: src/lock/format.ts
-    function: src/lock/format.ts::readYaml
-    mutator: StringLiteral
-    original: "\"unreadable\""
-    replacement: "\"\""
-    occurrence: 1
-    reason: The YAML parser throws only Error instances, so the fallback text is a
-      dead branch.
     owner: web-platform
   - file: src/lock/installed.ts
     function: src/lock/installed.ts::parts

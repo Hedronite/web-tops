@@ -3,11 +3,10 @@ import { join } from "node:path";
 import type { LockRead } from "../lock/config.ts";
 import { readLockFile } from "../lock/config.ts";
 import { candidateTools } from "../lock/candidates.ts";
-import { hostVersion } from "../lock/environment.ts";
 import { serializeLock } from "../lock/format.ts";
 import type { Lock } from "../lock/format.ts";
 import { NODE_RANGE } from "../lock/pins.ts";
-import { installed, lockProblems, toolNames } from "../lock/verify.ts";
+import { checkLock, installed, toolNames } from "../lock/verify.ts";
 import type { Io } from "./io.ts";
 
 const USAGE = "usage: webtops lock [--verify | --update]\n";
@@ -25,18 +24,18 @@ function parseMode(argv: readonly string[]): Mode | undefined {
   return argv.length === 1 ? MODES.get(argv[0] ?? "") : undefined;
 }
 
-function confirm(lock: Lock, io: Io): number {
-  const found = hostVersion("node", io.env) ?? "?";
+function confirm(lock: Lock, node: string, io: Io): number {
   const tools = String(toolNames(lock).length);
   io.out(
-    `web-tops.lock matches the installed versions of ${tools} tools, and Node ${found} is in its range\n`,
+    `web-tops.lock matches the installed versions of ${tools} tools, and Node ${node} is in its range\n`,
   );
   return 0;
 }
 
 function verify(lock: Lock, io: Io): number {
-  const problems = lockProblems(lock, io.cwd, io.env);
-  if (problems.length === 0) return confirm(lock, io);
+  const { node, problems } = checkLock(lock, io.cwd, io.env);
+  // No problem means a version was read, and it is in the range.
+  if (problems.length === 0) return confirm(lock, String(node), io);
   const plural = problems.length === 1 ? "" : "s";
   io.err(
     `webtops lock: ${String(problems.length)} difference${plural} from web-tops.lock (W-41)\n`,

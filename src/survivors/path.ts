@@ -16,7 +16,9 @@ function escapes(from: string, to: string): boolean {
 
 /** The nearest part of the path that exists, walking up. The root of the file system always does. */
 function existingAncestor(path: string): string {
-  return existsSync(path) ? path : existingAncestor(dirname(path));
+  let current = path;
+  while (!existsSync(current)) current = dirname(current);
+  return current;
 }
 
 const isProtected = (directory: string, resolved: string): boolean =>

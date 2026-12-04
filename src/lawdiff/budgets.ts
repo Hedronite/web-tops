@@ -8,7 +8,7 @@ import {
 } from "../layers/bytes/budgets.ts";
 import { budgetForEntry, DEFAULT_ENTRY_BYTES } from "../layers/size-limit/budgets.ts";
 import { routeBudget } from "../layers/route-bytes/measure.ts";
-import type { BudgetsSettings } from "../gate/types.ts";
+import type { BudgetsSettings, SizeLimitSettings } from "../gate/types.ts";
 import type { Item, Ranked, Settings } from "./types.ts";
 import { compareRanked } from "./rank.ts";
 
@@ -107,33 +107,13 @@ function layerDefaultBytes(config: WebTopsConfig): number | undefined {
   return config.layers?.size_limit?.default_bytes;
 }
 
-type SizeLimitLayerValue = {
-  readonly defaultBytes?: number;
-  readonly entries?: Readonly<Record<string, number>>;
-};
-
-function sizeLimitFrom(
-  defaultBytes: number | undefined,
-  entryNames: string[],
-  merged: Readonly<Record<string, number>>,
-): SizeLimitLayerValue {
-  if (entryNames.length === 0) {
-    return defaultBytes === undefined ? {} : { defaultBytes };
-  }
-  if (defaultBytes === undefined) return { entries: merged };
-  return { defaultBytes, entries: merged };
-}
-
-function sizeLimitLayer(config: WebTopsConfig): SizeLimitLayerValue | undefined {
-  const merged = mergeEntryMaps(config);
-  const entryNames = Object.keys(merged);
-  const defaultBytes = layerDefaultBytes(config);
-  if (entryNames.length === 0 && defaultBytes === undefined) return undefined;
-  return sizeLimitFrom(defaultBytes, entryNames, merged);
+/** The size-limit settings law-diff reads entry ceilings from: the layer's default, and both places an entry is named. */
+function sizeLimitLayer(config: WebTopsConfig): SizeLimitSettings {
+  return { defaultBytes: layerDefaultBytes(config), entries: mergeEntryMaps(config) };
 }
 
 function effectiveDefaultEntry(config: WebTopsConfig): number {
-  return sizeLimitLayer(config)?.defaultBytes ?? DEFAULT_ENTRY_BYTES;
+  return layerDefaultBytes(config) ?? DEFAULT_ENTRY_BYTES;
 }
 
 const mapKeys = (record: Readonly<Record<string, number>> | undefined): string[] =>
@@ -318,23 +298,32 @@ function classJsCapBytes(config: WebTopsConfig): number | undefined {
 
 type ScalarCapReader = (config: WebTopsConfig) => number | undefined;
 
-const scalarCapReaders: Record<string, ScalarCapReader> = {
-  [CLASS_JS_KEY]: classJsCapBytes,
-  "budgets.page_js_bytes": (config) =>
-    config.budgets?.page_js_bytes === undefined ? undefined : effectivePageJs(config),
-  "budgets.static_page_js_bytes": (config) =>
-    config.class === "astro-site" ? effectiveStaticPageJs(config) : undefined,
-  "budgets.route_js_bytes": (config) =>
-    config.budgets?.route_js_bytes === undefined
-      ? undefined
-      : routeBudget(ROUTE_JS_ROOT, budgetsSettings(config)),
-  "layers.size_limit.default_bytes": (config) =>
-    hasLayerDefaultBytes(config) ? effectiveDefaultEntry(config) : undefined,
-};
+// A map, so that a key such as `constructor` names no reader.
+const scalarCapReaders = new Map<string, ScalarCapReader>([
+  [CLASS_JS_KEY, classJsCapBytes],
+  [
+    "budgets.page_js_bytes",
+    (config) => (config.budgets?.page_js_bytes === undefined ? undefined : effectivePageJs(config)),
+  ],
+  [
+    "budgets.static_page_js_bytes",
+    (config) => (config.class === "astro-site" ? effectiveStaticPageJs(config) : undefined),
+  ],
+  [
+    "budgets.route_js_bytes",
+    (config) =>
+      config.budgets?.route_js_bytes === undefined
+        ? undefined
+        : routeBudget(ROUTE_JS_ROOT, budgetsSettings(config)),
+  ],
+  [
+    "layers.size_limit.default_bytes",
+    (config) => (hasLayerDefaultBytes(config) ? effectiveDefaultEntry(config) : undefined),
+  ],
+]);
 
 function namedCapBytes(key: string, config: WebTopsConfig): number | undefined {
-  const read = scalarCapReaders[key];
-  return read === undefined ? undefined : read(config);
+  return scalarCapReaders.get(key)?.(config);
 }
 
 function pageCapFromKey(key: string, config: WebTopsConfig): number | undefined {
