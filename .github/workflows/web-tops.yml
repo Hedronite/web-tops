@@ -19,11 +19,6 @@ jobs:
         shard: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    # A hosted macOS runner has three CPUs, so Vitest alone runs two test files at once, and the tests layer, much of
-    # which waits on child processes and browsers, came close to its timeout. Four files at once on macOS; ubuntu is
-    # left to Vitest.
-    env:
-      KIT_MAX_WORKERS: ${{ matrix.os == 'macos-latest' && '4' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
