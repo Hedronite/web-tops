@@ -1,38 +1,38 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { REAL_TOOL_TIMEOUT } from "../gate/test-support-timeouts.ts";
 import { madeDirs, put, tempDir } from "../init/test-support.ts";
-import { runCheckCli } from "./check.ts";
 
 afterAll(() => {
   for (const dir of madeDirs()) rmSync(dir, { recursive: true, force: true });
 });
 
+const main = resolve(import.meta.dirname, "main.ts");
 const EXAMPLE = readFileSync(
   fileURLToPath(new URL("../../fixtures/config/examples/ts-library.yaml", import.meta.url)),
   "utf8",
 );
 
-describe("webtops check with a ledger that folds to the config", () => {
+// The command as a user runs it, in a process of its own: a ledger that folds to a file the project keeps is a
+// config error, and the config is left as it was.
+describe("webtops check with a ledger that folds to a protected file", () => {
   it.each([
-    ["the acks ledger", "laws:\n  ack_ledger: web-top\u017F.yaml\n"],
-    ["the acks ledger, by case", "laws:\n  ack_ledger: WEB-TOPS.LOCK\n"],
-  ])("exits 2 and leaves the config as it was: %s", async (_ledger, block) => {
-    const dir = tempDir();
-    const config = EXAMPLE.replace(/^laws:\n(?: {2}.*\n)*/mu, "") + block;
-    put(dir, "web-tops.yaml", config);
-    let err = "";
-    const code = await runCheckCli([], {
-      out: () => undefined,
-      err: (text) => {
-        err += text;
-      },
-      cwd: dir,
-      env: {},
-    });
-    expect(code, err).toBe(2);
-    expect(err).toContain("names a file the kit must not overwrite");
-    expect(readFileSync(join(dir, "web-tops.yaml"), "utf8")).toBe(config);
-  });
+    ["by the long s", "web-top\u017F.yaml"],
+    ["by case", "WEB-TOPS.LOCK"],
+  ])(
+    "exits 2 and leaves the config as it was: %s",
+    (_plant, ledger) => {
+      const dir = tempDir();
+      const config = `${EXAMPLE.replace(/^laws:\n(?: {2}.*\n)*/mu, "")}laws:\n  ack_ledger: ${ledger}\n`;
+      put(dir, "web-tops.yaml", config);
+      const run = spawnSync("bun", [main, "check"], { cwd: dir, encoding: "utf8" });
+      expect(run.status, run.stderr).toBe(2);
+      expect(run.stderr).toContain("names a file the kit must not overwrite");
+      expect(readFileSync(join(dir, "web-tops.yaml"), "utf8")).toBe(config);
+    },
+    REAL_TOOL_TIMEOUT,
+  );
 });
