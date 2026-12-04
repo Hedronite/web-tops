@@ -42,20 +42,23 @@ function linkTarget(path: string): string {
 }
 
 /**
- * Where a path lands: links followed, a link whose target is not there yet included, and the rest as written.
- * `followed` holds the links already taken, so a loop of links ends.
+ * The longest chain of links followed. A system opening a path gives up before this many (ELOOP), so a longer chain,
+ * or a loop, cannot be written through.
  */
-function landing(path: string, followed: ReadonlySet<string>): string {
+const LINK_HOPS = 40;
+
+/** The path with its first link that is not yet followed replaced by where the link points; itself when it has none. */
+function followOne(path: string): string {
   const there = existingAncestor(path);
   const rest = relative(there, path).split(sep);
   const next = join(realOf(there), ...rest.slice(0, 1));
   const target = linkTarget(next);
-  return target === "" || followed.has(next)
-    ? join(next, ...rest.slice(1))
-    : landing(join(target, ...rest.slice(1)), new Set([...followed, next]));
+  return join(target === "" ? next : target, ...rest.slice(1));
 }
 
-const landed = (path: string): string => landing(path, new Set());
+/** Where a path lands: links followed, a link whose target is not there yet included, and the rest as written. */
+const landed = (path: string): string =>
+  Array.from({ length: LINK_HOPS }).reduce<string>((at) => followOne(at), path);
 
 /** A protected file's places: its name in the project, and where a link takes that name. */
 const placesOf = (root: string, name: string): string[] => [
