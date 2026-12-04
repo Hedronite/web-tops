@@ -54,7 +54,12 @@ function viteUrl(cwd: string): string {
  * own config, whichever form it takes, and removes `test.coverage.thresholds` whole: a glob key, `100: true`,
  * `perFile` and `autoUpdate` all fail a run too, and zeroing the global keys would not stop them (R43).
  */
-function kitConfig(project: string | undefined, vite: string, setupPath: string): string {
+function kitConfig(
+  project: string | undefined,
+  vite: string,
+  setupPath: string,
+  onFailurePath: string,
+): string {
   if (project === undefined) {
     return "export default {};\n";
   }
@@ -64,6 +69,7 @@ function kitConfig(project: string | undefined, vite: string, setupPath: string)
     `const viteUrl = ${JSON.stringify(vite)};`,
     `const project = ${JSON.stringify(project)};`,
     `const setupPath = ${JSON.stringify(setupPath)};`,
+    `const onFailurePath = ${JSON.stringify(onFailurePath)};`,
     "export default async function config(env) {",
     // A dynamic import by variable, so Vite's config loader does not bundle Vite into the kit config.
     "  const { loadConfigFromFile } = await import(/* @vite-ignore */ viteUrl);",
@@ -71,6 +77,8 @@ function kitConfig(project: string | undefined, vite: string, setupPath: string)
     "  const { test = {}, ...rest } = loaded?.config ?? {};",
     "  const { coverage = {}, ...otherTest } = test;",
     "  const { thresholds, ...otherCoverage } = coverage;",
+    // The join asks whether a run whose tests fail would still report coverage (`reportsOnFailure`).
+    '  writeFileSync(onFailurePath, coverage.reportOnFailure ? "true" : "false");',
     // Vitest does not instrument setup files, so gate 3 is told which files they are (G4-4).
     "  const root = resolve(rest.root ?? process.cwd());",
     "  const listed = [].concat(otherTest.setupFiles ?? []).map((entry) =>",
@@ -82,6 +90,12 @@ function kitConfig(project: string | undefined, vite: string, setupPath: string)
   ].join("\n");
 }
 
+/** Beside the gate's config: whether the project's `coverage.reportOnFailure` is set, once the config has loaded. */
+const REPORT_ON_FAILURE = "report-on-failure";
+
+const reportsOnFailure = (directory: string): boolean =>
+  readOutput(join(directory, REPORT_ON_FAILURE)) === "true";
+
 /**
  * Writes the gate's Vitest config into `directory`: the project's own, without coverage thresholds (see
  * `kitConfig`), and returns its path. Anything else that runs Vitest for the gate, such as the diff engine's
@@ -90,8 +104,10 @@ function kitConfig(project: string | undefined, vite: string, setupPath: string)
 export function writeKitConfig(cwd: string, directory: string): string {
   const configPath = join(directory, "vitest.config.mjs");
   const setupPath = join(directory, "setup-files.json");
+  const onFailurePath = join(directory, REPORT_ON_FAILURE);
   writeFileSync(setupPath, "[]");
-  writeFileSync(configPath, kitConfig(projectConfig(cwd), viteUrl(cwd), setupPath));
+  writeFileSync(onFailurePath, "false");
+  writeFileSync(configPath, kitConfig(projectConfig(cwd), viteUrl(cwd), setupPath, onFailurePath));
   return configPath;
 }
 
@@ -354,6 +370,7 @@ export function kitOf(ctx: LayerContext): TestsKit {
     artifacts: artifactsOf,
     seed: () => seedFor(ctx),
     noTests,
+    reportsOnFailure,
   };
 }
 

@@ -18,7 +18,6 @@ const partial = (
   assigned,
   ran: assigned,
   total: assigned.length,
-  coverage: true,
   findings: [],
   ...over,
 });
@@ -81,6 +80,15 @@ describe("whether the shards add up to the whole tests layer", () => {
     expect(rules(partials)).toContain(finding);
   });
 
+  it.each([
+    ["another file in place of one", ["a.test.ts", "c.test.ts"]],
+    ["one file twice", ["a.test.ts", "a.test.ts"]],
+  ])("refuses a shard whose results name as many files as it was given but %s", (_label, ran) => {
+    expect(rules([partial(1, ["a.test.ts", "b.test.ts"], { ran }), SECOND])).toContain(
+      "tests-join-ran: shard 1 was given 2 files and its results name 2",
+    );
+  });
+
   it("names three files and counts the rest", () => {
     const many = ["1", "2", "3", "4", "5"];
     const [found] = verifyShards([partial(1, [], { shards: 1, all: hashFiles(many) })], many);
@@ -110,6 +118,15 @@ describe("whether the shards add up to the whole tests layer", () => {
       {
         rule: "tests-join-files",
         message: "the merged results name 1 test files, this checkout has 3",
+      },
+    ]);
+  });
+
+  it("refuses merged results that name as many files as the checkout has, but others", () => {
+    expect(verifyMerged(["a.test.ts", "b.test.ts", "z.test.ts"], FILES)).toMatchObject([
+      {
+        rule: "tests-join-files",
+        message: "the merged results name 3 test files, this checkout has 3",
       },
     ]);
   });
@@ -150,7 +167,6 @@ describe("a shard's partial", () => {
     ["assigned", "a"],
     ["ran", [1]],
     ["total", null],
-    ["coverage", "yes"],
     ["findings", {}],
     ["findings", [{ tool: "vitest" }]],
     ["findings", [null]],

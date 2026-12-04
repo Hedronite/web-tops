@@ -388,12 +388,12 @@ describe("the tests layer split across shards and joined", () => {
   );
 
   it(
-    "holds a share's claim of a coverage report to its blob, and ignores a blob's coverage without the claim",
+    "refuses a share whose blob carries no coverage",
     async () => {
       const item = await sharded(FILES);
       const blob = join(item.project.dir, DOWNLOADS, "s2", "blob-2.json");
       const left = readFileSync(blob, "utf8");
-      const unbacked = async (
+      const without = async (
         change: (table: unknown[], root: unknown[]) => void,
       ): Promise<void> => {
         const table = [...arrayOf(parseJson(left))];
@@ -403,30 +403,71 @@ describe("the tests layer split across shards and joined", () => {
         writeFileSync(blob, JSON.stringify(table));
         const result = await joined(item);
         expect(result.findings.map((one) => `${one.rule}: ${one.message}`)).toEqual([
-          "tests-join-coverage: shard 2 says its run left a coverage report, and its blob carries no coverage",
+          "tests-join-coverage: shard 2's blob carries no coverage",
         ]);
         expect(result.artifacts).toEqual({});
       };
-      await unbacked((table, root) => {
+      await without((table, root) => {
         table[Number(root[3])] = {};
       });
-      await unbacked((_table, root) => {
+      await without((_table, root) => {
         root[3] = null;
       });
+    },
+    REAL_TOOL_TIMEOUT,
+  );
 
-      // Without the claim a blob is not asked what it carries.
-      const bare = [...arrayOf(parseJson(left))];
-      bare[Number(arrayOf(bare[0])[3])] = {};
-      writeFileSync(blob, JSON.stringify(bare));
-      writeFileSync(partialPath(item, 2), JSON.stringify({ ...saved(item, 2), coverage: false }));
-      expect(rulesOf(await joined(item))).toEqual([]);
-
-      writeFileSync(blob, left);
+  it.each([
+    ["with its findings", false],
+    ["with its findings emptied", true],
+  ])(
+    "takes no share's word that coverage was reported, %s",
+    async (_label, emptied) => {
+      const item = await sharded({
+        ...FILES,
+        "src/two.test.ts": spec("two", "expect(1).toBe(2);"),
+      });
+      for (const index of [1, 2]) {
+        const forged = {
+          ...saved(item, index),
+          coverage: true,
+          ...(emptied ? { findings: [] } : {}),
+        };
+        writeFileSync(partialPath(item, index), JSON.stringify(forged));
+      }
       const result = await joined(item);
-      expect(rulesOf(result)).toEqual([]);
+      expect(rulesOf(result)).toEqual(["test-failed"]);
       expect(Object.keys(result.artifacts)).toContain("vitest-json");
       expect(Object.keys(result.artifacts)).not.toContain("lcov");
       expect(Object.keys(result.artifacts)).not.toContain("coverage-json");
+    },
+    REAL_TOOL_TIMEOUT,
+  );
+
+  it(
+    "hands coverage on from failing tests where the checkout's config asks for it",
+    async () => {
+      const item = await sharded({
+        ...FILES,
+        "vitest.config.mjs": "export default { test: { coverage: { reportOnFailure: true } } };\n",
+        "src/two.test.ts": spec("two", "expect(1).toBe(2);"),
+      });
+      const result = await joined(item);
+      expect(rulesOf(result)).toEqual(["test-failed"]);
+      expect(Object.keys(result.artifacts)).toEqual(
+        expect.arrayContaining(["lcov", "coverage-json"]),
+      );
+    },
+    REAL_TOOL_TIMEOUT,
+  );
+
+  it(
+    "hands on no coverage where a file did not load, though no test failed",
+    async () => {
+      const item = await sharded({ ...FILES, "src/two.test.ts": 'import "./nowhere.ts";\n' });
+      const result = await joined(item);
+      expect(rulesOf(result)).toEqual(["suite-failed"]);
+      expect(Object.keys(result.artifacts)).not.toContain("lcov");
     },
     REAL_TOOL_TIMEOUT,
   );

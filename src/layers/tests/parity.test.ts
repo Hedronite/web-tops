@@ -54,11 +54,20 @@ for (const index of [1, 2]) {
 const blob = (index) => join(cwd, DOWNLOADS, "s" + index, "blob-" + index + ".json");
 // One shard's results are another's.
 if (plant === "swapped") cpSync(blob(1), blob(2));
-// A share that says it has a report, and carries no coverage.
-if (plant === "unbacked") {
+// A share whose results carry no coverage.
+if (plant === "stripped") {
   const table = JSON.parse(readFileSync(blob(2), "utf8"));
   table[Number(table[0][3])] = {};
   writeFileSync(blob(2), JSON.stringify(table));
+}
+// Every share says its run reported coverage, with and without owning up to what failed.
+if (plant === "forged" || plant === "emptied") {
+  for (const index of [1, 2]) {
+    const path = join(cwd, DOWNLOADS, "s" + index, "tests-partial.json");
+    const partial = { ...JSON.parse(readFileSync(path, "utf8")), coverage: true };
+    if (plant === "emptied") partial.findings = [];
+    writeFileSync(path, JSON.stringify(partial));
+  }
 }
 const joined = { ...testsLayer, run: (at) => runJoin(at, kitOf(at), DOWNLOADS) };
 const verdicts = async (tests, keepGoing) => {
@@ -157,6 +166,7 @@ describe.skipIf(insideStryker)("one run and a join of its shards agree on gates 
     ["a skipped test", 'it("a", () => {});\nit.skip("b", () => {});', "", "pass"],
     ["a focused test", 'it.only("a", () => {});\nit("b", () => {});', "", "not-run"],
     ["a failing test with coverage.reportOnFailure", FAILING, ON_FAILURE, "pass"],
+    ["a file that does not load", 'import "./nowhere.ts";', "", "not-run"],
   ])(
     "%s",
     (_label, second, config, gate3) => {
@@ -169,8 +179,22 @@ describe.skipIf(insideStryker)("one run and a join of its shards agree on gates 
   );
 
   it.each([
+    ["claim a report for tests that failed", "forged"],
+    ["claim a report and own up to no failure", "emptied"],
+  ])(
+    "gives the same verdicts where the shares %s",
+    (_label, plant) => {
+      const rows = matrix(fixture(FAILING), plant);
+      expect(rows).toHaveLength(2);
+      for (const row of rows) expect(row.joined).toEqual(row.one);
+      expect(rows[1]?.one[1]).toMatch(/^coverage not-run\b/);
+    },
+    REAL_TOOL_TIMEOUT,
+  );
+
+  it.each([
     ["a share's results are another's", "swapped"],
-    ["a share claims a coverage report its blob does not carry", "unbacked"],
+    ["a share's results carry no coverage", "stripped"],
   ])(
     "gives gates 3 and 4 nothing where %s",
     (_label, plant) => {

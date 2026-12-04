@@ -43,6 +43,8 @@ export interface TestsKit {
   readonly artifacts: (directory: string) => Record<string, string>;
   readonly seed: () => number | undefined;
   readonly noTests: () => RawFinding;
+  /** Whether the checkout's config, loaded from `directory`'s, sets `coverage.reportOnFailure`. */
+  readonly reportsOnFailure: (directory: string) => boolean;
 }
 
 type Stop = { readonly finding: RawFinding };
@@ -91,17 +93,9 @@ async function listFiles(
   return launch === undefined ? listed(ctx, kit, json, result) : { finding: launch };
 }
 
-/**
- * Whether a Vitest run left its coverage report, which is what decides in an unsharded gate whether gates 3 and 4 have
- * anything to judge. Vitest leaves none where a test failed, unless the project sets `coverage.reportOnFailure`.
- */
-const leftReport = (artifacts: Readonly<Record<string, string>>): boolean =>
-  existsSync(String(artifacts["lcov"]));
-
 interface Ran {
   readonly ran: readonly string[];
   readonly total: number;
-  readonly coverage: boolean;
   readonly findings: readonly RawFinding[];
 }
 
@@ -154,7 +148,7 @@ async function runAssigned(
   assigned: readonly string[],
 ): Promise<Ran | Stop> {
   if (assigned.length === 0) {
-    return { ran: [], total: 0, coverage: true, findings: [] };
+    return { ran: [], total: 0, findings: [] };
   }
   const list = join(shard.folder, "files.json");
   writeFileSync(list, JSON.stringify(assigned));
@@ -173,7 +167,6 @@ async function runAssigned(
   return {
     ran: namesIn(ctx, report),
     total: Number(report["numTotalTests"]),
-    coverage: leftReport(kit.artifacts(shard.directory)),
     findings: done.findings,
   };
 }
@@ -282,17 +275,29 @@ interface Joining {
 const COVERAGE_ARTIFACTS: ReadonlySet<string> = new Set(["lcov", "coverage-json"]);
 
 /**
- * The join hands coverage on exactly where one run would have it: every shard's run left its report, and the shards
- * add up to the whole suite. The merge writes a report whatever the tests did, so it is not asked.
+ * The join hands coverage on only where one run would have it (`oneRunReports`) and the shards add up to the whole
+ * suite.
  */
 const handedOn = (all: Record<string, string>, whole: boolean): Record<string, string> =>
   Object.fromEntries(
     Object.entries(all).filter(([name]) => whole || !COVERAGE_ARTIFACTS.has(name)),
   );
 
-/** The shards add up to the whole suite, and each one's run left its report. */
-const isWhole = (short: readonly RawFinding[], partials: readonly TestsPartial[]): boolean =>
-  short.length === 0 && partials.every((one) => one.coverage);
+/**
+ * Whether one run of the whole suite would have left a coverage report. This is Vitest's own rule, copied here so that
+ * the join takes no shard's word for it: no report where any test or suite failed (a file that did not load is a
+ * failed suite), unless the project sets `coverage.reportOnFailure`. The merge writes a report whatever the tests did,
+ * so it cannot be asked. `parity.test.ts` holds one run and a join to the same answer, and fails if Vitest's rule moves.
+ */
+const oneRunReports = (results: Record<string, unknown>, onFailure: boolean): boolean =>
+  onFailure || (results["numFailedTests"] === 0 && results["numFailedTestSuites"] === 0);
+
+/** The shards add up to the whole suite, and one run of it would have left a report. */
+const asOneRun = (
+  short: readonly RawFinding[],
+  results: Record<string, unknown>,
+  onFailure: boolean,
+): boolean => short.length === 0 && oneRunReports(results, onFailure);
 
 async function merged(
   ctx: LayerContext,
@@ -325,7 +330,10 @@ async function merged(
   return {
     verdict: findings.length > 0 ? "fail" : "pass",
     findings,
-    artifacts: handedOn(kit.artifacts(directory), isWhole(short, partials)),
+    artifacts: handedOn(
+      kit.artifacts(directory),
+      asOneRun(short, done.report, kit.reportsOnFailure(directory)),
+    ),
   };
 }
 
@@ -339,16 +347,12 @@ function carriesCoverage(blob: string): boolean {
   return isRecord(coverage) && Object.keys(coverage).length > 0;
 }
 
-/** A shard that says its run left a coverage report has the coverage in its blob. */
-const unbacked = (loaded: readonly Loaded[]): RawFinding[] =>
+/** The blob of a shard that ran files carries their coverage; without it the merged coverage is short. */
+const uncovered = (loaded: readonly Loaded[]): RawFinding[] =>
   loaded
-    .filter(({ partial }) => partial.coverage)
     .filter(({ blob }) => existsSync(blob) && !carriesCoverage(blob))
     .map(({ partial }) =>
-      refuse(
-        "tests-join-coverage",
-        `shard ${String(partial.shard)} says its run left a coverage report, and its blob carries no coverage`,
-      ),
+      refuse("tests-join-coverage", `shard ${String(partial.shard)}'s blob carries no coverage`),
     );
 
 /** The shards' partials, and everything that keeps them from adding up to this checkout's tests. */
@@ -361,7 +365,7 @@ function gathered(
   const short = [
     ...folders.flatMap((one) => ("finding" in one ? [one.finding] : [])),
     ...blobless(loaded),
-    ...unbacked(loaded),
+    ...uncovered(loaded),
     ...verifyShards(
       loaded.map((one) => one.partial),
       files,

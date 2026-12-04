@@ -17,8 +17,6 @@ export interface TestsPartial {
   readonly ran: readonly string[];
   /** How many tests its results count. */
   readonly total: number;
-  /** Whether this shard's run left its coverage report, as one run of its files would; true where it had none to run. */
-  readonly coverage: boolean;
   readonly findings: readonly RawFinding[];
 }
 
@@ -46,7 +44,6 @@ const FIELDS: Readonly<Record<keyof TestsPartial, (value: unknown) => boolean>> 
   assigned: isStrings,
   ran: isStrings,
   total: isCount,
-  coverage: (value) => typeof value === "boolean",
   findings: (value) => Array.isArray(value) && value.every(isFinding),
 };
 
