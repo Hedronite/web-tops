@@ -19,6 +19,10 @@ jobs:
         shard: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # A measurement, to be replaced by one value: every shard runs the same tests, so macOS shards 1 to 4 run 2, 3, 4
+    # and 6 test files at once. Two is what Vitest picks by itself on that runner. Ubuntu is left to Vitest.
+    env:
+      KIT_MAX_WORKERS: ${{ matrix.os == 'macos-latest' && fromJSON('[0, 2, 3, 4, 6]')[matrix.shard] || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
