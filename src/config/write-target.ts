@@ -50,10 +50,11 @@ const LINK_HOPS = 40;
 /** The path with its first link that is not yet followed replaced by where the link points; itself when it has none. */
 function followOne(path: string): string {
   const there = existingAncestor(path);
-  const rest = relative(there, path).split(sep);
-  const next = join(realOf(there), ...rest.slice(0, 1));
+  const beyond = relative(there, path).split(sep);
+  // Splitting always gives one part at least, "" for a path that exists.
+  const next = join(realOf(there), String(beyond.shift()));
   const target = linkTarget(next);
-  return join(target === "" ? next : target, ...rest.slice(1));
+  return join(target === "" ? next : target, ...beyond);
 }
 
 /** Where a path lands: links followed, a link whose target is not there yet included, and the rest as written. */
