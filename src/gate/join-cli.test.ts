@@ -32,6 +32,8 @@ function repo(yaml: string): string {
   symlinkSync(join(root, "node_modules"), join(dir, "node_modules"));
   put(dir, ".gitignore", "node_modules\n.web-tops\n");
   put(dir, "web-tops.yaml", yaml);
+  // A private package publishes nothing, so build output has nothing to judge.
+  put(dir, "package.json", '{ "name": "pkg", "private": true }\n');
   git(dir, ["init", "-q", "-b", "main"]);
   git(dir, ["add", "-A"]);
   git(dir, ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base"]);
@@ -60,7 +62,17 @@ const HEAD =
     'version: "0.1.0"',
     "package: pkg",
     "class: ts-library",
-    "enforce: hard",
+    // Every layer is judged at the join. These fixtures are about the mutation partials, so the other layers are
+    // off, which hard refuses; ratchet with no baseline yet holds nothing and ends a run as hard does.
+    "enforce: ratchet",
+    "gates:",
+    "  hygiene: { enabled: false, reason: fixture }",
+    "  tests: { enabled: false, reason: fixture }",
+    "  coverage: { enabled: false, reason: fixture }",
+    "  crap: { enabled: false, reason: fixture }",
+    "layers:",
+    "  size_limit: { enabled: false, reason: fixture }",
+    "laws: { enabled: false, reason: fixture }",
   ].join("\n") + "\n";
 
 function writePartialFile(dir: string, shard: number, over: Record<string, unknown> = {}): void {

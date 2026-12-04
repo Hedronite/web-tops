@@ -95,6 +95,8 @@ export interface LayerContext {
   readonly shard?: ShardSpec;
   /** `--join <dir>`: when set, the mutation layer joins partial artifacts from `<dir>` instead of running Stryker. */
   readonly joinDir?: string;
+  /** `--join-tests <dir>`: under `--join`, the shards' test partials and blobs; without it the tests layer fails. */
+  readonly testsJoinDir?: string;
   /** Per-run in-memory cache shared across layers in a single `runGate` call. */
   readonly runCache?: Map<string, unknown>;
   /** Opt-in SPA fallback to root `index.html` on extensionless static-server misses (enabled by `build-output` for `web-app`). */
@@ -305,6 +307,8 @@ export interface GateOptions {
   readonly shard?: ShardSpec;
   /** `--join <dir>`: directory of shard partial mutation artifacts to unify. */
   readonly join?: string;
+  /** `--join-tests <dir>`: directory of the shards' test partials and blobs. */
+  readonly joinTests?: string;
   readonly keepGoing: boolean;
   readonly json: boolean;
   readonly dryRun: boolean;

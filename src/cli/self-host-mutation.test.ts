@@ -67,7 +67,11 @@ describe("G10a: the kit runs mutation on the diff under hard", () => {
     const gateSteps = at(workflow, ["jobs", "gate", "steps"]);
     const gateRuns = Array.isArray(gateSteps) ? gateSteps.map((step) => at(step, ["run"])) : [];
     expect(
-      gateRuns.filter((run) => run === "bun src/cli/main.ts gate --join .web-tops/out/shards"),
+      gateRuns.filter(
+        (run) =>
+          run ===
+          "bun src/cli/main.ts gate --join .web-tops/out/shards --join-tests .web-tops/out/shard-tests",
+      ),
     ).toHaveLength(1);
     expect(at(workflow, ["jobs", "gate", "strategy", "matrix", "os"])).toEqual([
       "ubuntu-latest",

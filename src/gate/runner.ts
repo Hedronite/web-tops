@@ -245,6 +245,17 @@ function providerOf(input: RunInput, base: string): DiffProvider {
   return fresh;
 }
 
+/** The parts of a sharded or joined run a layer is told. */
+function shardingOf(
+  options: GateOptions,
+): Pick<LayerContext, "shard" | "joinDir" | "testsJoinDir"> {
+  return {
+    ...(options.shard === undefined ? {} : { shard: options.shard }),
+    ...(options.join === undefined ? {} : { joinDir: options.join }),
+    ...(options.joinTests === undefined ? {} : { testsJoinDir: options.joinTests }),
+  };
+}
+
 /** The context a layer runs in: the run's settings and the day, from the runner's clock. */
 export function contextOf(
   input: RunInput,
@@ -269,8 +280,7 @@ export function contextOf(
       registerCleanup(input, close);
     },
     ...(ledger === undefined ? {} : { explained: ledger.explained }),
-    ...(input.options.shard === undefined ? {} : { shard: input.options.shard }),
-    ...(input.options.join === undefined ? {} : { joinDir: input.options.join }),
+    ...shardingOf(input.options),
   };
 }
 
