@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, matchesGlob, resolve } from "node:path";
 import { ESLint, RuleTester, type Rule } from "eslint";
 import ts from "typescript";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { configDefaults } from "vitest/config";
 import pkg from "../../package.json" with { type: "json" };
 import vitestConfig from "../../vitest.config.ts";
@@ -269,8 +269,13 @@ describe("M3 G0b: the M3 paths are in every tool's scope", () => {
 });
 
 describe("M3 G0b: the kit's Vitest config, exactly", () => {
-  it("times tests out at 30 s, collects src and packages, and skips the data paths", () => {
-    expect(vitestConfig).toEqual({
+  it("times tests out at 30 s, collects src and packages, and skips the data paths", async () => {
+    // CI may set how many files run at once; the config itself, read without that, says nothing about it.
+    vi.stubEnv("KIT_MAX_WORKERS", undefined);
+    vi.resetModules();
+    const alone = (await import("../../vitest.config.ts")).default;
+    vi.unstubAllEnvs();
+    expect(alone).toEqual({
       test: {
         testTimeout: 30_000,
         include: ["src/**/*.test.ts", "packages/**/*.test.ts"],
