@@ -25,8 +25,8 @@ import { contextFor, realProject, rulesOf, type Project } from "./testkit.ts";
 
 /**
  * The shard and join runs over a fake Vitest, which writes the files the layer reads, so that a mutant is judged
- * without starting one. That a real Vitest leaves those files, and orders and merges as this assumes, is held by
- * `real.test.ts` and `parity.test.ts`.
+ * without starting one. Each thing the fake assumes of the real Vitest is pinned in `real.test.ts` (A1 to A12), and
+ * `parity.test.ts` holds one run and a join to the same verdicts.
  */
 
 const projects: Project[] = [];
@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 /** How one test file of the fake project ends. */
-type Outcome = "pass" | "fail" | "skip" | "unloadable";
+type Outcome = "pass" | "fail" | "skip" | "unloadable" | "quiet-fail";
 
 interface Fake {
   readonly files: Readonly<Record<string, Outcome>>;
@@ -66,6 +66,7 @@ const OUTCOMES: Readonly<Record<Outcome, readonly [string, string | undefined]>>
   fail: ["failed", "failed"],
   skip: ["passed", "skipped"],
   unloadable: ["failed", undefined],
+  "quiet-fail": ["passed", "failed"],
 };
 
 const testOf = (name: string, status: string): Record<string, unknown> => ({
@@ -154,13 +155,19 @@ function mergeRun(fake: Fake, args: readonly string[], cwd: string): ReturnType<
 
 /** A run of the suite: a shard's into its blob, or the merge of the blobs. */
 function suiteRun(fake: Fake, args: readonly string[], cwd: string): ReturnType<Exec> {
-  const blob = flag(args, "--outputFile.blob");
+  const blob = args.includes("--reporter=blob") ? flag(args, "--outputFile.blob") : undefined;
   return blob === undefined ? mergeRun(fake, args, cwd) : shardRun(fake, args, cwd, blob);
 }
 
+const startsVitest = (command: string, args: readonly string[]): boolean =>
+  command === "node" && String(args[0]).includes("vitest");
+
 /** A Vitest that lists the fake's files, runs a shard's into a blob, and merges blobs. */
 function vitest(fake: Fake): Exec {
-  return (_command, args, options) => {
+  return (command, args, options) => {
+    if (!startsVitest(command, args)) {
+      return Promise.resolve({ code: null, stdout: "", stderr: "", failure: "tool-missing" });
+    }
     const cwd = String(options?.cwd);
     // Loading the gate's config records what the project asks of coverage.
     const kept = join(cwd, ".web-tops", "out", "tests", "report-on-failure");
@@ -558,6 +565,18 @@ describe("the tests layer split across shards and joined", () => {
   );
 
   it(
+    "hands on no coverage where a test failed, whatever its suite says",
+    async () => {
+      const fake = withTwo("quiet-fail");
+      const item = await sharded(fake);
+      const result = await joined(item, fake);
+      expect(rulesOf(result)).toEqual(["test-failed"]);
+      expect(Object.keys(result.artifacts)).not.toContain("lcov");
+    },
+    REAL_TOOL_TIMEOUT,
+  );
+
+  it(
     "reads nothing an earlier run left in the tests directory",
     async () => {
       const item = real();
@@ -675,6 +694,7 @@ describe("a shard or a join whose vitest does not answer", () => {
     const seen: string[][] = [];
     const result = await run(item, listing({ code: 0, stderr: "" }, seen), false);
     expect(result).toMatchObject({ verdict: "fail", findings: timedOut });
+    expect(result.findings.map((one) => one.tool)).toEqual(["vitest"]);
     expect(seen[0]).toEqual([
       "list",
       "--config=.web-tops/out/tests/vitest.config.mjs",
@@ -716,6 +736,12 @@ function recorded(config: string): string {
 }
 
 describe("the gate's config records coverage.reportOnFailure for the join", () => {
+  it("records it as unset until the config has loaded", () => {
+    const item = real();
+    writeKitConfig(item.project.dir, item.outDir);
+    expect(readFileSync(join(item.outDir, "report-on-failure"), "utf8")).toBe("false");
+  });
+
   it.each([
     ["export default { test: { coverage: { reportOnFailure: true } } };", "true"],
     ["export default { test: { coverage: { reportOnFailure: false } } };", "false"],
