@@ -301,8 +301,23 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
     const used = [...stepsOf("gate-shard"), ...stepsOf("gate")]
       .map((step) => get(step, "uses"))
       .filter((value) => value !== undefined);
-    expect(used).toHaveLength(8);
+    expect(used).toHaveLength(9);
     for (const action of used) expect(action).toEqual(matching(/^[\w./-]+@[0-9a-f]{40}$/));
+  });
+
+  it("keeps each shard's report and test timings, in an artifact the join does not download", () => {
+    const uploads = stepsOf("gate-shard").filter((step) =>
+      String(get(step, "uses")).startsWith("actions/upload-artifact@"),
+    );
+    const timing = uploads[1];
+    expect(
+      String(at(timing, ["with", "path"]))
+        .trim()
+        .split("\n"),
+    ).toEqual([".web-tops/report.json", ".web-tops/out/tests/vitest.json"]);
+    expect(at(timing, ["with", "name"])).toBe(
+      "gate-timing-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}",
+    );
   });
 
   it("installs Node with setup-node at the pinned SHA and version, before the gate runs", () => {

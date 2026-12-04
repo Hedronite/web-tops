@@ -46,6 +46,15 @@ jobs:
         with:
           name: mutation-partial-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}
           path: .web-tops/out/mutation/partial.json
+      # Where the shard's time went: per-layer durations and per-test timings. Kept apart from the partial, because
+      # the join reads every JSON file it downloads.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-timing-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .web-tops/report.json
+            .web-tops/out/tests/vitest.json
+          if-no-files-found: error
 
   gate:
     needs: [gate-shard]
