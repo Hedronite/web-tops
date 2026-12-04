@@ -62,15 +62,6 @@ survivors:
     reason: parseMode reads argv[0] only when argv.length is 1, so it is never
       undefined; the fallback is a dead branch the types require.
     owner: web-platform
-  - file: src/cli/lock.ts
-    function: src/cli/lock.ts::toolProblems
-    mutator: StringLiteral
-    original: "\"?\""
-    replacement: "\"\""
-    occurrence: 1
-    reason: toolProblems visits the keys of the lock, so lock[tool] is never
-      undefined; the fallback is a dead branch the types require.
-    owner: web-platform
   - file: src/cli/main.ts
     function: src/cli/main.ts::<module>
     mutator: BlockStatement
@@ -91,17 +82,6 @@ survivors:
     mutator: ConditionalExpression
     original: "import.meta.main"
     replacement: "false"
-    occurrence: 1
-    reason: "The mutation runner cannot mutate a spawned process, and only a spawned
-      bun reaches the import.meta.main guard (an import under test never
-      satisfies it). The spawn tests in main.test.ts (bun src/cli/main.ts: an
-      unknown command exits 2, and check exits 0 and 2) cover it."
-    owner: web-platform
-  - file: src/cli/main.ts
-    function: src/cli/main.ts::<module>
-    mutator: ConditionalExpression
-    original: "import.meta.main"
-    replacement: "true"
     occurrence: 1
     reason: "The mutation runner cannot mutate a spawned process, and only a spawned
       bun reaches the import.meta.main guard (an import under test never
@@ -300,15 +280,6 @@ survivors:
     reason: parseConfig rejects non-integer budget scalars before budgetsSettings runs.
     owner: web-platform
   - file: src/lawdiff/budgets.ts
-    function: src/lawdiff/budgets.ts::emptyEntryKeys
-    mutator: ConditionalExpression
-    original: "keys.size === 0"
-    replacement: "true"
-    occurrence: 1
-    reason: Package-class fixtures rank the same dot entry whether emptyEntryKeys is
-      inlined or not.
-    owner: web-platform
-  - file: src/lawdiff/budgets.ts
     function: src/lawdiff/budgets.ts::hasBudgetSurface
     mutator: ConditionalExpression
     original: "config.budgets !== undefined"
@@ -325,15 +296,6 @@ survivors:
     occurrence: 1
     reason: Configs without a size_limit layer still rank the same on classes the
       tests exercise.
-    owner: web-platform
-  - file: src/lawdiff/budgets.ts
-    function: src/lawdiff/budgets.ts::needsDefaultDot
-    mutator: ConditionalExpression
-    original: "!emptyEntryKeys(keys)"
-    replacement: "false"
-    occurrence: 1
-    reason: needsDefaultDot runs only on exercised package-class shapes that already
-      assert the dot entry.
     owner: web-platform
   - file: src/lawdiff/budgets.ts
     function: src/lawdiff/budgets.ts::sizeLimitFrom
@@ -356,15 +318,6 @@ survivors:
     occurrence: 1
     reason: With no merged entries and no default_bytes, law-diff emits no
       entry-budget rows either way.
-    owner: web-platform
-  - file: src/layers/hygiene/package.ts
-    function: src/layers/hygiene/package.ts::<module>
-    mutator: Regex
-    original: "/^\\d+\\. (.+)$/u"
-    replacement: "/^\\d+\\. (.+)/u"
-    occurrence: 1
-    reason: The pattern is applied to one line, and (.+) already runs to its end, so
-      the closing anchor cannot change a match.
     owner: web-platform
   - file: src/lock/candidates.ts
     function: src/lock/candidates.ts::readPackage
@@ -421,42 +374,4 @@ survivors:
     occurrence: 1
     reason: The branch runs only when b !== y, so b > y and b >= y give the same
       answer.
-    owner: web-platform
-  - file: src/survivors/path.ts
-    function: src/survivors/path.ts::<module>~1
-    mutator: ConditionalExpression
-    original: "path === \"\""
-    replacement: "false"
-    occurrence: 1
-    reason: 'path === "" is a second spelling of the first check: an empty path
-      resolves to the project directory itself, and escapes() already refuses
-      that with the same message.'
-    owner: web-platform
-  - file: src/survivors/path.ts
-    function: src/survivors/path.ts::<module>~1
-    mutator: StringLiteral
-    original: "\"\""
-    replacement: "\"Stryker was here!\""
-    occurrence: 1
-    reason: 'path === "" is a second spelling of the first check: an empty path
-      resolves to the project directory itself, and escapes() already refuses
-      that with the same message.'
-    owner: web-platform
-  - file: src/survivors/path.ts
-    function: src/survivors/path.ts::existingAncestor
-    mutator: ConditionalExpression
-    original: "dirname(current) !== current"
-    replacement: "true"
-    occurrence: 1
-    reason: existingAncestor stops at the first path that exists, and the root of
-      the file system always does, so the guard only restates that.
-    owner: web-platform
-  - file: src/survivors/path.ts
-    function: src/survivors/path.ts::lower
-    mutator: MethodExpression
-    original: "path.toLowerCase()"
-    replacement: "path.toUpperCase()"
-    occurrence: 1
-    reason: lower is only used to compare two paths with each other, so folding both
-      to upper case compares them the same.
     owner: web-platform

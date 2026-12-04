@@ -27,7 +27,7 @@ const PUBLINT_ITEM = /^\d+\. (.+)$/u;
 const PUBLINT_HEADING = /^[A-Z][a-z]+:$/u;
 
 /** The numbered lines under publint's `Errors:` heading; warnings and suggestions do not fail the gate. */
-function publintErrors(stdout: string): string[] {
+export function publintErrors(stdout: string): string[] {
   const lines = stdout.split("\n");
   const start = lines.indexOf("Errors:");
   if (start === -1) {
