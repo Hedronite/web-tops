@@ -10,12 +10,23 @@ on:
 permissions:
   contents: read
 
+# The planted defects take most of the time and run one after another, so each OS splits them over two shards. The
+# `examples` join keeps the check names `examples (ubuntu-latest)` and `examples (macos-latest)`.
 jobs:
-  examples:
+  examples-shard:
+    # Named by hand: the default would put the whole plant list in the check's name.
+    name: examples-shard (${{ matrix.os }}, ${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        shard: [1, 2]
+        include:
+          # Shard 1 also gates both green examples, so it takes fewer plants.
+          - shard: 1
+            plants: w20-invalid-html broken-link w29-page-script
+          - shard: 2
+            plants: a11y-contrast-target w42-contrast w43-motion w45-focus w46-reflow
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -39,8 +50,25 @@ jobs:
         working-directory: examples/web-app
       # The built-page layers drive the Chromium of the pinned Playwright.
       - run: bunx playwright install --with-deps chromium
-      - run: bun ../../src/cli/main.ts gate --max-tier 1
+      - if: matrix.shard == 1
+        run: bun ../../src/cli/main.ts gate --max-tier 1
         working-directory: examples/astro-site
-      - run: bun ../../src/cli/main.ts gate --max-tier 1
+      - if: matrix.shard == 1
+        run: bun ../../src/cli/main.ts gate --max-tier 1
         working-directory: examples/web-app
-      - run: bash fixtures/plants/run.sh
+      - run: bash fixtures/plants/run.sh ${{ matrix.plants }}
+
+  examples:
+    needs: [examples-shard]
+    # A job skipped because a shard failed would report success to a required check, so the join always runs and
+    # fails by itself unless every shard passed.
+    if: ${{ always() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    # The join only reads the shards' result; the OS in its name is the check's, not the runner's.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.examples-shard.result }}" = success

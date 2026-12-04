@@ -676,27 +676,24 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
   ];
   let shared:
     Promise<{ readonly report: unknown; readonly blocks: readonly MotionFacts[] }> | undefined;
-  /** The runs every motion probe reads from, made on first use: one drive per batch, in batch order. */
+  /**
+   * The runs every motion probe reads from, made on first use: one drive per batch, all at once, read in batch order.
+   * Each drive has its own server, project and browser. Their time is mostly the rig's observation windows, so
+   * running them one after another only added the waits up.
+   */
   const motionProbes = async (): Promise<{
     readonly report: unknown;
     readonly blocks: readonly MotionFacts[];
   }> => {
     shared ??= (async () => {
-      const reports: unknown[] = [];
-      for (const routes of MOTION_BATCHES) {
-        const cells = routes.map((route) => ({
-          route,
-          width: 640,
-          height: 480,
-          reducedMotion: true,
-        }));
-        const run = await drive(cells);
+      const batches = MOTION_BATCHES.map((routes) =>
+        routes.map((route) => ({ route, width: 640, height: 480, reducedMotion: true })),
+      );
+      const runs = await Promise.all([...batches, MOTION_CELLS].map((cells) => drive(cells)));
+      const reports = runs.map((run): unknown => {
         expect(run.code, run.stderr).toBe(0);
-        reports.push(JSON.parse(readFileSync(run.report, "utf8")));
-      }
-      const tail = await drive(MOTION_CELLS);
-      expect(tail.code, tail.stderr).toBe(0);
-      reports.push(JSON.parse(readFileSync(tail.report, "utf8")));
+        return JSON.parse(readFileSync(run.report, "utf8"));
+      });
       return { report: reports[0], blocks: reports.flatMap((one) => motionBlocks(one)) };
     })();
     return await shared;
