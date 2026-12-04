@@ -1,6 +1,9 @@
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { realOf, writeTargetProblem } from "../config/write-target.ts";
 import type { Report } from "./types.ts";
+
+export { realOf };
 
 export type ReportPath =
   { readonly ok: true; readonly path: string } | { readonly ok: false; readonly message: string };
@@ -11,39 +14,12 @@ function escapes(directory: string, resolved: string): boolean {
   return inside === "" || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
 }
 
-/** Files the kit reads or the project owns: a report written over one of them would destroy it (R37). */
-const PROTECTED = ["web-tops.yaml", "web-tops.lock", "package.json"];
-
-/** The real path when the file exists (a symlink is followed), else the path as given. */
-export function realOf(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return path;
-  }
-}
-
-/** Case-insensitive, because the file systems this runs on (macOS, Windows) are. */
-function sameFile(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase();
-}
-
-/** The path names a protected file, directly or through a symlink. */
-function isProtected(directory: string, resolved: string): boolean {
-  const real = realOf(resolved);
-  return PROTECTED.some((name) => {
-    const file = join(directory, name);
-    return sameFile(resolved, file) || sameFile(real, realOf(file));
-  });
-}
-
 function refusal(directory: string, path: string, resolved: string): string | undefined {
   if (escapes(directory, resolved)) {
     return `report.path "${path}" must name a file inside the config directory`;
   }
-  return isProtected(directory, resolved)
-    ? `report.path "${path}" names a file the kit must not overwrite (${PROTECTED.join(", ")})`
-    : undefined;
+  const problem = writeTargetProblem(directory, resolved);
+  return problem === undefined ? undefined : `report.path "${path}" ${problem}`;
 }
 
 /**
