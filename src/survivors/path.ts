@@ -53,14 +53,17 @@ function realPlace(path: string): string {
   return join(realOf(there), relative(there, path));
 }
 
-/** Whether the path lands on a protected file, by its name in the project or by where a link takes that name. */
+/** A protected file's places: its name in the project, and where a link takes that name. */
+const placesOf = (root: string, name: string): string[] => [
+  join(root, name),
+  realPlace(join(root, name)),
+];
+
+/** Whether the path lands on a place of a protected file. */
 function isProtected(directory: string, resolved: string): boolean {
-  const lands = fold(realPlace(resolved));
   const root = realPlace(directory);
-  return PROTECTED.some((name) => {
-    const written = join(root, name);
-    return fold(written) === lands || fold(realPlace(written)) === lands;
-  });
+  const places = PROTECTED.flatMap((name) => placesOf(root, name)).map(fold);
+  return places.includes(fold(realPlace(resolved)));
 }
 
 /** Whether the part of the path that exists leads out of the project through a symlink. A project that is not there leads nowhere. */
