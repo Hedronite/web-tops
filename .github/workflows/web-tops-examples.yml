@@ -60,8 +60,8 @@ jobs:
 
   examples:
     needs: [examples-shard]
-    # A job skipped because a shard failed would report success to a required check, so the join always runs and
-    # fails by itself unless every shard passed.
+    # The join always runs and fails by itself unless every shard passed. Skipped after a failed shard, a matrix job
+    # never reports its check names, and a skipped job that did report one would count as passed.
     if: ${{ always() }}
     strategy:
       fail-fast: false

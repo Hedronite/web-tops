@@ -68,7 +68,7 @@ describe("the examples join", () => {
     expect(keys(job("examples"))).not.toContain("name");
   });
 
-  // A required check that is skipped counts as passed, so the join must run and be red itself.
+  // Skipped, the join reports no red check: its names go missing, or a skip counts as passed. So it runs.
   it("runs even after a failed shard, and fails unless every shard passed", () => {
     expect(get(job("examples"), "needs")).toEqual(["examples-shard"]);
     expect(get(job("examples"), "if")).toBe("${{ always() }}");
