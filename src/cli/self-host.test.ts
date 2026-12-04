@@ -274,6 +274,7 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
       .map((step) => get(step, "run"))
       .filter((command) => command !== undefined);
     expect(gateCommands).toEqual([
+      'test "${{ needs.gate-shard.result }}" = success',
       "bun install --frozen-lockfile",
       "bun install --frozen-lockfile",
       "bun install --frozen-lockfile",
@@ -288,6 +289,7 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
       .filter((step) => get(step, "run") !== undefined)
       .map((step) => get(step, "working-directory"));
     expect(directories).toEqual([
+      undefined,
       undefined,
       "examples/node-service",
       "examples/astro-site",
@@ -341,7 +343,7 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
         "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
       );
       expect(at(list[index], ["with", "node-version"])).toBe("24.22.3");
-      const gate = list.findIndex((step) => String(get(step, "run")).includes("gate"));
+      const gate = list.findIndex((step) => String(get(step, "run")).includes("main.ts gate"));
       expect(index).toBeLessThan(gate);
     }
   });
@@ -389,9 +391,26 @@ function shardFaults(job: unknown): string[] {
     : ["gate-shard: the one if: is the timing upload's"];
 }
 
-/** The join runs only after every shard passed: an `if:` anywhere in it would replace that default. */
-const joinFaults = (job: unknown): string[] =>
-  [job, ...stepsIn(job)].some((part) => has(part, "if")) ? ["gate: the join has no if:"] : [];
+const JOIN_CONDITION = "${{ always() }}";
+const RESULT_CHECK = 'test "${{ needs.gate-shard.result }}" = success';
+
+/**
+ * Skipped, a join reports no failure: a matrix join never reports its check names, and any other reports a skip,
+ * which a required check takes as passed. It runs whatever happened to the jobs it needs, and no step is conditional.
+ */
+const runsAlways = (job: unknown): string[] =>
+  get(job, "if") === JOIN_CONDITION && !stepsIn(job).some((step) => has(step, "if"))
+    ? []
+    : ["gate: the one if: is the job's always()"];
+
+/** Running always, the join is red only if it says so itself, first: unless every job it needs succeeded. */
+const checksNeeds = (job: unknown): string[] =>
+  JSON.stringify(get(job, "needs")) === JSON.stringify(["gate-shard"]) &&
+  get(stepsIn(job)[0], "run") === RESULT_CHECK
+    ? []
+    : ["gate: the first step checks the result of every job needed"];
+
+const joinFaults = (job: unknown): string[] => [...runsAlways(job), ...checksNeeds(job)];
 
 const gateStepFaults = (job: unknown): string[] =>
   stepsIn(job).some((step) => String(get(step, "run")).includes("main.ts gate") && has(step, "if"))
@@ -414,23 +433,33 @@ function conditionFaults(workflow: unknown): string[] {
   ];
 }
 
-describe("a failed shard keeps its timings, and nothing else is conditional", () => {
+describe("the joins fail closed, and a failed shard keeps its timings", () => {
   const text = (): string => readFileSync(join(root, ".github/workflows/web-tops.yml"), "utf8");
   const GATE_STEP = "      - run: bun src/cli/main.ts gate --max-tier 1 --shard";
   const BROWSER_STEP = "      - run: bunx playwright install --with-deps chromium\n";
 
+  const JOIN_IF = "    if: ${{ always() }}\n";
+  const CHECK_STEP = '      - run: test "${{ needs.gate-shard.result }}" = success\n';
+
   it.each([
+    ["the join loses its if:", JOIN_IF, "", ["gate: the one if: is the job's always()"]],
     [
-      "the join gains an if:",
-      "    needs: [gate-shard]\n",
-      "    needs: [gate-shard]\n    if: ${{ always() }}\n",
-      ["gate: the join has no if:"],
+      "the join runs on !cancelled()",
+      JOIN_IF,
+      "    if: ${{ !cancelled() }}\n",
+      ["gate: the one if: is the job's always()"],
+    ],
+    [
+      "the join drops the result check",
+      CHECK_STEP,
+      "",
+      ["gate: the first step checks the result of every job needed"],
     ],
     [
       "a join step gains an if:",
       "      - run: bun src/cli/main.ts gate --join",
       "      - if: ${{ !cancelled() }}\n        run: bun src/cli/main.ts gate --join",
-      ["gate: the join has no if:"],
+      ["gate: the one if: is the job's always()"],
     ],
     [
       "a second shard step gains an if:",
@@ -482,7 +511,7 @@ describe("G5a: the gate jobs run as a matrix over ubuntu and macOS", () => {
     expect(at(job("gate-shard"), ["strategy", "matrix", "shard"])).toEqual([1, 2, 3, 4]);
   });
 
-  it("keeps the join gate matrix purely over os and uses default success() gating (no if:)", () => {
+  it("keeps the join gate matrix purely over os, and its conditions are the ruled ones", () => {
     expect(keys(at(job("gate"), ["strategy", "matrix"]))).toEqual(["os"]);
     const text = readFileSync(join(root, ".github/workflows/web-tops.yml"), "utf8");
     expect(conditionFaults(workflowOf(text))).toEqual([]);
