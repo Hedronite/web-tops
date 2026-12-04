@@ -279,7 +279,7 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
       "bun install --frozen-lockfile",
       "bun install --frozen-lockfile",
       "bun install --frozen-lockfile",
-      "bun src/cli/main.ts gate --join .web-tops/out/shards",
+      "bun src/cli/main.ts gate --join .web-tops/out/shards --join-tests .web-tops/out/shard-tests",
       "bun ../../src/cli/main.ts gate --max-tier 1",
     ]);
   });
@@ -303,7 +303,7 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
     const used = [...stepsOf("gate-shard"), ...stepsOf("gate")]
       .map((step) => get(step, "uses"))
       .filter((value) => value !== undefined);
-    expect(used).toHaveLength(9);
+    expect(used).toHaveLength(11);
     for (const action of used) expect(action).toEqual(matching(/^[\w./-]+@[0-9a-f]{40}$/));
   });
 
@@ -329,7 +329,17 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
         ? [at(step, ["with", "pattern"])]
         : [],
     );
-    expect(downloads).toEqual(["mutation-partial-${{ matrix.os }}-*-${{ github.run_id }}"]);
+    expect(downloads).toEqual([
+      "mutation-partial-${{ matrix.os }}-*-${{ github.run_id }}",
+      "tests-partial-${{ matrix.os }}-*-${{ github.run_id }}",
+    ]);
+    // The tests partial is a folder of its own, uploaded only by a shard whose steps all passed.
+    expect(at(uploads[2], ["with"])).toEqual({
+      name: "tests-partial-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}",
+      path: ".web-tops/out/tests/shard",
+      "if-no-files-found": "error",
+    });
+    expect(has(uploads[2], "if")).toBe(false);
   });
 
   it("installs Node with setup-node at the pinned SHA and version, before the gate runs", () => {
@@ -484,6 +494,12 @@ describe("the joins fail closed, and a failed shard keeps its timings", () => {
       GATE_STEP,
       "      - continue-on-error: true\n        run: bun src/cli/main.ts gate --max-tier 1 --shard",
       ["no job or step sets continue-on-error"],
+    ],
+    [
+      "the tests upload gains an if:",
+      "      # The shard's test results: which files it was given and ran, its findings, and Vitest's blob report.\n      - uses:",
+      "      - if: ${{ !cancelled() }}\n        uses:",
+      ["gate-shard: the one if: is the timing upload's"],
     ],
   ])("goes red when %s", (_plant, from, to, faults) => {
     expect(text()).toContain(from);

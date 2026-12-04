@@ -6,6 +6,7 @@ import { join, relative } from "node:path";
 import type { RawFinding } from "../../report/findings.ts";
 import type { ExecResult, Layer, LayerContext, LayerResult } from "../../gate/types.ts";
 import { COVERAGE_INCLUDE, excludesOf } from "../coverage/scope.ts";
+import { runJoin, runShard, type TestsKit } from "./modes.ts";
 import {
   arrayOf,
   isRecord,
@@ -138,7 +139,7 @@ function failedFinding(name: string, title: string, messages: readonly string[])
 
 /** One failing, skipped or todo test, as a finding. */
 function assertionFinding(name: string, assertion: Record<string, unknown>): RawFinding[] {
-  const status = str(assertion["status"], "");
+  const status = String(assertion["status"]);
   const title = titleOf(assertion);
   if (status === "failed") {
     return [failedFinding(name, title, messagesOf(assertion))];
@@ -182,17 +183,15 @@ function testFindings(results: unknown, cwd: string): RawFinding[] {
   });
 }
 
+const noTests = (): RawFinding =>
+  failFinding(
+    "vitest",
+    "zero-tests",
+    "no test ran: zero tests is a failure (WEB_TOPS.md section 3.1, gate 2)",
+  );
+
 function zeroTests(report: Record<string, unknown>): RawFinding[] {
-  const total = report["numTotalTests"];
-  return total === 0
-    ? [
-        failFinding(
-          "vitest",
-          "zero-tests",
-          "no test ran: zero tests is a failure (WEB_TOPS.md section 3.1, gate 2)",
-        ),
-      ]
-    : [];
+  return report["numTotalTests"] === 0 ? [noTests()] : [];
 }
 
 function shuffleArgs(seed: number | undefined): string[] {
@@ -327,7 +326,8 @@ function finish(
   seed: number | undefined,
 ): LayerResult {
   return {
-    verdict: findings.some((finding) => finding.verdict === "fail") ? "fail" : "pass",
+    // Gate 2 only ever finds failures.
+    verdict: findings.length > 0 ? "fail" : "pass",
     findings,
     artifacts: artifactsOf(directory),
     ...(seed === undefined ? {} : { seed }),
@@ -342,7 +342,22 @@ function seedFor(ctx: LayerContext): number | undefined {
 /** Explicit vitest timeout (20 min) so realExec enables detached process-group kill on timeout. */
 export const TESTS_TIMEOUT_MS = 20 * 60 * 1000;
 
-async function run(ctx: LayerContext): Promise<LayerResult> {
+/** What the sharded and joined runs borrow, so they run Vitest and read it as this layer does. */
+function kitOf(ctx: LayerContext): TestsKit {
+  return {
+    timeoutMs: TESTS_TIMEOUT_MS,
+    config: (directory) => writeKitConfig(ctx.cwd, directory),
+    args: (seed, json, config) => vitestArgs(ctx, seed, json, config),
+    read: (path, result) => readReport(ctx.cwd, path, result),
+    judge: (report) => judge(report, ctx.cwd),
+    runFailure: withRunFailure,
+    artifacts: artifactsOf,
+    seed: () => seedFor(ctx),
+    noTests,
+  };
+}
+
+async function runWhole(ctx: LayerContext): Promise<LayerResult> {
   const directory = join(ctx.outDir, "tests");
   mkdirSync(directory, { recursive: true });
   const seed = seedFor(ctx);
@@ -363,6 +378,14 @@ async function run(ctx: LayerContext): Promise<LayerResult> {
     return failedResult(read.finding, seed);
   }
   return finish(directory, withRunFailure(judge(read.report, ctx.cwd), result), seed);
+}
+
+/** The whole suite in one run; under `--shard` this shard's files, and under `--join` the shards' results. */
+async function run(ctx: LayerContext): Promise<LayerResult> {
+  if (ctx.shard !== undefined) {
+    return runShard(ctx, kitOf(ctx), ctx.shard);
+  }
+  return ctx.joinDir === undefined ? runWhole(ctx) : runJoin(ctx, kitOf(ctx), ctx.testsJoinDir);
 }
 
 export const testsLayer: Layer = {
