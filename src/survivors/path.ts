@@ -7,7 +7,13 @@ export type LedgerPath =
 /** Files the kit reads or the project owns: a ledger written over one of them would destroy it. */
 const PROTECTED = ["web-tops.yaml", "web-tops.lock", "package.json"];
 
-const lower = (path: string): string => path.toLowerCase();
+/**
+ * The spelling two paths are compared in. A file system may open one file under names that differ in case, including
+ * letters that only fold to an ASCII one (U+017F, the long s), or in Unicode normalization (U+212A, the Kelvin sign,
+ * decomposes to K). Folding on every host refuses, on a case-sensitive one, a name that would be a file of its own:
+ * that is the safe side, and the answer is the same everywhere.
+ */
+const fold = (path: string): string => path.normalize("NFD").toUpperCase();
 
 function escapes(from: string, to: string): boolean {
   const inside = relative(from, to);
@@ -20,9 +26,6 @@ function existingAncestor(path: string): string {
   while (!existsSync(current)) current = dirname(current);
   return current;
 }
-
-const isProtected = (directory: string, resolved: string): boolean =>
-  PROTECTED.some((name) => lower(join(directory, name)) === lower(resolved));
 
 /** Why a file at this path cannot be the ledger, when it exists: a symlink, or not a regular file. */
 function badTarget(resolved: string): string | undefined {
@@ -42,6 +45,22 @@ function realOf(path: string): string {
   } catch {
     return path;
   }
+}
+
+/** Where a path lands: the symbolic links in the part of it that exists followed, the rest as written. */
+function realPlace(path: string): string {
+  const there = existingAncestor(path);
+  return join(realOf(there), relative(there, path));
+}
+
+/** Whether the path lands on a protected file, by its name in the project or by where a link takes that name. */
+function isProtected(directory: string, resolved: string): boolean {
+  const lands = fold(realPlace(resolved));
+  const root = realPlace(directory);
+  return PROTECTED.some((name) => {
+    const written = join(root, name);
+    return fold(written) === lands || fold(realPlace(written)) === lands;
+  });
 }
 
 /** Whether the part of the path that exists leads out of the project through a symlink. A project that is not there leads nowhere. */
