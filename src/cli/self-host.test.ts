@@ -318,6 +318,16 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
     expect(at(timing, ["with", "name"])).toBe(
       "gate-timing-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}",
     );
+    // A failed shard may have written only some of the files, and that is not a second failure.
+    expect(at(timing, ["with", "if-no-files-found"])).toBe("warn");
+    expect(get(at(uploads[0], ["with"]), "if-no-files-found")).toBeUndefined();
+    // The join downloads the partials by name, and no other artifact.
+    const downloads = stepsOf("gate").flatMap((step) =>
+      String(get(step, "uses")).startsWith("actions/download-artifact@")
+        ? [at(step, ["with", "pattern"])]
+        : [],
+    );
+    expect(downloads).toEqual(["mutation-partial-${{ matrix.os }}-*-${{ github.run_id }}"]);
   });
 
   it("installs Node with setup-node at the pinned SHA and version, before the gate runs", () => {
@@ -353,6 +363,105 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
   });
 });
 
+const workflowOf = (text: string): unknown => {
+  const parsed = parseYaml(text);
+  return parsed.ok ? parsed.value : undefined;
+};
+
+const has = (value: unknown, key: string): boolean => keys(value).includes(key);
+
+const stepsIn = (job: unknown): unknown[] => {
+  const list = get(job, "steps");
+  return keys(list).map((index) => get(list, index));
+};
+
+const TIMING_CONDITION = "${{ !cancelled() }}";
+
+const isTimingUpload = (step: unknown): boolean =>
+  String(get(get(step, "with"), "name")).startsWith("gate-timing-");
+
+/** A shard may carry one condition: the timing upload's, so that a failed shard keeps its timings. */
+function shardFaults(job: unknown): string[] {
+  const conditional = stepsIn(job).filter((step) => has(step, "if"));
+  const only = conditional.map((step) => [isTimingUpload(step), get(step, "if")]);
+  return JSON.stringify(only) === JSON.stringify([[true, TIMING_CONDITION]]) && !has(job, "if")
+    ? []
+    : ["gate-shard: the one if: is the timing upload's"];
+}
+
+/** The join runs only after every shard passed: an `if:` anywhere in it would replace that default. */
+const joinFaults = (job: unknown): string[] =>
+  [job, ...stepsIn(job)].some((part) => has(part, "if")) ? ["gate: the join has no if:"] : [];
+
+const gateStepFaults = (job: unknown): string[] =>
+  stepsIn(job).some((step) => String(get(step, "run")).includes("main.ts gate") && has(step, "if"))
+    ? ["gate-shard: the gate step has no if:"]
+    : [];
+
+const toleratedFaults = (jobs: readonly unknown[]): string[] =>
+  jobs.flatMap((job) => [job, ...stepsIn(job)]).some((part) => has(part, "continue-on-error"))
+    ? ["no job or step sets continue-on-error"]
+    : [];
+
+function conditionFaults(workflow: unknown): string[] {
+  const shard = at(workflow, ["jobs", "gate-shard"]);
+  const join = at(workflow, ["jobs", "gate"]);
+  return [
+    ...joinFaults(join),
+    ...shardFaults(shard),
+    ...gateStepFaults(shard),
+    ...toleratedFaults([shard, join]),
+  ];
+}
+
+describe("a failed shard keeps its timings, and nothing else is conditional", () => {
+  const text = (): string => readFileSync(join(root, ".github/workflows/web-tops.yml"), "utf8");
+  const GATE_STEP = "      - run: bun src/cli/main.ts gate --max-tier 1 --shard";
+  const BROWSER_STEP = "      - run: bunx playwright install --with-deps chromium\n";
+
+  it.each([
+    [
+      "the join gains an if:",
+      "    needs: [gate-shard]\n",
+      "    needs: [gate-shard]\n    if: ${{ always() }}\n",
+      ["gate: the join has no if:"],
+    ],
+    [
+      "a join step gains an if:",
+      "      - run: bun src/cli/main.ts gate --join",
+      "      - if: ${{ !cancelled() }}\n        run: bun src/cli/main.ts gate --join",
+      ["gate: the join has no if:"],
+    ],
+    [
+      "a second shard step gains an if:",
+      BROWSER_STEP,
+      "      - if: ${{ !cancelled() }}\n        run: bunx playwright install --with-deps chromium\n",
+      ["gate-shard: the one if: is the timing upload's"],
+    ],
+    [
+      "the upload switches to always()",
+      "if: ${{ !cancelled() }}",
+      "if: ${{ always() }}",
+      ["gate-shard: the one if: is the timing upload's"],
+    ],
+    [
+      "the gate step gains an if:",
+      GATE_STEP,
+      "      - if: ${{ !cancelled() }}\n        run: bun src/cli/main.ts gate --max-tier 1 --shard",
+      ["gate-shard: the one if: is the timing upload's", "gate-shard: the gate step has no if:"],
+    ],
+    [
+      "a step continues on error",
+      GATE_STEP,
+      "      - continue-on-error: true\n        run: bun src/cli/main.ts gate --max-tier 1 --shard",
+      ["no job or step sets continue-on-error"],
+    ],
+  ])("goes red when %s", (_plant, from, to, faults) => {
+    expect(text()).toContain(from);
+    expect(conditionFaults(workflowOf(text().replace(from, to)))).toEqual(faults);
+  });
+});
+
 describe("G5a: the gate jobs run as a matrix over ubuntu and macOS", () => {
   const job = (name: string): unknown =>
     at(yamlOf(".github/workflows/web-tops.yml"), ["jobs", name]);
@@ -376,7 +485,7 @@ describe("G5a: the gate jobs run as a matrix over ubuntu and macOS", () => {
   it("keeps the join gate matrix purely over os and uses default success() gating (no if:)", () => {
     expect(keys(at(job("gate"), ["strategy", "matrix"]))).toEqual(["os"]);
     const text = readFileSync(join(root, ".github/workflows/web-tops.yml"), "utf8");
-    expect(text).not.toMatch(/\bif:/);
+    expect(conditionFaults(workflowOf(text))).toEqual([]);
     expect(text).toContain(
       "mutation-partial-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}",
     );
