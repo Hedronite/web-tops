@@ -164,7 +164,7 @@ export interface ThemesSettings {
 }
 export interface SizeLimitSettings {
   readonly skipPrivate?: string;
-  readonly defaultBytes?: number;
+  readonly defaultBytes?: number | undefined;
   readonly entries?: Readonly<Record<string, number>>;
 }
 

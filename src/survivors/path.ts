@@ -14,10 +14,10 @@ function escapes(from: string, to: string): boolean {
   return inside === "" || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
 }
 
-/** The nearest part of the path that exists, walking up. */
+/** The nearest part of the path that exists, walking up. The root of the file system always does. */
 function existingAncestor(path: string): string {
   let current = path;
-  while (!existsSync(current) && dirname(current) !== current) current = dirname(current);
+  while (!existsSync(current)) current = dirname(current);
   return current;
 }
 
@@ -48,26 +48,26 @@ function realOf(path: string): string {
 const leavesProject = (directory: string, resolved: string): boolean =>
   existsSync(directory) && !isInside(realOf(directory), realOf(existingAncestor(resolved)));
 
-type Check = (directory: string, path: string, resolved: string) => string | undefined;
+type Check = (directory: string, resolved: string) => string | undefined;
 
 /** The reasons a path cannot be the ledger, in the order they are looked for. */
 const CHECKS: readonly Check[] = [
-  (directory, path, resolved) =>
-    path === "" || escapes(directory, resolved) ? "must name a file inside the project" : undefined,
-  (directory, _path, resolved) =>
+  (directory, resolved) =>
+    escapes(directory, resolved) ? "must name a file inside the project" : undefined,
+  (directory, resolved) =>
     isProtected(directory, resolved)
       ? `names a file the kit must not overwrite (${PROTECTED.join(", ")})`
       : undefined,
-  (directory, _path, resolved) =>
+  (directory, resolved) =>
     leavesProject(directory, resolved)
       ? "leads out of the project through a symbolic link"
       : undefined,
-  (_directory, _path, resolved) => badTarget(resolved),
+  (_directory, resolved) => badTarget(resolved),
 ];
 
-function refusal(directory: string, path: string, resolved: string): string | undefined {
+function refusal(directory: string, resolved: string): string | undefined {
   for (const check of CHECKS) {
-    const message = check(directory, path, resolved);
+    const message = check(directory, resolved);
     if (message !== undefined) return message;
   }
   return undefined;
@@ -80,7 +80,7 @@ function refusal(directory: string, path: string, resolved: string): string | un
  */
 export function resolveLedgerPath(directory: string, path: string): LedgerPath {
   const resolved = resolve(directory, path);
-  const message = refusal(directory, path, resolved);
+  const message = refusal(directory, resolved);
   return message === undefined
     ? { ok: true, path: resolved }
     : { ok: false, message: `ledger "${path}" ${message}` };
