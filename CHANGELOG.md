@@ -4,6 +4,14 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+### Joins fail closed
+
+- The `gate` joins of this repo's CI were skipped when a shard failed. As matrix jobs they then reported neither
+  `gate (ubuntu-latest)` nor `gate (macos-latest)`, so a pull request was blocked with no red check to show why, and a
+  join without a matrix would have counted as passed. Each join now has `if: ${{ always() }}` and fails first unless
+  every job it needs succeeded. `WEB_TOPS.md` §11 makes this the rule for any join. The workflow `init` writes is one
+  job with no join, and a test holds it to that.
+
 ### M5 close (G10)
 
 - Milestone M5 is met in the docs and examples: README, this changelog and §19 record the exit bar. Parity on the first adopter is verified at `570304bddabb8f882b0131cdc36ef0d70365f21d` versus `04cc3a334f8233c00ffba9fe3ac4ae55a3dca903` on hosted Chromium (SwiftShader WebGL) and on Apple Metal WebGPU — W-43 (Effects motion), W-44 (16 small checkbox targets), and both failing Rosé Pine pairs under W-42 at the bad commit and none at the good commit. `fixtures/plants/run.sh` runs the M4 plants plus W-42, W-43, W-45 and W-46 plants.

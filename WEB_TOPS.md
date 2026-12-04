@@ -1150,7 +1150,13 @@ label from any other account, or from one whose role cannot be read, counts as n
 CI rules: checkout with `fetch-depth: 0`; actions pinned by commit SHA; minimal `permissions:`;
 `--dry-run` refused; empty reports fail. `init` writes a job only when its command exists:
 until the tier 2 and 3 layers and `law-diff` exist, it writes the `gate` job alone.
-Every gate job runs one `webtops gate` command (`gate --max-tier 1`, or `gate --max-tier 1 --shard i/n` followed by `gate --join <dir>`). `init` writes a single `gate` job (`timeout-minutes: 45`) because adopter diffs are small. The kit's own workflow runs a 4-shard matrix (`gate-shard` across `ubuntu-latest` and `macos-latest` × `shard: [1, 2, 3, 4]`, `timeout-minutes: 45`) uploading `.web-tops/out/mutation/partial.json`, followed by the `gate` join job (`needs: [gate-shard]`, `timeout-minutes: 45`, `matrix.os: [ubuntu-latest, macos-latest]`) running `gate --join` and gating `examples/node-service` so required check contexts stay `gate (ubuntu-latest)` and `gate (macos-latest)`. The drop-in does not repeat the tools as separate job steps, because steps that bypass `webtops` judge nothing.
+Every gate job runs one `webtops gate` command (`gate --max-tier 1`, or `gate --max-tier 1 --shard i/n` followed by `gate --join <dir>`). `init` writes a single `gate` job (`timeout-minutes: 45`) because adopter diffs are small. The kit's own workflow runs a 4-shard matrix (`gate-shard` across `ubuntu-latest` and `macos-latest` × `shard: [1, 2, 3, 4]`, `timeout-minutes: 45`) uploading `.web-tops/out/mutation/partial.json`, followed by the `gate` join job (`needs: [gate-shard]`, `if: ${{ always() }}`, `timeout-minutes: 45`, `matrix.os: [ubuntu-latest, macos-latest]`) running `gate --join` and gating `examples/node-service` so required check contexts stay `gate (ubuntu-latest)` and `gate (macos-latest)`. The drop-in does not repeat the tools as separate job steps, because steps that bypass `webtops` judge nothing.
+
+A job that makes a check out of other jobs (a join) must report that check as failed when those jobs fail, so it must
+not be skippable. A skipped required check counts as passed; a skipped matrix job never expands its name, so its
+required checks are only missing, with nothing red to say why. Every join has exactly `if: ${{ always() }}`, and its first step fails unless
+`needs.<job>.result` is `success` for every job it needs, so it is red after a failure and after a cancel. A single
+`gate` job that needs no other job, as `init` writes it, has no join and takes no `if:`.
 
 ---
 

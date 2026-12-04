@@ -61,6 +61,10 @@ jobs:
   gate:
     needs: [gate-shard]
     # Preserves `gate (ubuntu-latest)` and `gate (macos-latest)` check contexts for branch protection.
+    # The join always runs, and its first step fails unless every job it needs succeeded, so it is red after a failure
+    # and after a cancel. Skipped, a matrix join never reports its check names, so a pull request is blocked with
+    # nothing red; a join without a matrix would report a skip, which a required check takes as passed.
+    if: ${{ always() }}
     strategy:
       fail-fast: false
       matrix:
@@ -68,6 +72,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
+      - run: test "${{ needs.gate-shard.result }}" = success
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
