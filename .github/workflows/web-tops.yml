@@ -19,6 +19,9 @@ jobs:
         shard: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # TEMPORARY, to be reverted: makes one shard fail so that the joins can be seen to fail rather than be skipped.
+    env:
+      PLANTED_SHARD_FAILURE: ${{ matrix.os == 'ubuntu-latest' && matrix.shard == 1 && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
