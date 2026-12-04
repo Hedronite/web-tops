@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { validateReport, type GateReport } from "../config/report.ts";
+import { writeTargetProblem } from "../config/write-target.ts";
 import { runGit } from "../diff/git.ts";
 import { realExec } from "../gate/exec.ts";
 import type { Exec } from "../gate/types.ts";
@@ -164,6 +165,14 @@ function store(options: WriteOptions, baseline: Baseline): WriteResult {
   return { ok: true, path: options.baselinePath, baseline };
 }
 
+/** The report to project, once the baseline path is one that may be written: nothing is read for one that may not. */
+function readInputs(options: WriteOptions): ReportRead {
+  const target = writeTargetProblem(options.cwd, resolve(options.cwd, options.baselinePath));
+  return target === undefined
+    ? readReport(options.cwd, options.reportPath)
+    : { ok: false, reason: `baseline "${options.baselinePath}" ${target}` };
+}
+
 /**
  * `webtops baseline`: the only writer of the baseline file (WEB_TOPS.md sections 6.7 and 12). It projects the last
  * report and writes it, if that report passed, belongs to HEAD, the work tree is clean, and the result is not
@@ -171,7 +180,7 @@ function store(options: WriteOptions, baseline: Baseline): WriteResult {
  */
 export async function writeBaseline(options: WriteOptions): Promise<WriteResult> {
   const exec = options.exec ?? realExec;
-  const read = readReport(options.cwd, options.reportPath);
+  const read = readInputs(options);
   if (!read.ok) return refuse(read.reason);
   const refusal = await refusalFor(options, exec, read.report);
   return refusal === undefined ? store(options, projectBaseline(read.report)) : refuse(refusal);

@@ -1,28 +1,14 @@
-import { existsSync, lstatSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { existsSync, lstatSync } from "node:fs";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { existingAncestor, realOf, writeTargetProblem } from "../config/write-target.ts";
 
 export type LedgerPath =
   { readonly ok: true; readonly path: string } | { readonly ok: false; readonly message: string };
-
-/** Files the kit reads or the project owns: a ledger written over one of them would destroy it. */
-const PROTECTED = ["web-tops.yaml", "web-tops.lock", "package.json"];
-
-const lower = (path: string): string => path.toLowerCase();
 
 function escapes(from: string, to: string): boolean {
   const inside = relative(from, to);
   return inside === "" || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside);
 }
-
-/** The nearest part of the path that exists, walking up. The root of the file system always does. */
-function existingAncestor(path: string): string {
-  let current = path;
-  while (!existsSync(current)) current = dirname(current);
-  return current;
-}
-
-const isProtected = (directory: string, resolved: string): boolean =>
-  PROTECTED.some((name) => lower(join(directory, name)) === lower(resolved));
 
 /** Why a file at this path cannot be the ledger, when it exists: a symlink, or not a regular file. */
 function badTarget(resolved: string): string | undefined {
@@ -35,15 +21,6 @@ function badTarget(resolved: string): string | undefined {
 const isInside = (base: string, target: string): boolean =>
   target === base || !escapes(base, target);
 
-/** The real path of something that exists, else the path as given. */
-function realOf(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return path;
-  }
-}
-
 /** Whether the part of the path that exists leads out of the project through a symlink. A project that is not there leads nowhere. */
 const leavesProject = (directory: string, resolved: string): boolean =>
   existsSync(directory) && !isInside(realOf(directory), realOf(existingAncestor(resolved)));
@@ -54,10 +31,7 @@ type Check = (directory: string, resolved: string) => string | undefined;
 const CHECKS: readonly Check[] = [
   (directory, resolved) =>
     escapes(directory, resolved) ? "must name a file inside the project" : undefined,
-  (directory, resolved) =>
-    isProtected(directory, resolved)
-      ? `names a file the kit must not overwrite (${PROTECTED.join(", ")})`
-      : undefined,
+  writeTargetProblem,
   (directory, resolved) =>
     leavesProject(directory, resolved)
       ? "leads out of the project through a symbolic link"
