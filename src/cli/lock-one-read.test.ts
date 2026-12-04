@@ -41,3 +41,22 @@ describe("webtops lock --verify reads Node's version once", () => {
     expect(spawnSync).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("a lock with no node range", () => {
+  it("is refused without asking Node for a version", async () => {
+    const dir = tempDir();
+    put(dir, "web-tops.lock", `webtops: ${pkg.version}\n`);
+    let err = "";
+    const code = await runLockCli(["--verify"], {
+      out: () => undefined,
+      err: (text) => {
+        err += text;
+      },
+      cwd: dir,
+      env: {},
+    });
+    expect(code).toBe(2);
+    expect(err).toContain("no node");
+    expect(spawnSync).toHaveBeenCalledTimes(0);
+  });
+});

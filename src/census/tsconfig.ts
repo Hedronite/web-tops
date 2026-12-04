@@ -10,10 +10,15 @@ export type TsconfigRead =
   | { readonly ok: false; readonly message: string };
 
 /**
- * The config with its `exclude` emptied (an `exclude` in an extended config too), so the files `include` selects
- * can be listed before `exclude` takes any out. TypeScript still leaves `node_modules` out of a `**` it matches.
+ * A config host that reads directories as if nothing were excluded (by this config or one it extends), so the files
+ * `include` selects can be listed before `exclude` takes any out. TypeScript still leaves `node_modules` out of a
+ * `**` it matches.
  */
-const withoutExclude = (config: unknown): unknown => Object.assign({}, config, { exclude: [] });
+const unexcluded = (ts: Ts): Parameters<Ts["parseJsonConfigFileContent"]>[1] => ({
+  ...ts.sys,
+  readDirectory: (root, extensions, _excludes, includes, depth) =>
+    ts.sys.readDirectory(root, extensions, undefined, includes, depth),
+});
 
 const relativeTo = (cwd: string, file: string): string => relative(cwd, file);
 
@@ -23,7 +28,7 @@ function programOf(
   cwd: string,
   config: unknown,
 ): { readonly candidates: string[]; readonly program: Set<string> } {
-  const listed = ts.parseJsonConfigFileContent(withoutExclude(config), ts.sys, cwd);
+  const listed = ts.parseJsonConfigFileContent(config, unexcluded(ts), cwd);
   const kept = ts.parseJsonConfigFileContent(config, ts.sys, cwd);
   const built = ts.createProgram({ rootNames: kept.fileNames, options: kept.options });
   return {

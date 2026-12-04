@@ -52,7 +52,8 @@ export function checkLock(
   cwd: string,
   env: Env,
 ): { readonly node: string | undefined; readonly problems: string[] } {
-  const node = hostVersion("node", env);
+  // With no range in the lock there is nothing to judge a version by, so Node is not asked for one.
+  const node = lock["node"] === undefined ? undefined : hostVersion("node", env);
   const problems = [
     ...toolProblems(lock, cwd),
     ...missingFromLock(lock, cwd),
