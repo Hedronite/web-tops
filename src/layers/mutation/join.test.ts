@@ -7,6 +7,7 @@ import { keyString } from "../../survivors/key.ts";
 import { judgeJoined } from "./index.ts";
 import { isRecord, loadJoined } from "./join.ts";
 import type { PartialMutation } from "./partial.ts";
+import { hashEntries, shardOf } from "./shard.ts";
 import type { SurvivorRow } from "./read.ts";
 
 const dirs: string[] = [];
@@ -45,15 +46,17 @@ function makeCtx(dir: string, maxSurvivors = 0, explained?: ReadonlySet<string>)
   };
 }
 
+const ENTRIES = ["src/a.ts:1-5", "src/b.ts:1-3"];
+
 function makePartial(over: Partial<PartialMutation> = {}): PartialMutation {
   return {
     version: 1,
     shard: 1,
     shards: 2,
     base: "base-sha",
-    entriesHash: "hash-abc",
+    entriesHash: hashEntries(ENTRIES),
     entriesCount: 2,
-    shardEntries: ["src/a.ts:1-5"],
+    shardEntries: shardOf(ENTRIES, over.shard ?? 1, over.shards ?? 2),
     counts: {
       killed: 2,
       timeout: 0,

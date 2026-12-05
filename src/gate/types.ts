@@ -2,6 +2,7 @@ import type { EssentialMotion } from "../config/types.ts";
 import type { ExemptSelector } from "../config/types.ts";
 import type { ScopeResult } from "../diff/types.ts";
 import type { ClassName } from "../config/profiles.ts";
+import type { LayerTimes } from "../config/report.ts";
 import type { Enforce, GateRef, Metrics, RawFinding, Verdict } from "../report/types.ts";
 
 export type Tier = 0 | 1 | 2 | 3;
@@ -50,6 +51,8 @@ export interface LayerResult {
   readonly artifacts: Readonly<Record<string, string>>;
   /** The shuffle seed the tests layer passed, so a shuffled failure can be rerun (WEB_TOPS.md section 6.6). */
   readonly seed?: number;
+  /** Stryker's own time, from the mutation layer (section 6.4). */
+  readonly times?: LayerTimes;
   /** Shaped for `webtops baseline` (section 6.6); omitted when the layer has none. */
   readonly metrics?: Metrics;
 }
@@ -303,7 +306,7 @@ export interface GateOptions {
   /** `--only`: one layer id. */
   readonly only?: string;
   readonly base?: string;
-  /** `--shard i/n`: partition mutation entries across `count` jobs (`1 <= index <= count <= 4`). */
+  /** `--shard i/n`: partition mutation entries across `count` jobs (`1 <= index <= count <= 6`). */
   readonly shard?: ShardSpec;
   /** `--join <dir>`: directory of shard partial mutation artifacts to unify. */
   readonly join?: string;

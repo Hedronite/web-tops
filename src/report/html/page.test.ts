@@ -158,7 +158,7 @@ code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 </head>
 <body>
 <h1>web-tops report</h1>
-<p class="muted">fixture (ts-library, hard) - report 2.4.0 - commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - webtops 0.5.0 - vitest 5.1.0</p>
+<p class="muted">fixture (ts-library, hard) - report 2.5.0 - commit aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa - webtops 0.5.0 - vitest 5.1.0</p>
 <h2>Layers</h2>
 <table><thead><tr><th>Layer</th><th>Gate</th><th>Verdict</th><th>Findings</th><th>Reason</th></tr></thead>
 <tbody><tr><td><code>hygiene</code></td><td>1</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>tests</code></td><td>2</td><td class="verdict-skip">skip</td><td class="count">0</td><td class="muted">skip in the test</td></tr><tr><td><code>coverage</code></td><td>3</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>crap</code></td><td>4</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>mutation</code></td><td>5</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>build-output</code></td><td>6</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>laws</code></td><td>laws</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>focus</code></td><td>6</td><td class="verdict-refuse">refuse</td><td class="count">1</td><td class="muted"></td></tr><tr><td><code>reflow</code></td><td>6</td><td class="verdict-refuse">refuse</td><td class="count">1</td><td class="muted"></td></tr></tbody></table>
@@ -207,7 +207,7 @@ code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 </head>
 <body>
 <h1>web-tops report</h1>
-<p class="muted">fixture (ts-library, hard) - report 2.4.0 - no commit</p>
+<p class="muted">fixture (ts-library, hard) - report 2.5.0 - no commit</p>
 <h2>Layers</h2>
 <table><thead><tr><th>Layer</th><th>Gate</th><th>Verdict</th><th>Findings</th><th>Reason</th></tr></thead>
 <tbody><tr><td><code>hygiene</code></td><td>1</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>tests</code></td><td>2</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>coverage</code></td><td>3</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>crap</code></td><td>4</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>mutation</code></td><td>5</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>build-output</code></td><td>6</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>laws</code></td><td>laws</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr></tbody></table>
@@ -247,7 +247,7 @@ code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 </head>
 <body>
 <h1>web-tops report</h1>
-<p class="muted">fixture (ts-library, hard) - report 2.4.0 - no commit</p>
+<p class="muted">fixture (ts-library, hard) - report 2.5.0 - no commit</p>
 <h2>Layers</h2>
 <table><thead><tr><th>Layer</th><th>Gate</th><th>Verdict</th><th>Findings</th><th>Reason</th></tr></thead>
 <tbody><tr><td><code>hygiene</code></td><td>1</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>tests</code></td><td>2</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>coverage</code></td><td>3</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>crap</code></td><td>4</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>mutation</code></td><td>5</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>build-output</code></td><td>6</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>laws</code></td><td>laws</td><td class="verdict-pass">pass</td><td class="count">0</td><td class="muted"></td></tr><tr><td><code>focus</code></td><td>6</td><td class="verdict-refuse">refuse</td><td class="count">2</td><td class="muted"></td></tr></tbody></table>
@@ -284,7 +284,7 @@ code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 </head>
 <body>
 <h1>web-tops report</h1>
-<p class="muted">fixture (ts-library, hard) - report 2.4.0 - no commit</p>
+<p class="muted">fixture (ts-library, hard) - report 2.5.0 - no commit</p>
 <h2>Layers</h2>
 <table><thead><tr><th>Layer</th><th>Gate</th><th>Verdict</th><th>Findings</th><th>Reason</th></tr></thead>
 <tbody></tbody></table>

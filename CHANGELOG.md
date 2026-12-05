@@ -4,6 +4,17 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+### Mutation shards balanced by cost
+
+- Under `gate --shard i/n`, mutation entries are weighed by the mutants their file makes per line, from the committed
+  `.web-tops/mutation-costs.json`, because type checking every mutant is most of what makes a shard slow; without the
+  manifest they weigh their lines as before.
+- The mutation join now refuses partials whose entry lists are not the split of the whole set: an entry listed twice,
+  an entry missing, or a shard that ran another shard's entries. Before, it compared only the hash of the whole set
+  each shard claimed.
+- Report `2.5.0`: the mutation layer carries `stryker_ms` and `budget_ms`, and at a join `shard_times`
+  (`WEB_TOPS.md` sections 6.4 and 6.6).
+
 ### The kit gates itself in six shards
 
 - This repo's CI runs six gate shards on each system (was four), and each shard's timing artifact now holds

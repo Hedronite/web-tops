@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { MutationMetric } from "../../config/report.ts";
+import type { MutationMetric, StrykerTime } from "../../config/report.ts";
 import type { MutationRead, SurvivorRow } from "./read.ts";
 
 /** Metadata shared by every shard of one sharded mutation run, used by `--join` to fail closed on mismatches. */
@@ -11,6 +11,8 @@ export interface ShardMeta {
   readonly entriesHash: string;
   readonly entriesCount: number;
   readonly shardEntries: readonly string[];
+  /** Stryker's own elapsed time and the budget it ran under; absent where Stryker did not run. */
+  readonly time?: StrykerTime;
 }
 
 /** Partial mutation artifact written by `--shard i/n` to `.web-tops/out/mutation/partial.json`. */

@@ -1,5 +1,5 @@
 {
-  "report_version": "2.4.0",
+  "report_version": "2.5.0",
   "protocol": "0.3.0",
   "class": "ts-library",
   "enforce": "hard",
@@ -71,6 +71,8 @@
       "tier": 1,
       "verdict": "fail",
       "required": true,
+      "stryker_ms": 412000,
+      "budget_ms": 1800000,
       "findings": [
         {
           "tool": "stryker",

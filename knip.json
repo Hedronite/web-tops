@@ -3,6 +3,7 @@
   "entry": [
     "src/layers/axe/drive.mjs",
     "src/layers/html/validate.mjs",
+    "src/layers/mutation/write-costs.ts",
     "src/layers/render/drive.mjs",
     "src/layers/route-bytes/drive.mjs"
   ],

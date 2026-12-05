@@ -6,17 +6,19 @@ import type {
   DiffProvider,
   Layer,
   LayerContext,
+  ExecResult,
   LayerResult,
   ShardSpec,
 } from "../../gate/types.ts";
 import type { RawFinding } from "../../report/findings.ts";
-import type { MutationMetric } from "../../config/report.ts";
+import type { MutationMetric, StrykerTime } from "../../config/report.ts";
 import { keyString } from "../../survivors/key.ts";
 import type { SurvivorKey } from "../../survivors/key.ts";
 import { excludesOf, inScope } from "../coverage/scope.ts";
 import { trackedFiles } from "../coverage/tracked.ts";
 import { failFinding, parseJson, readOutput, relativeTo, runTool } from "../hygiene/tooling.ts";
 import { strykerConfig } from "./config.ts";
+import { splitOf } from "./costs.ts";
 import { usableWorkers } from "./cpus.ts";
 import { strykerTrouble, VACUOUS } from "./failed.ts";
 import { loadJoined, type JoinedMutation } from "./join.ts";
@@ -364,6 +366,35 @@ export function readReport(
   }
 }
 
+/** What Stryker's run came to: the budget, a failure of the tool, or its report. */
+function strykerOutcome(
+  ctx: LayerContext,
+  ts: Ts,
+  result: ExecResult,
+  report: string,
+  meta: ShardMeta | undefined,
+): LayerResult {
+  if (result.failure === "tool-timeout") {
+    return overBudget(ctx, meta);
+  }
+  const trouble = strykerTrouble(result);
+  return trouble === undefined ? readReport(ctx, ts, report, meta) : failed(trouble);
+}
+
+/** One Stryker run under the budget, with how long the process itself took. */
+export async function timedStryker(
+  ctx: LayerContext,
+  config: string,
+): Promise<{ readonly result: ExecResult; readonly time: StrykerTime }> {
+  const budget = ctx.config.mutation.timeBudgetMinutes * MINUTE;
+  const started = performance.now();
+  const result = await runTool(ctx, "stryker", ["run", config], budget);
+  return {
+    result,
+    time: { stryker_ms: Math.round(performance.now() - started), budget_ms: budget },
+  };
+}
+
 async function runStryker(
   ctx: LayerContext,
   ts: Ts,
@@ -372,13 +403,9 @@ async function runStryker(
   meta?: ShardMeta,
 ): Promise<LayerResult> {
   const written = writeConfig(ctx, wrapper, entries);
-  const budget = ctx.config.mutation.timeBudgetMinutes * MINUTE;
-  const result = await runTool(ctx, "stryker", ["run", written.config], budget);
-  if (result.failure === "tool-timeout") {
-    return overBudget(ctx, meta);
-  }
-  const trouble = strykerTrouble(result);
-  return trouble === undefined ? readReport(ctx, ts, written.report, meta) : failed(trouble);
+  const { result, time } = await timedStryker(ctx, written.config);
+  const judged = strykerOutcome(ctx, ts, result, written.report, meta && { ...meta, time });
+  return { ...judged, times: time };
 }
 
 type Inputs = { readonly wrapper: string; readonly ts: Ts } | { readonly stop: LayerResult };
@@ -405,7 +432,8 @@ export function shardPlan(
   if (ctx.shard === undefined) {
     return { entries: found.entries };
   }
-  const entries = shardOf(found.entries, ctx.shard.index, ctx.shard.count);
+  const weigh = splitOf(ctx.cwd)(found.entries);
+  const entries = shardOf(found.entries, ctx.shard.index, ctx.shard.count, weigh);
   return {
     entries,
     meta: {
@@ -466,14 +494,21 @@ function applyShardStarvation(
   return shardStarved && base.verdict === "pass" ? withShardStarvation(base, reason) : base;
 }
 
-export function judgeJoined(ctx: LayerContext, joined: JoinedMutation): LayerResult {
-  if ("finding" in joined) {
-    return failed(joined.finding);
-  }
+function judgedJoin(
+  ctx: LayerContext,
+  joined: Exclude<JoinedMutation, { readonly finding: RawFinding }>,
+): LayerResult {
   if ("timedOutReason" in joined) {
     return joinedTimeout(joined.timedOutReason, joined.unknown, joined.counts);
   }
   return applyShardStarvation(judge(ctx, joined.read), joined.shardStarved, joined.starvedReason);
+}
+
+export function judgeJoined(ctx: LayerContext, joined: JoinedMutation): LayerResult {
+  if ("finding" in joined) {
+    return failed(joined.finding);
+  }
+  return { ...judgedJoin(ctx, joined), times: { shard_times: joined.times } };
 }
 
 async function runLocal(ctx: LayerContext): Promise<LayerResult> {
@@ -492,7 +527,9 @@ async function runLocal(ctx: LayerContext): Promise<LayerResult> {
 }
 
 async function run(ctx: LayerContext): Promise<LayerResult> {
-  return ctx.joinDir === undefined ? runLocal(ctx) : judgeJoined(ctx, loadJoined(ctx.joinDir));
+  return ctx.joinDir === undefined
+    ? runLocal(ctx)
+    : judgeJoined(ctx, loadJoined(ctx.joinDir, splitOf(ctx.cwd)));
 }
 
 export const mutationLayer: Layer = {

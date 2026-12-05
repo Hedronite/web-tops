@@ -17,6 +17,7 @@ import {
   type Problem,
   type Report,
   type ReportLayer,
+  type LayerTimes,
   type Verdict,
 } from "../report/types.ts";
 import { DEFAULT_LEDGER } from "../survivors/check.ts";
@@ -92,7 +93,10 @@ function entry(
   verdict: Verdict,
   reason: string | undefined,
   rest: Partial<
-    Pick<ReportLayer, "findings" | "artifacts" | "duration_ms" | "seed" | "metrics">
+    Pick<
+      ReportLayer,
+      "findings" | "artifacts" | "duration_ms" | "seed" | "metrics" | keyof LayerTimes
+    >
   > = {},
 ): ReportLayer {
   return {
@@ -335,6 +339,7 @@ async function execute(
         artifacts: Object.values(kept).map((path) => relative(input.cwd, path)),
         duration_ms: input.now() - started,
         ...(result.seed === undefined ? {} : { seed: result.seed }),
+        ...result.times,
       }),
     };
   } catch (error: unknown) {

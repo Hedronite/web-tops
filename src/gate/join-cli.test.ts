@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { REAL_TOOL_TIMEOUT } from "./test-support-timeouts.ts";
+import { hashEntries } from "../layers/mutation/shard.ts";
 
 const root = resolve(import.meta.dirname, "../..");
 const dirs: string[] = [];
@@ -81,7 +82,7 @@ function writePartialFile(dir: string, shard: number, over: Record<string, unkno
     shard,
     shards: 2,
     base: "abc123",
-    entriesHash: "deadbeef",
+    entriesHash: hashEntries(["src/f1.ts:1-5", "src/f2.ts:1-5"]),
     entriesCount: 2,
     shardEntries: [`src/f${String(shard)}.ts:1-5`],
     counts: {
@@ -135,7 +136,8 @@ describe.skipIf(insideStryker)("webtops gate --join <dir> CLI end-to-end", () =>
     () => {
       const dir = repo(HEAD);
       const shardsDir = join(dir, ".web-tops", "out", "shards");
-      writePartialFile(join(shardsDir, "s1"), 1);
+      const time = { stryker_ms: 10, budget_ms: 100 };
+      writePartialFile(join(shardsDir, "s1"), 1, { time });
       writePartialFile(join(shardsDir, "s2"), 2, {
         counts: {
           killed: 3,
@@ -153,6 +155,10 @@ describe.skipIf(insideStryker)("webtops gate --join <dir> CLI end-to-end", () =>
       expect(failRun.status, diag(failRun)).toBe(1);
       const reportJson: unknown = JSON.parse(failRun.stdout);
       expect(reportJson).toMatchObject({ passed: false, exit_code: 1, enforced: true });
+      // The report names Stryker's time of the shard that gave one.
+      expect(failRun.stdout.replace(/\s+/gu, "")).toContain(
+        '"shard_times":[{"shard":1,"stryker_ms":10,"budget_ms":100}]',
+      );
       expect(readFileSync(join(dir, ".web-tops/report.json"), "utf8")).toContain(
         "ArithmeticOperator",
       );

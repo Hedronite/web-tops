@@ -1,0 +1,30 @@
+{
+  "source": "CI run 47495210167 (pull request 176), the mutation reports of its 12 shards",
+  "mutantsPerLine": {
+    "src/cli/doctor.ts": 1.386,
+    "src/cli/lock.ts": 1.053,
+    "src/config/profiles.ts": 1.222,
+    "src/config/project.ts": 1.565,
+    "src/config/protocol.ts": 2.333,
+    "src/config/rendered.ts": 0.8,
+    "src/config/required.ts": 3,
+    "src/config/semantic-profile.ts": 1.431,
+    "src/config/semantic.ts": 1.543,
+    "src/config/validate.ts": 0.936,
+    "src/config/write-target.ts": 0.429,
+    "src/gate/adapter.ts": 1.164,
+    "src/gate/command.ts": 0.553,
+    "src/gate/environment.ts": 2.25,
+    "src/gate/nested.ts": 2.357,
+    "src/gate/options.ts": 1.4,
+    "src/layers/tests/index.ts": 6.5,
+    "src/layers/themes/contract.ts": 1.778,
+    "src/lock/candidates.ts": 1.731,
+    "src/lock/config.ts": 1.514,
+    "src/lock/environment.ts": 1.938,
+    "src/lock/format.ts": 1.533,
+    "src/lock/installed.ts": 1.481,
+    "src/lock/node.ts": 2.121,
+    "src/lock/verify.ts": 1.409
+  }
+}

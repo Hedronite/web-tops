@@ -417,12 +417,49 @@
           "type": "integer",
           "minimum": 0
         },
+        "stryker_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Stryker's own elapsed time, on the mutation layer."
+        },
+        "budget_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The time budget Stryker ran under."
+        },
+        "shard_times": {
+          "type": "array",
+          "description": "At a join, the same for each shard that ran Stryker.",
+          "items": {
+            "type": "object",
+            "required": ["shard", "stryker_ms", "budget_ms"],
+            "additionalProperties": false,
+            "properties": {
+              "shard": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "stryker_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "budget_ms": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
         "required": {
           "type": "boolean"
         },
         "metrics": {
           "$ref": "#/$defs/metrics"
         }
+      },
+      "dependentRequired": {
+        "stryker_ms": ["budget_ms"],
+        "budget_ms": ["stryker_ms"]
       },
       "if": {
         "type": "object",
@@ -453,6 +490,9 @@
           },
           "then": {
             "properties": {
+              "stryker_ms": false,
+              "budget_ms": false,
+              "shard_times": false,
               "findings": {
                 "type": "array",
                 "items": {
