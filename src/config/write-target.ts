@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 /**
@@ -117,12 +117,11 @@ function protectedFile({ resolved, root }: Target): boolean {
   return own !== "" && PROTECTED.some((name) => identityOf(join(root, name)) === own);
 }
 
-/** What is there must be a regular file. A link to an absent file counts as nothing there. */
+/** What is there must be a regular file, or nothing. A link is something, whether or not what it names is there. */
 function badKind({ resolved }: Target): string | undefined {
+  if (linkTarget(resolved) !== "") return "is a symbolic link";
   if (!existsSync(resolved)) return undefined;
-  const info = lstatSync(resolved);
-  if (info.isSymbolicLink()) return "is a symbolic link";
-  return info.isFile() ? undefined : "is not a regular file";
+  return statSync(resolved).isFile() ? undefined : "is not a regular file";
 }
 
 type Check = (target: Target) => string | undefined;

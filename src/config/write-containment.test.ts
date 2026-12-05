@@ -125,6 +125,11 @@ const REFUSED: readonly (readonly [string, Arrange, string])[] = [
     LEAVES,
   ],
   ["a link to a file inside", link("out.json", (at) => join(at.dir, "state", "real.json")), LINK],
+  [
+    "a dangling link to a file not there yet, inside",
+    link("out.json", (at) => join(at.dir, "state", "later.json")),
+    LINK,
+  ],
   ["a folder", () => "state", "is not a regular file"],
 ];
 
@@ -140,10 +145,6 @@ const ALLOWED: readonly (readonly [string, Arrange])[] = [
     },
   ],
   ["a folder link inside", link("in", (at) => join(at.dir, "state"), "in/r.json")],
-  [
-    "a dangling link to a file not there yet, inside",
-    link("out.json", (at) => join(at.dir, "state", "later.json")),
-  ],
 ];
 
 /** Everything a refusal or a verdict must leave alone. */
@@ -154,6 +155,7 @@ function untouched({ dir, out }: Place): unknown {
     readFileSync(join(dir, "package.json"), "utf8"),
     readFileSync(join(out, "theirs.json"), "utf8"),
     readdirSync(out).filter((name) => name !== "back"),
+    readdirSync(join(dir, "state")),
   ];
 }
 
@@ -182,11 +184,10 @@ describe.each(TARGETS)("%s", (_target, outside, refusal) => {
 });
 
 describe("what the report is written through", () => {
-  it("replaces a dangling link inside the project and writes nothing at its far end", () => {
+  // The check refuses a link; one that appears after it must still not be written through.
+  it("replaces a link that appeared after the check, and writes nothing at its far end", () => {
     const { dir } = place();
     symlinkSync(join(dir, "state", "later.json"), join(dir, "out.json"));
-    const found = resolveReportPath(dir, "out.json");
-    expect(found.ok).toBe(true);
     writeReport(join(dir, "out.json"), fixture());
     expect(lstatSync(join(dir, "out.json")).isSymbolicLink()).toBe(false);
     expect(readdirSync(join(dir, "state"))).toEqual(["real.json"]);

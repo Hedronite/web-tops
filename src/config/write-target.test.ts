@@ -122,13 +122,18 @@ describe("writeTargetProblem", () => {
     expect(problem(project(), path)).toBeUndefined();
   });
 
-  it("allows a link that leads elsewhere, there or not", () => {
+  it("allows a path through a folder link that leads elsewhere inside", () => {
     const dir = project();
     mkdirSync(join(dir, "state"));
     symlinkSync(join(dir, "state"), join(dir, "link"), "dir");
-    symlinkSync(join(dir, "state", "later.json"), join(dir, "out.json"));
     expect(problem(dir, "link/web-tops.yaml")).toBeUndefined();
-    expect(problem(dir, "out.json")).toBeUndefined();
+  });
+
+  it("refuses a link as the target, though what it names is not there", () => {
+    const dir = project();
+    mkdirSync(join(dir, "state"));
+    symlinkSync(join(dir, "state", "later.json"), join(dir, "out.json"));
+    expect(problem(dir, "out.json")).toBe("is a symbolic link");
   });
 
   it("ends on a loop of links, which lands on nothing protected", () => {
