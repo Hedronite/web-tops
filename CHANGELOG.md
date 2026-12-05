@@ -13,7 +13,9 @@ All notable changes to this project are listed here. The protocol version and th
 - **A write target must be a regular file or absent.** One that is itself a symbolic link is now refused on all three
   (`is a symbolic link`), where `report.path` and the baseline wrote through it before. That includes a link to a file
   that is not there yet, even inside the project, which was written through, or by the survivor ledger replaced.
-- All three write a new file under a random name and rename it over the target, so no write goes through a link.
+- All three write a new file under a random name and rename it over the target, so no write goes through a link or hard
+  link at the target's own name or at the temporary one. A parent folder swapped for a link after the check is still
+  followed; that needs a concurrent writer with write access to the project.
 - `webtops report` and `webtops survivors` read the report at `report.path` under the same rule, so they now refuse a
   path they read through before: one that is itself a symbolic link, one that a link leads out of the project, or a hard
   link to a protected file.

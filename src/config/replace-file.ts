@@ -3,9 +3,10 @@ import { closeSync, mkdirSync, openSync, renameSync, rmSync, writeFileSync } fro
 import { basename, dirname, join } from "node:path";
 
 /**
- * Puts `text` at `path` by writing a new file beside it and renaming that over it, so the write goes through no link
- * and into no file another name shares. The new file is opened exclusively under a name of its own: a link waiting at a
- * name someone could guess is never followed.
+ * Puts `text` at `path` by writing a new file beside it, opened exclusively under a random name, and renaming that over
+ * it, so no write goes through a link or hard link at the target's own name or at the temporary one. A parent folder
+ * swapped for a link after the caller's check is still followed; that needs a concurrent writer with write access to
+ * the project.
  */
 export function replaceFile(path: string, text: string, token: () => string = randomUUID): void {
   mkdirSync(dirname(path), { recursive: true });
