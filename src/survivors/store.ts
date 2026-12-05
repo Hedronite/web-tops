@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { isScalar, isSeq, parseDocument } from "yaml";
 import type { Document, YAMLMap } from "yaml";
+import { replaceFile } from "../config/replace-file.ts";
 import { keyString } from "./key.ts";
 import { LEDGER_VERSION, parseLedger } from "./ledger.ts";
 import { resolveLedgerPath } from "./path.ts";
@@ -109,18 +110,6 @@ export type Recorded =
   | { readonly ok: true; readonly replaced: boolean }
   | { readonly ok: false; readonly message: string };
 
-/** Writes next to the target and renames over it, so a failed write leaves the ledger as it was. */
-function writeAtomically(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const temporary = join(dirname(path), `.${basename(path)}.${String(process.pid)}.tmp`);
-  try {
-    writeFileSync(temporary, text, { flag: "w" });
-    renameSync(temporary, path);
-  } finally {
-    rmSync(temporary, { force: true });
-  }
-}
-
 const sameKey = (a: LedgerEntry, b: LedgerEntry): boolean => keyString(a.key) === keyString(b.key);
 
 /** The text the ledger holds after the entry is recorded. */
@@ -134,10 +123,13 @@ function nextText(
     : amended(text, entry, read.entries);
 }
 
+/** How the ledger's text reaches its path: beside it and renamed over it, so a failed write leaves it as it was. */
+type Write = (path: string, text: string) => void;
+
 /** The reason the file could not be written, or undefined once it is. */
-function tryWrite(path: string, text: string): string | undefined {
+function tryWrite(write: Write, path: string, text: string): string | undefined {
   try {
-    writeAtomically(path, text);
+    write(path, text);
     return undefined;
   } catch (error) {
     const why = error instanceof Error ? error.message : "unknown error";
@@ -145,19 +137,28 @@ function tryWrite(path: string, text: string): string | undefined {
   }
 }
 
+/** Every problem of a ledger that will not be added to, one after another. */
+const allProblems = (read: Extract<LedgerRead, { readonly ok: false }>): Recorded => ({
+  ok: false,
+  message: read.problems.map((found) => found.message).join("; "),
+});
+
 /**
  * Records one entry: adds it in sorted place, or replaces the entry that has the same key (reason, owner
  * and expiry change; the key never does). Nothing is written unless the ledger as it stands is valid and
  * the path is allowed; the other entries and the comments are kept. A write that fails is reported, and
  * leaves the ledger as it was.
  */
-export function recordEntry(directory: string, path: string, entry: LedgerEntry): Recorded {
-  const located = resolveLedgerPath(directory, path);
-  if (!located.ok) return { ok: false, message: located.message };
+export function recordEntry(
+  directory: string,
+  path: string,
+  entry: LedgerEntry,
+  write: Write = replaceFile,
+): Recorded {
+  // The reader refuses a path the ledger may not have, so a ledger that reads is one that may be written.
   const read = readLedger(directory, path);
-  if (!read.ok)
-    return { ok: false, message: read.problems.map((found) => found.message).join("; ") };
-  const failed = tryWrite(located.path, nextText(read, entry));
+  if (!read.ok) return allProblems(read);
+  const failed = tryWrite(write, resolve(directory, path), nextText(read, entry));
   if (failed !== undefined) return { ok: false, message: failed };
   return { ok: true, replaced: read.entries.some((other) => sameKey(other, entry)) };
 }

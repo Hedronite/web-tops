@@ -4,6 +4,16 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+### Where the kit writes is judged by where the path lands
+
+- `report.path`, the baseline and the survivor ledger are held to one rule. The path is followed through every link,
+  a dangling one included, and must land inside the project; an absolute path or a link that lands inside is allowed.
+  It must not be `web-tops.yaml`, `web-tops.lock` or `package.json`, by any name or as a hard link.
+- **A write target must be a regular file or absent.** One that is itself a symbolic link is now refused on all three
+  (`is a symbolic link`), where `report.path` and the baseline wrote through it before. A link whose target is not there
+  yet, inside the project, is still allowed and is replaced by the file.
+- All three write a new file under a random name and rename it over the target, so no write goes through a link.
+
 ### The test suite no longer loses its module cache
 
 - **Adopters:** if your tests link `node_modules` into a temporary project, that project shares Vitest's module cache

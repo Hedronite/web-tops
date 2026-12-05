@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, rmSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { formatText } from "../report/text.ts";
-import { realOf, resolveReportPath, writeReport } from "../report/write.ts";
+import { realOf, resolveReportPath, writeReport, type ReportPath } from "../report/write.ts";
 import { checkEnvironment, type Versions } from "./environment.ts";
 import { GATE_ROOTS, markedExec, overRunningGate } from "./nested.ts";
 import { parseGateArgs } from "./options.ts";
@@ -93,13 +93,24 @@ async function trackedPath(deps: GateDeps, path: string): Promise<string | undef
 }
 
 /** Config 2: the report path (inside the directory, not a protected or tracked file), then `--only`. */
+/**
+ * Where the run will write its report. Under a linked `.web-tops` it is not judged here: nothing is written there
+ * before the run refuses that link itself (exit 3), and a dry run writes nothing.
+ */
+function reportTarget(cwd: string, path: string): ReportPath {
+  const written = resolve(cwd, path);
+  return symlinkRefusal(cwd) !== undefined && written.startsWith(join(cwd, ".web-tops") + sep)
+    ? { ok: true, path: written }
+    : resolveReportPath(cwd, path);
+}
+
 async function resolveRun(
   options: GateOptions,
   config: GateConfig,
   io: Io,
   deps: GateDeps,
 ): Promise<Prepared | number> {
-  const target = resolveReportPath(deps.cwd, config.reportPath);
+  const target = reportTarget(deps.cwd, config.reportPath);
   if (!target.ok) {
     return fail(io, 2, [`web-tops.yaml /report/path: ${target.message}`]);
   }
