@@ -279,7 +279,6 @@ const NO_MOTION: MotionFacts = {
   runningAtEnd: false,
   unmatchedAllow: [],
   media: [],
-  activity: [],
 };
 /** The motion blocks the rig wrote, read through the guard so a mistyped block fails here first. */
 /** One verdict per motion block, each judged on its own cell. */
