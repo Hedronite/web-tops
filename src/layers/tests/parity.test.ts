@@ -167,6 +167,19 @@ describe.skipIf(insideStryker)("one run and a join of its shards agree on gates 
     ["a focused test", 'it.only("a", () => {});\nit("b", () => {});', "", "not-run"],
     ["a failing test with coverage.reportOnFailure", FAILING, ON_FAILURE, "pass"],
     ["a file that does not load", 'import "./nowhere.ts";', "", "not-run"],
+    // The rule's edges: Vitest counts failed tests and suites, not the run's own failure.
+    [
+      "a file's hook that throws after every test passed",
+      'import { afterAll } from "vitest";\nafterAll(() => { throw new Error("hook"); });\nit("a", () => {});',
+      "",
+      "not-run",
+    ],
+    [
+      "a rejection nothing handles",
+      'it("a", () => { void Promise.reject(new Error("later")); });',
+      "",
+      "pass",
+    ],
   ])(
     "%s",
     (_label, second, config, gate3) => {

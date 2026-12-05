@@ -4,6 +4,16 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+### Tests split across shards
+
+- `gate --shard i/n` now runs the shard's test files only, one `n`th of the suite chosen by the times in
+  `.web-tops/test-timings.json`, and skips coverage, CRAP, build output and the laws as `judged at the join`. The join
+  judges every layer, from `--join <dir>` for mutation and the new `--join-tests <dir>` for the tests: it lists the test
+  files itself, refuses on a missing, short, doubled or foreign partial, merges the blob reports, and fails without
+  `--join-tests`. A workflow that uses `--shard` must upload `.web-tops/out/tests/shard/` from each shard and pass
+  `--join-tests`, and its join job needs what a full gate needs. An unsharded `gate` is unchanged. With shuffling on, each
+  shard shuffles its own files only (`WEB_TOPS.md` sections 3.1, 6.4, 6.6, 11 and 12).
+
 ### Joins fail closed
 
 - The `gate` joins of this repo's CI were skipped when a shard failed. As matrix jobs they then reported neither

@@ -22,4 +22,23 @@ describe("webtops gate --join <dir> parsing and conflict checks", () => {
   ])("refuses %j: %s", (argv, error) => {
     expect(parseGateArgs(argv)).toEqual({ ok: false, error });
   });
+
+  it("takes --join-tests beside --join, once, with a directory", () => {
+    const both = parseGateArgs(["--join", "shards", "--join-tests=partials"]);
+    expect(both).toMatchObject({ ok: true, options: { join: "shards", joinTests: "partials" } });
+    const without = parseGateArgs(["--join", "shards"]);
+    expect(without.ok && "joinTests" in without.options).toBe(false);
+    expect(parseGateArgs(["--join-tests", "partials"])).toEqual({
+      ok: false,
+      error: "--join-tests needs --join",
+    });
+    expect(parseGateArgs(["--join", "s", "--join-tests"])).toEqual({
+      ok: false,
+      error: "--join-tests takes a directory",
+    });
+    expect(parseGateArgs(["--join", "s", "--join-tests", "a", "--join-tests", "b"])).toEqual({
+      ok: false,
+      error: "--join-tests is given once",
+    });
+  });
 });

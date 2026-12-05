@@ -6,7 +6,7 @@ import { join, relative } from "node:path";
 import type { RawFinding } from "../../report/findings.ts";
 import type { ExecResult, Layer, LayerContext, LayerResult } from "../../gate/types.ts";
 import { COVERAGE_INCLUDE, excludesOf } from "../coverage/scope.ts";
-import type { TestsKit } from "./modes.ts";
+import { runJoin, runShard, type TestsKit } from "./modes.ts";
 import {
   arrayOf,
   isRecord,
@@ -374,7 +374,7 @@ export function kitOf(ctx: LayerContext): TestsKit {
   };
 }
 
-async function run(ctx: LayerContext): Promise<LayerResult> {
+async function runWhole(ctx: LayerContext): Promise<LayerResult> {
   const directory = join(ctx.outDir, "tests");
   mkdirSync(directory, { recursive: true });
   const seed = seedFor(ctx);
@@ -395,6 +395,14 @@ async function run(ctx: LayerContext): Promise<LayerResult> {
     return failedResult(read.finding, seed);
   }
   return finish(directory, withRunFailure(judge(read.report, ctx.cwd), result), seed);
+}
+
+/** The whole suite in one run; under `--shard` this shard's files, and under `--join` the shards' results. */
+async function run(ctx: LayerContext): Promise<LayerResult> {
+  if (ctx.shard !== undefined) {
+    return runShard(ctx, kitOf(ctx), ctx.shard);
+  }
+  return ctx.joinDir === undefined ? runWhole(ctx) : runJoin(ctx, kitOf(ctx), ctx.testsJoinDir);
 }
 
 export const testsLayer: Layer = {
