@@ -143,8 +143,8 @@ and `node` come from `PATH`. `gate` exits 3 when Bun is below the §2 floor; `do
 `lock --verify` check Node against the lock's range (§10), and CI pins an exact Node inside it
 (§11). `gate` clears `.web-tops/out/` before the first layer, so no layer judges an earlier run's
 artifact. Because it does, a gate run is not started inside another over the same project: `gate`
-puts its project root, links resolved, in `WEBTOPS_GATE_ROOTS` for every process it starts, one
-root a line after any it was given, and a `gate` that finds its own root there, or is inside such a
+puts its project root, links resolved, in `WEBTOPS_GATE_ROOTS` for every process its layers start,
+one root a line after any it was given, and a `gate` that finds its own root there, or is inside such a
 root's `.web-tops/out/mutation/.stryker-tmp/` (the copies the mutation run works in), exits 2 before
 it reads the config or removes anything. A `--dry-run` removes nothing and runs; a gate over another
 project, such as a temporary one a test makes, runs. Each layer declares the artifacts it produces and the ones it consumes, writes

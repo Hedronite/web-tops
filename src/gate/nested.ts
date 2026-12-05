@@ -4,8 +4,8 @@ import type { Exec } from "./types.ts";
 
 /**
  * A gate run removes `.web-tops/out`, so a second run over the same project, started by a process of the first, would
- * delete what the first is reading (WEB_TOPS.md section 12). The gate names its project root to every process it starts,
- * and a run started over a named root is refused.
+ * delete what the first is reading (WEB_TOPS.md section 3.1). The gate names its project root to every process its
+ * layers start, and a run started over a named root is refused.
  */
 export const GATE_ROOTS = "WEBTOPS_GATE_ROOTS";
 
@@ -26,7 +26,7 @@ export function overRunningGate(cwd: string, env: Env): boolean {
   return rootsIn(env).some((outer) => isOver(own, outer));
 }
 
-/** `exec` that names the running gate's root to every process, whatever environment its caller gives. */
+/** `exec` that names the running gate's root to the process it starts, whatever environment its caller gives. */
 export function markedExec(exec: Exec, cwd: string, env: Env): Exec {
   const roots = [...rootsIn(env), realOf(cwd)].join("\n");
   return (command, args, options) =>

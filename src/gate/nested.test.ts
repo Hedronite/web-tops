@@ -15,7 +15,7 @@ import { memoryIo, parseReport, tempProject, type TempProject } from "./testkit.
 import { REAL_TOOL_TIMEOUT } from "./test-support-timeouts.ts";
 import type { Exec, ExecOptions } from "./types.ts";
 
-/** WEB_TOPS.md section 12: a gate run started by a process of a run over the same project is refused. */
+/** WEB_TOPS.md section 3.1: a gate run started by a process of a run over the same project is refused. */
 
 const root = resolve(import.meta.dirname, "../..");
 const projects: TempProject[] = [];
