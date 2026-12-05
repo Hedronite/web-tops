@@ -81,7 +81,7 @@ function leaveOutputs(dir: string): void {
 }
 
 const message = (argv: string): string =>
-  `webtops gate: refused "${argv}": it was started by a gate run over this project, whose .web-tops/out it would delete\n`;
+  `webtops gate: refused "${argv}": it was started by a gate run over this project (named in WEBTOPS_GATE_ROOTS), whose .web-tops/out it would delete\n`;
 
 const marked = (...roots: string[]) => ({ [GATE_ROOTS]: roots.join("\n") });
 
@@ -129,6 +129,10 @@ describe("the marker", () => {
     expect(overRunningGate(join(sandbox, "examples", "one"), env)).toBe(true);
     expect(overRunningGate(join(dir, "examples", "one"), env)).toBe(false);
     expect(overRunningGate(`${dir}-beside`, env)).toBe(false);
+    // A folder whose name only begins like the sandboxes' is not one of them.
+    const lookalike = join(dir, ".web-tops", "out", "mutation", ".stryker-tmpX", "sandbox-1");
+    mkdirSync(lookalike, { recursive: true });
+    expect(overRunningGate(lookalike, env)).toBe(false);
     expect(overRunningGate(join(dir, ".web-tops", "out", "mutation"), env)).toBe(false);
     expect(overRunningGate(join(dir, ".web-tops", "out", "mutation", "kept"), env)).toBe(false);
     expect(overRunningGate(project(), env)).toBe(false);

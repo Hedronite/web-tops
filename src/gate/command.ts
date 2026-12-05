@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { formatText } from "../report/text.ts";
 import { realOf, resolveReportPath, writeReport } from "../report/write.ts";
 import { checkEnvironment, type Versions } from "./environment.ts";
-import { markedExec, overRunningGate } from "./nested.ts";
+import { GATE_ROOTS, markedExec, overRunningGate } from "./nested.ts";
 import { parseGateArgs } from "./options.ts";
 import { describeRun, recordTools } from "./run-info.ts";
 import { planGate, runGate } from "./runner.ts";
@@ -194,7 +194,7 @@ function nestedRefusal(
 ): string | undefined {
   return options.dryRun || !overRunningGate(deps.cwd, deps.env)
     ? undefined
-    : `refused "${["gate", ...argv].join(" ")}": it was started by a gate run over this project, whose .web-tops/out it would delete`;
+    : `refused "${["gate", ...argv].join(" ")}": it was started by a gate run over this project (named in ${GATE_ROOTS}), whose .web-tops/out it would delete`;
 }
 
 /** `webtops gate`: usage 2, nested 2, policy 4, environment 3, config 2, then the run: 0 or 1 (WEB_TOPS.md section 12). */

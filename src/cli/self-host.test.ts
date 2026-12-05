@@ -268,7 +268,7 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
       "bun install --frozen-lockfile",
       "bun install --frozen-lockfile",
       "bunx playwright install --with-deps chromium",
-      "bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/4",
+      "bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/6",
     ]);
     const gateCommands = stepsOf("gate")
       .map((step) => get(step, "run"))
@@ -307,7 +307,7 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
     for (const action of used) expect(action).toEqual(matching(/^[\w./-]+@[0-9a-f]{40}$/));
   });
 
-  it("keeps each shard's report and test timings, in an artifact the join does not download", () => {
+  it("keeps each shard's report, test timings and Stryker report, in an artifact the join does not download", () => {
     const uploads = stepsOf("gate-shard").filter((step) =>
       String(get(step, "uses")).startsWith("actions/upload-artifact@"),
     );
@@ -316,7 +316,11 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
       String(at(timing, ["with", "path"]))
         .trim()
         .split("\n"),
-    ).toEqual([".web-tops/report.json", ".web-tops/out/tests/vitest.json"]);
+    ).toEqual([
+      ".web-tops/report.json",
+      ".web-tops/out/tests/vitest.json",
+      ".web-tops/out/mutation/mutation.json",
+    ]);
     expect(at(timing, ["with", "name"])).toBe(
       "gate-timing-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}",
     );
@@ -524,7 +528,7 @@ describe("G5a: the gate jobs run as a matrix over ubuntu and macOS", () => {
       expect(get(job(name), "runs-on")).toBe("${{ matrix.os }}");
       expect(at(job(name), ["strategy", "fail-fast"])).toBe(false);
     }
-    expect(at(job("gate-shard"), ["strategy", "matrix", "shard"])).toEqual([1, 2, 3, 4]);
+    expect(at(job("gate-shard"), ["strategy", "matrix", "shard"])).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it("keeps the join gate matrix purely over os, and its conditions are the ruled ones", () => {
