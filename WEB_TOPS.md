@@ -142,7 +142,12 @@ is `fail` (a tool error, §3.3), and the tool is not started. The runtimes are t
 and `node` come from `PATH`. `gate` exits 3 when Bun is below the §2 floor; `doctor` and
 `lock --verify` check Node against the lock's range (§10), and CI pins an exact Node inside it
 (§11). `gate` clears `.web-tops/out/` before the first layer, so no layer judges an earlier run's
-artifact. Each layer declares the artifacts it produces and the ones it consumes, writes
+artifact. Because it does, a gate run is not started inside another over the same project: `gate`
+puts its project root, links resolved, in `WEBTOPS_GATE_ROOTS` for every process it starts, one
+root a line after any it was given, and a `gate` that finds its own root there, or is inside such a
+root's `.web-tops/out/mutation/.stryker-tmp/` (the copies the mutation run works in), exits 2 before
+it reads the config or removes anything. A `--dry-run` removes nothing and runs; a gate over another
+project, such as a temporary one a test makes, runs. Each layer declares the artifacts it produces and the ones it consumes, writes
 them under `.web-tops/out/<layer>/`, and lists them in the report's `artifacts`; gate 3 consumes
 the LCOV gate 2 produced. A layer whose input is missing because its producer failed or did not
 run is `not-run` with reason `input <artifact> missing: <layer> <verdict>`. A layer whose input
@@ -445,7 +450,7 @@ banned shortcuts, `!` and `as`, cheaper than handling the case. The profile key
   with it. The kit's own gate runs 4 shards with a 30-minute per-shard budget under a 45-minute job limit. A run that passes the budget is stopped, with the
   processes it started, and the layer is `not-evaluated`, with the budget in the reason: a stopped run writes no
   report, so it names no count of mutants judged. A run cut short is never a pass.
-- **Sharding.** Large suites may split the tests layer and mutation across up to 4 shards (`--shard i/n`, 4 by default in the kit's workflow) and unify them with `--join <dir> --join-tests <dir>`:
+- **Sharding.** Large suites may split the tests layer and mutation across up to 6 shards (`--shard i/n`; the kit's workflow runs 4) and unify them with `--join <dir> --join-tests <dir>`:
   - `shardOf(entries, i, n)` splits the snapped `mutate` entries (`file:start-end`) deterministically by line weight, heaviest first on the lightest shard, never cutting a scored unit so survivor `occurrence` keys match an unsharded run.
   - Under `--shard i/n`, hygiene runs in full, gate 2 runs the shard's test files (below), layer 5 runs Stryker only on shard `i`, and every other layer is skipped as `judged at the join`. Layer 5 writes `.web-tops/out/mutation/partial.json` carrying `shard`, `shards`, `base`, canonical `entriesHash`, status counts, raw survivors, and timeout/starvation/vacuous state. Per-shard runs never write `.web-tops/baseline.json` or `.web-tops/survivors.yaml` and do not judge per-shard survivors against `unexplained_survivors_max` alone.
   - **Tests by file.** Each test file Vitest lists for the project runs in exactly one shard. Files with a time in `.web-tops/test-timings.json` (`{ "seconds": { "<file>": <seconds> } }`, committed) go out longest first, each to the shard with the least time so far, a file counting its seconds and 1.5 more for loading it; a file with none is placed by a hash of its path. The manifest decides only balance, never a verdict. A shard keeps `.web-tops/out/tests/shard/`: its Vitest blob report, the files it was given and ran, its findings and its seed. A shard fails on a failing, skipped, todo or focused test as one run does.
@@ -1172,7 +1177,7 @@ required checks are only missing, with nothing red to say why. Every join has ex
 |---|---|
 | `init --class <c>` | Writes the drop-in set (§4). Refuses to overwrite without `--force` |
 | `check` | Validates `web-tops.yaml` against the JSON Schema, plus semantic checks: the protocol id lies in the range this `webtops` supports (the schema does not pin it to one constant), class has a profile, `crap.cap ≥ 1`, `ts-library` keeps `unexplained_survivors_max = 0`, `advisory` has an `exemption` whose `until` has not passed (UTC, through that day; §9), under `ratchet` the baseline exists, is clean and is no looser than the merge base's copy (§6.7), under `hard` no gate or step the class maps at tier 1 or below is off except `crap`, `mutation`, build output and `laws` (§9), and no coverage floor below, nor CRAP cap or survivors limit above, the class profile's (§5.2), `skip_private` only for a `"private": true` package |
-| `gate` | Runs enabled layers at or below `--max-tier` (default 1). `--base`, `--keep-going`, `--json`, `--all` (judge every function, not the diff's), `--only <layer>`, `--shard i/n` (run hygiene, shard `i`'s test files and shard `i`'s mutants, §6.4; the other layers wait for the join), `--join <dir>` (recursively collects all `*.json` under `<dir>`, so pass a dedicated directory such as `.web-tops/out/shards`; unifies shard partials and judges ledger once), `--join-tests <dir>` (with `--join`: the shards' test folders, one directory each), `--dry-run` (refused in CI) |
+| `gate` | Runs enabled layers at or below `--max-tier` (default 1). `--base`, `--keep-going`, `--json`, `--all` (judge every function, not the diff's), `--only <layer>`, `--shard i/n` (run hygiene, shard `i`'s test files and shard `i`'s mutants, §6.4; the other layers wait for the join), `--join <dir>` (recursively collects all `*.json` under `<dir>`, so pass a dedicated directory such as `.web-tops/out/shards`; unifies shard partials and judges ledger once), `--join-tests <dir>` (with `--join`: the shards' test folders, one directory each), `--dry-run` (refused in CI). Refused with exit 2 when started by a gate run over the same project, unless `--dry-run` (§3.1) |
 | `baseline` | Writes `.web-tops/baseline.json` from the last report, after a passing run made at `HEAD` on a clean tree; the only writer. Refused under `hard`, and for a result looser than the baseline already there |
 | `laws [list \| explain W-NN \| sync]` | The law catalog (§8.3): `list [--class <c>] [--required] [--json]`, one law explained, and §8.2 regenerated from the files (`sync --check` fails on drift) |
 | `report [--format text \| json]` | Renders the last report |

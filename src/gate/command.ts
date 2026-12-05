@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { formatText } from "../report/text.ts";
 import { realOf, resolveReportPath, writeReport } from "../report/write.ts";
 import { checkEnvironment, type Versions } from "./environment.ts";
+import { markedExec, overRunningGate } from "./nested.ts";
 import { parseGateArgs } from "./options.ts";
 import { describeRun, recordTools } from "./run-info.ts";
 import { planGate, runGate } from "./runner.ts";
@@ -159,7 +160,7 @@ async function execute(prepared: Prepared, io: Io, deps: GateDeps): Promise<numb
   }
   const outDir = prepareOutDir(deps.cwd, prepared.options.join);
   rmSync(prepared.reportPath, { force: true });
-  const tools = recordTools(deps.exec);
+  const tools = recordTools(markedExec(deps.exec, deps.cwd, deps.env));
   const report = await runGate({
     layers: prepared.layers,
     config: prepared.config,
@@ -185,7 +186,18 @@ async function conclude(prepared: Prepared, io: Io, deps: GateDeps): Promise<num
   return execute(prepared, io, deps);
 }
 
-/** `webtops gate`: usage 2, policy 4, environment 3, config 2, then the run: 0 or 1 (WEB_TOPS.md section 12). */
+/** Why this run may not start: it would delete the outputs of a run that started it. A dry run removes nothing. */
+function nestedRefusal(
+  argv: readonly string[],
+  options: GateOptions,
+  deps: GateDeps,
+): string | undefined {
+  return options.dryRun || !overRunningGate(deps.cwd, deps.env)
+    ? undefined
+    : `refused "${["gate", ...argv].join(" ")}": it was started by a gate run over this project, whose .web-tops/out it would delete`;
+}
+
+/** `webtops gate`: usage 2, nested 2, policy 4, environment 3, config 2, then the run: 0 or 1 (WEB_TOPS.md section 12). */
 export async function gateCommand(
   argv: readonly string[],
   io: Io,
@@ -194,6 +206,10 @@ export async function gateCommand(
   const parsed = parseGateArgs(argv);
   if (!parsed.ok) {
     return fail(io, 2, [parsed.error]);
+  }
+  const nested = nestedRefusal(argv, parsed.options, deps);
+  if (nested !== undefined) {
+    return fail(io, 2, [nested]);
   }
   const prepared = await prepare(parsed.options, io, deps);
   return typeof prepared === "number" ? prepared : conclude(prepared, io, deps);
