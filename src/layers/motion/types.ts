@@ -79,8 +79,8 @@ export interface MotionFacts {
   readonly unmatchedAllow?: readonly string[];
   /** The canvas and video elements watched, each with its frames compared. */
   readonly media: readonly MotionMedia[];
-  /** What went on into the last four steps, whether or not a sample showed it. */
-  readonly activity: readonly MotionActivity[];
+  /** What went on into the last four steps, whether or not a sample showed it; the rig writes it on every window. */
+  readonly activity?: readonly MotionActivity[];
   /** The error the window threw, when it could not finish: a failure is never read as a still page. */
   readonly motionFailed?: string;
 }

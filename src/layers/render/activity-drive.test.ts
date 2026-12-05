@@ -524,7 +524,8 @@ async function drive(
   });
   expect(run.code, run.stderr).toBe(0);
   const parsed: unknown = JSON.parse(readFileSync(report, "utf8"));
-  if (!isReport(parsed)) throw new Error("the report is not the rig's");
+  if (!isReport(parsed))
+    throw new Error(`the report is not the rig's: ${JSON.stringify(parsed).slice(0, 900)}`);
   return parsed.cells;
 }
 

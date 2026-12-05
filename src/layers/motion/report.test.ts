@@ -91,11 +91,12 @@ describe("the motion report guard", () => {
       "pageChanged",
       "samples",
       "regions",
-      "activity",
     ]) {
       expect(isReport(cell(without(key))), key).toBe(false);
     }
     expect(isReport(cell({ ...facts, pageChanged: "yes" }))).toBe(false);
+    expect(isReport(cell(without("activity")))).toBe(true);
+    expect(isReport(cell({ ...facts, activity: "none" }))).toBe(false);
     for (const one of [
       7,
       { selector: "a" },
