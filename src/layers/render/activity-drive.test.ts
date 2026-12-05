@@ -512,7 +512,7 @@ async function drive(
     reducedMotion: true,
   }));
   // A page whose layout never holds still settles at the timeout; its motion window is read all the same.
-  const settle = { quietMs: 200, stableSamples: 2, sampleMs: 50, timeoutMs: 2500 };
+  const settle = { quietMs: 200, stableSamples: 2, sampleMs: 50, timeoutMs: 1500 };
   const request = writeRequest(context, {
     ...driverRequest(context, origin, cells, settle, report),
     motionAllow,
@@ -554,10 +554,12 @@ function misread(
 const wrong = (plants: readonly Plant[], cells: readonly MotionCell[]): readonly string[] =>
   plants.flatMap((plant, at) => misread(plant, cells[at]));
 
-/** Each batch is one rig run. They run two at a time: more browsers than that starve a hosted runner. */
+/** Each batch is one rig run. They run four at a time, as the driver's own tests do. */
 const BATCHES: Readonly<Record<string, () => Promise<readonly string[]>>> = {
   canvases: async () => wrong(CANVAS_PLANTS, await drive(CANVAS_PLANTS)),
-  document: async () => wrong(DOCUMENT_PLANTS, await drive(DOCUMENT_PLANTS)),
+  document: async () =>
+    wrong(DOCUMENT_PLANTS.slice(0, 10), await drive(DOCUMENT_PLANTS.slice(0, 10))),
+  styles: async () => wrong(DOCUMENT_PLANTS.slice(10), await drive(DOCUMENT_PLANTS.slice(10))),
   media: async () => wrong(MEDIA_PLANTS, await drive(MEDIA_PLANTS)),
   data: async () => wrong(DATA_PLANTS, await drive(DATA_PLANTS)),
   allow: async () =>
@@ -566,17 +568,16 @@ const BATCHES: Readonly<Record<string, () => Promise<readonly string[]>>> = {
   webgpu: async () =>
     wrong(WEBGPU_PLANTS, await drive(WEBGPU_PLANTS, [], "--enable-unsafe-webgpu")),
 };
-const PAIRS = [
-  ["document", "canvases"],
-  ["media", "data"],
-  ["allow", "webgpu"],
+const TOGETHER = [
+  ["document", "styles", "canvases", "allow"],
+  ["media", "data", "webgpu"],
 ] as const;
 
 async function readAll(): Promise<ReadonlyMap<string, readonly string[]>> {
   const found = new Map<string, readonly string[]>();
-  for (const pair of PAIRS) {
+  for (const group of TOGETHER) {
     const read = await Promise.all(
-      pair.map(async (name) => [name, await BATCHES[name]?.()] as const),
+      group.map(async (name) => [name, await BATCHES[name]?.()] as const),
     );
     for (const [name, wrongs] of read) found.set(name, wrongs ?? ["no such batch"]);
   }
@@ -591,7 +592,8 @@ describe.skipIf(insideStryker)("W-43 reads what went on, seen or not", () => {
   };
 
   it.each([
-    ["document", "every way the document and its styles change"],
+    ["document", "changes of the document"],
+    ["styles", "style sheets, scrolling, selection, SVG animation and what stays still"],
     ["canvases", "every kind of canvas, drawn in the page, by a worker or out of it"],
     ["media", "images, frames and the caret"],
     ["data", "data attributes, by whether a style sheet names them"],
