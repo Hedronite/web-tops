@@ -4,6 +4,13 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+### The kit gates itself in six shards
+
+- This repo's CI runs six gate shards on each system (was four), and each shard's timing artifact now holds
+  Stryker's `mutation.json` beside the report and the test timings (`WEB_TOPS.md` sections 6.4 and 11).
+- The refusal of a nested `gate` now names `WEBTOPS_GATE_ROOTS`, so a run refused because of a leftover value shows
+  where it comes from.
+
 ### A gate inside a gate is refused, and up to six shards
 
 - A `gate` started by a process of another `gate` run over the same project now exits 2 before it touches anything,

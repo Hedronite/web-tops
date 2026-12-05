@@ -1,4 +1,4 @@
-# The kit gates itself with 2-shard mutation (WEB_TOPS.md sections 6.4 and 11), preserving the
+# The kit gates itself in six shards (WEB_TOPS.md sections 6.4 and 11), preserving the
 # required `gate (ubuntu-latest)` and `gate (macos-latest)` check contexts via the join job.
 name: web-tops
 
@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -41,12 +41,12 @@ jobs:
         working-directory: examples/web-app
       # Browser tests need the Chromium of the pinned Playwright. `--with-deps` adds its system libraries on Linux.
       - run: bunx playwright install --with-deps chromium
-      - run: bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/4
+      - run: bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/6
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-partial-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}
           path: .web-tops/out/mutation/partial.json
-      # Where the shard's time went: per-layer durations and per-test timings. Kept apart from the partial, because
+      # Where the shard's time went: per-layer durations, per-test timings and Stryker's report. Kept apart from the partial, because
       # the join reads every JSON file it downloads. A failed shard is the one whose timings are wanted, so this step
       # alone also runs after a failure, and warns rather than fails when a file was never written.
       - if: ${{ !cancelled() }}
@@ -56,6 +56,7 @@ jobs:
           path: |
             .web-tops/report.json
             .web-tops/out/tests/vitest.json
+            .web-tops/out/mutation/mutation.json
           if-no-files-found: warn
       # The shard's test results: which files it was given and ran, its findings, and Vitest's blob report.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
