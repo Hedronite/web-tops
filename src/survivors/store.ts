@@ -97,7 +97,8 @@ const fresh = (entry: LedgerEntry): string => {
 
 /** The existing text with the entry added in its place, or put over the entry that has its key. */
 function amended(text: string, entry: LedgerEntry, existing: readonly LedgerEntry[]): string {
-  const doc = parseDocument(text, { uniqueKeys: true, merge: false });
+  // The reader has parsed this text; the library's defaults, keys once each and no merging, are what it holds too.
+  const doc = parseDocument(text);
   const list = doc.get("survivors", true);
   const at = existing.findIndex((other) => keyString(other.key) === keyString(entry.key));
   if (!isSeq(list) || list.items.length === 0) doc.set("survivors", blockList(doc, [entry]));

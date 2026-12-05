@@ -97,7 +97,7 @@ async function trackedPath(deps: GateDeps, path: string): Promise<string | undef
  * Where the run will write its report. Under a linked `.web-tops` it is not judged here: nothing is written there
  * before the run refuses that link itself (exit 3), and a dry run writes nothing.
  */
-function reportTarget(cwd: string, path: string): ReportPath {
+export function reportTarget(cwd: string, path: string): ReportPath {
   const written = resolve(cwd, path);
   return symlinkRefusal(cwd) !== undefined && written.startsWith(join(cwd, ".web-tops") + sep)
     ? { ok: true, path: written }

@@ -1,16 +1,36 @@
 import { lstatSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { madeDirs, put, tempDir } from "../init/test-support.ts";
+import { parseLedger } from "./ledger.ts";
 import { recordEntry } from "./store.ts";
 import { CLAMP_KEY, entry } from "./test-support.ts";
+
+/**
+ * What `recordEntry` writes, and how. The parser is mocked: these tests are about the text written and the way it
+ * reaches the file, on real files. `store.test.ts` drives the same function through the real parser.
+ */
+vi.mock("./ledger.ts", () => ({ LEDGER_VERSION: 1, parseLedger: vi.fn() }));
 
 afterAll(() => {
   for (const dir of madeDirs()) rmSync(dir, { recursive: true, force: true });
 });
 
+beforeEach(() => {
+  vi.mocked(parseLedger).mockReturnValue({ ok: true, entries: [] });
+});
+
 const PATH = ".web-tops/survivors.yaml";
 const text = (dir: string): string => readFileSync(join(dir, PATH), "utf8");
+
+const HEADER = [
+  "# .web-tops/survivors.yaml: mutants a test does not kill and a person has accepted (WEB_TOPS.md 6.4).",
+  "# An entry is keyed by file, function, mutator, original, replacement and occurrence, never by a line.",
+  "# `original` is the exact source text the mutator replaced, as written, so editing that text makes a",
+  "# new key and the old entry stops matching. Add entries with `webtops survivors explain`; every entry",
+  "# needs a reason and an owner, and may carry `expires` (YYYY-MM-DD, UTC, valid through that day).",
+  "",
+].join("\n");
 
 /** What `recordEntry` writes into a project whose ledger holds `before`; undefined for none. */
 function recorded(before: string | undefined): string {
@@ -21,6 +41,10 @@ function recorded(before: string | undefined): string {
 }
 
 describe("the text the ledger is given", () => {
+  it("starts a new ledger with the whole header", () => {
+    expect(recorded(undefined).startsWith(HEADER)).toBe(true);
+  });
+
   it.each([
     ["a new ledger", undefined],
     ["an empty list", "version: 1\nsurvivors: []\n"],
@@ -37,9 +61,19 @@ describe("the text the ledger is given", () => {
 
   it("names every problem of a ledger it will not add to, one after another", () => {
     const dir = tempDir();
-    put(dir, PATH, "version: 1\nsurvivors:\n  - owner: o\n  - owner: p\n");
-    const made = recordEntry(dir, PATH, entry(CLAMP_KEY));
-    expect(made.ok ? "" : made.message).toContain("file is missing; function is missing; ");
+    put(dir, PATH, "version: 1\n");
+    vi.mocked(parseLedger).mockReturnValue({
+      ok: false,
+      problems: [
+        { pointer: "/a", message: "first" },
+        { pointer: "/b", message: "second" },
+      ],
+    });
+    expect(recordEntry(dir, PATH, entry(CLAMP_KEY))).toEqual({
+      ok: false,
+      message: "first; second",
+    });
+    expect(text(dir)).toBe("version: 1\n");
   });
 
   /** What a writer that fails does: throws an Error, or as some code does, something that is not one. */

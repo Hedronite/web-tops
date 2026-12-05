@@ -1,6 +1,8 @@
 import {
+  closeSync,
   linkSync,
   lstatSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -69,6 +71,20 @@ describe("a write that replaces a file goes through no link", () => {
       "old\n",
     ]);
     expect(lstatSync(waiting).isSymbolicLink()).toBe(true);
+  });
+
+  it("leaves no file open", () => {
+    const dir = tempDir();
+    put(dir, "probe", "x\n");
+    // A descriptor is the lowest one free, so files left open push the next one up.
+    const next = (): number => {
+      const handle = openSync(join(dir, "probe"), "r");
+      closeSync(handle);
+      return handle;
+    };
+    const before = next();
+    for (let at = 0; at < 20; at += 1) replaceFile(join(dir, "out.json"), "new\n");
+    expect(next() - before).toBeLessThan(20);
   });
 
   it("removes its own new file when the rename fails", () => {

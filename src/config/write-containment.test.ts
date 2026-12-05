@@ -166,6 +166,15 @@ describe.each(TARGETS)("%s", (_target, outside, refusal) => {
     expect(untouched(at)).toEqual(before);
   });
 
+  // The one case where a path written outside is also, by name, a protected file: its link's far end.
+  it("says a path written outside is outside, even at a protected file's far end", async () => {
+    const at = place();
+    put(at.out, "config.yaml", CONFIG);
+    rmSync(join(at.dir, "web-tops.yaml"));
+    symlinkSync(join(at.out, "config.yaml"), join(at.dir, "web-tops.yaml"));
+    expect(await refusal(at.dir, join(at.out, "config.yaml"))).toContain(outside);
+  });
+
   it.each(ALLOWED)("allows %s", async (_plant, arrange) => {
     const at = place();
     expect(await refusal(at.dir, arrange(at))).toBe("");
