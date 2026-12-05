@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { get, keys } from "../config/test-support.ts";
@@ -180,5 +181,125 @@ describe("the examples workflow's conditions let nothing be skipped or forgiven"
   ])("goes red when %s", (_plant, from, to, faults) => {
     expect(text().split(from)).toHaveLength(2);
     expect(conditionFaults(parse(text().replace(from, () => to)))).toEqual(faults);
+  });
+});
+
+const GATE = "bun ../../src/cli/main.ts gate --max-tier 1";
+const gateStep = (example: string): unknown => ({
+  if: SHARD_ONE,
+  run: GATE,
+  "working-directory": `examples/${example}`,
+});
+
+/** The two steps that gate the green examples are these, each whole: nothing in or beside its run forgives a failure. */
+const gateFaults = (flow: unknown): string[] =>
+  isDeepStrictEqual(
+    stepsOf(flow, "examples-shard").filter((step) =>
+      String(get(step, "run")).includes("main.ts gate"),
+    ),
+    [gateStep("astro-site"), gateStep("web-app")],
+  )
+    ? []
+    : ["examples-shard: the green examples' two gate steps are as written"];
+
+const SYSTEMS = ["ubuntu-latest", "macos-latest"];
+const SHARDS = [1, 2];
+const sorted = (value: unknown): string[] => [...keys(value)].sort();
+const shardMatrix = (flow: unknown): unknown =>
+  get(get(jobOf(flow, "examples-shard"), "strategy"), "matrix");
+
+/** An include may add plants to a leg that is there, never make one or replace one. */
+const addsOnly = (entry: unknown): boolean =>
+  isDeepStrictEqual(sorted(entry), ["plants", "shard"]) &&
+  SHARDS.some((shard) => shard === get(entry, "shard"));
+
+const keyFaults = (flow: unknown): string[] =>
+  isDeepStrictEqual(sorted(shardMatrix(flow)), ["include", "os", "shard"])
+    ? []
+    : ["examples-shard: the matrix is os, shard and include alone"];
+
+const listFaults = (flow: unknown): string[] =>
+  isDeepStrictEqual(
+    [get(shardMatrix(flow), "os"), get(shardMatrix(flow), "shard")],
+    [SYSTEMS, SHARDS],
+  )
+    ? []
+    : ["examples-shard: both systems and both shards"];
+
+const includeFaults = (flow: unknown): string[] =>
+  items(get(shardMatrix(flow), "include")).every(addsOnly)
+    ? []
+    : ["examples-shard: an include adds plants to a listed shard and nothing else"];
+
+/** The legs are every system with every shard: nothing excluded, narrowed, or made by an include. */
+const legFaults = (flow: unknown): string[] => [
+  ...keyFaults(flow),
+  ...listFaults(flow),
+  ...includeFaults(flow),
+];
+
+describe("the examples workflow's gates and legs are pinned", () => {
+  const text = (): string => read(".github/workflows/web-tops-examples.yml");
+  const faults = (flow: unknown): string[] => [...gateFaults(flow), ...legFaults(flow)];
+  const GATES = ["examples-shard: the green examples' two gate steps are as written"];
+  const KEYS = ["examples-shard: the matrix is os, shard and include alone"];
+  const LISTS = ["examples-shard: both systems and both shards"];
+  const INCLUDES = ["examples-shard: an include adds plants to a listed shard and nothing else"];
+  const runOf = (example: string): string =>
+    `        run: ${GATE}\n        working-directory: examples/${example}\n`;
+  const forgiven = (example: string, run: string): readonly [string, string] => [
+    runOf(example),
+    `        run: ${run}\n        working-directory: examples/${example}\n`,
+  ];
+  const block = (lines: readonly string[]): string =>
+    `|\n${lines.map((line) => `          ${line}`).join("\n")}`;
+
+  it("hold in the workflow as it is", () => {
+    expect(faults(workflow())).toEqual([]);
+  });
+
+  describe.each(["astro-site", "web-app"])("the %s gate step", (example) => {
+    it.each([
+      ["|| true", `${GATE} || true`],
+      ["; exit 0", `${GATE}; exit 0`],
+      ["set +e", block(["set +e", GATE])],
+      ["a trailing comment", block([`${GATE} # forgiven`])],
+      ["a second line", block([GATE, "true"])],
+    ])("goes red with %s", (_form, run) => {
+      const [from, to] = forgiven(example, run);
+      expect(text().split(from)).toHaveLength(2);
+      expect(faults(parse(text().replace(from, () => to)))).toEqual(GATES);
+    });
+  });
+
+  it.each([
+    [
+      "an exclude drops a leg",
+      "        include:\n",
+      "        exclude:\n          - os: macos-latest\n            shard: 2\n        include:\n",
+      KEYS,
+    ],
+    [
+      "an include carries an os",
+      "          - shard: 2\n",
+      "          - shard: 2\n            os: ubuntu-latest\n",
+      INCLUDES,
+    ],
+    [
+      "an include makes a new shard",
+      "        include:\n",
+      "        include:\n          - shard: 3\n            plants: w20-invalid-html\n",
+      INCLUDES,
+    ],
+    [
+      "a system is dropped",
+      "        os: [ubuntu-latest, macos-latest]\n        shard: [1, 2]\n",
+      "        os: [ubuntu-latest]\n        shard: [1, 2]\n",
+      LISTS,
+    ],
+    ["a shard is dropped", "        shard: [1, 2]\n", "        shard: [1]\n", [...LISTS]],
+  ])("goes red when %s", (_plant, from, to, expected) => {
+    expect(text().split(from)).toHaveLength(2);
+    expect(faults(parse(text().replace(from, () => to)))).toEqual(expected);
   });
 });

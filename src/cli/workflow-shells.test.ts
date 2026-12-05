@@ -1,0 +1,183 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
+import { get, keys } from "../config/test-support.ts";
+
+/**
+ * A workflow's `run:` text means what it says only under the shell, directory and environment it is written for. A
+ * default shell such as `bash -c "source {0} || true"`, a `BASH_ENV` file holding `trap "exit 0" EXIT`, or a `PATH`
+ * that finds another `bun` forgives steps while every rule that reads them still holds. So in every workflow:
+ *
+ * - no `defaults.run` sets a shell or a working directory, and no step names its own shell;
+ * - no `env` carries `BASH_ENV`, `ENV`, `PATH` or `ACTIONS_ALLOW_UNSECURE_COMMANDS`;
+ * - `defaults`, `defaults.run` and `env` are written as maps, so their keys can be read;
+ * - no run's text names `GITHUB_ENV`, `GITHUB_PATH`, `BASH_ENV`, `::add-path::` or `::set-env`.
+ *
+ * A workflow that comes to need one of these is listed here with the reason; none does today. The rules read the
+ * workflow's own text. Other spellings of the same writes, and what a called script or action does, are not seen.
+ */
+
+const root = resolve(import.meta.dirname, "../..");
+const FOLDER = ".github/workflows";
+const FILES = readdirSync(join(root, FOLDER)).filter((name) => /\.ya?ml$/u.test(name));
+const read = (name: string): string => readFileSync(join(root, FOLDER, name), "utf8");
+
+const DEFAULTS = "defaults are maps, with no shell or working-directory";
+const WORKFLOW = `workflow: ${DEFAULTS}`;
+const jobDefault = (name: string): string => `${name}: ${DEFAULTS}`;
+const ownShell = (name: string): string => `${name}: no step names its own shell`;
+const named = (name: string): string =>
+  `${name}: no run names the runner's env or path file, or the commands that set them`;
+const REFUSED = ["BASH_ENV", "ENV", "PATH", "ACTIONS_ALLOW_UNSECURE_COMMANDS"];
+const STARTUP = `env: none of ${REFUSED.join(", ")}`;
+const UNREAD = "env: every env is written as a map";
+
+/** Written, and not as a map: an expression, say, whose keys cannot be read here. */
+const unmapped = (value: unknown): boolean =>
+  value !== undefined && Object.prototype.toString.call(value) !== "[object Object]";
+
+const defaulted = (owner: unknown): boolean => {
+  const defaults = get(owner, "defaults");
+  const run = get(defaults, "run");
+  return (
+    unmapped(defaults) ||
+    unmapped(run) ||
+    keys(run).some((key) => key === "shell" || key === "working-directory")
+  );
+};
+
+const steps = (job: unknown): unknown[] => {
+  const list = get(job, "steps");
+  return keys(list).map((index) => get(list, index));
+};
+
+/** A run whose text names one of these can change how a later step runs. */
+const namesRunner = (step: unknown): boolean =>
+  /GITHUB_ENV|GITHUB_PATH|BASH_ENV|::add-path::|::set-env/u.test(String(get(step, "run")));
+
+const jobFaults = (name: string, job: unknown): string[] => [
+  ...(defaulted(job) ? [jobDefault(name)] : []),
+  ...(steps(job).some((step) => keys(step).includes("shell")) ? [ownShell(name)] : []),
+  ...(steps(job).some(namesRunner) ? [named(name)] : []),
+];
+
+/** Every value under a key named `env`, at any depth. */
+const envs = (value: unknown): unknown[] =>
+  keys(value).flatMap((key) => [
+    ...(key === "env" ? [get(value, key)] : []),
+    ...envs(get(value, key)),
+  ]);
+
+const envFaults = (flow: unknown): string[] => [
+  ...(envs(flow).some((env) => keys(env).some((key) => REFUSED.includes(key))) ? [STARTUP] : []),
+  ...(envs(flow).some(unmapped) ? [UNREAD] : []),
+];
+
+const shellFaults = (flow: unknown): string[] => [
+  ...(defaulted(flow) ? [WORKFLOW] : []),
+  ...keys(get(flow, "jobs")).flatMap((name) => jobFaults(name, get(get(flow, "jobs"), name))),
+  ...envFaults(flow),
+];
+
+type Edit = readonly [from: string, to: string];
+type Plant = readonly [file: string, name: string, edit: Edit, fault: string];
+
+const FORGIVING = 'shell: bash -c "source {0} || true"';
+const INSTALL = "      - run: bunx playwright install --with-deps chromium\n";
+const atWorkflow = (block: string): Edit => ["jobs:\n", `${block}jobs:\n`];
+const atJob = (job: string, block: string): Edit => [`  ${job}:\n`, `  ${job}:\n${block}`];
+const defaultsAt = (line: string): string => `defaults:\n  run:\n    ${line}\n`;
+const jobDefaultsAt = (line: string): string => `    defaults:\n      run:\n        ${line}\n`;
+const shellOn = (run: string): Edit => [
+  `      - run: ${run}`,
+  `      - shell: bash {0}\n        run: ${run}`,
+];
+const before = (step: string): Edit => [INSTALL, `${step}${INSTALL}`];
+
+/** The same plants in a workflow, given its two jobs and the step that does its work. */
+const plants = (
+  file: string,
+  shard: string,
+  last: string,
+  [work, workRun]: readonly [string, string],
+): readonly Plant[] => [
+  [file, "a default shell", atWorkflow(defaultsAt(FORGIVING)), WORKFLOW],
+  [file, "one on the shard job", atJob(shard, jobDefaultsAt(FORGIVING)), jobDefault(shard)],
+  [file, "one on the join", atJob(last, jobDefaultsAt(FORGIVING)), jobDefault(last)],
+  [file, "a default directory", atWorkflow(defaultsAt("working-directory: src")), WORKFLOW],
+  [file, `a shell on the ${work} step`, shellOn(workRun), ownShell(shard)],
+  [file, "a shell on an install step", shellOn("bunx playwright install"), ownShell(shard)],
+  [file, "BASH_ENV for the workflow", atWorkflow("env:\n  BASH_ENV: trap.sh\n"), STARTUP],
+  [file, "BASH_ENV for a job", atJob(last, "    env:\n      BASH_ENV: trap.sh\n"), STARTUP],
+  [
+    file,
+    "BASH_ENV for a step",
+    [INSTALL, `      - env:\n          BASH_ENV: trap.sh\n        ${INSTALL.slice(8)}`],
+    STARTUP,
+  ],
+  [file, "ENV for a job", atJob(shard, "    env:\n      ENV: trap.sh\n"), STARTUP],
+  [file, "an env no one can read", atJob(shard, "    env: ${{ fromJSON(vars.E) }}\n"), UNREAD],
+  [
+    file,
+    "a run that names the env file",
+    before('      - run: echo "BASH_ENV=trap.sh" >> "$GITHUB_ENV"\n'),
+    named(shard),
+  ],
+  [
+    file,
+    "a run that names the path file",
+    before('      - run: echo "$PWD/bin" >> "$GITHUB_PATH"\n'),
+    named(shard),
+  ],
+  [file, "PATH for the workflow", atWorkflow("env:\n  PATH: fakebin\n"), STARTUP],
+  [file, "PATH for a job", atJob(shard, "    env:\n      PATH: fakebin\n"), STARTUP],
+  [
+    file,
+    "the switch that lets a run set env by printing",
+    atJob(shard, "    env:\n      ACTIONS_ALLOW_UNSECURE_COMMANDS: true\n"),
+    STARTUP,
+  ],
+  [
+    file,
+    "a run that adds to the path by printing",
+    before('      - run: echo "::add-path::$PWD/bin"\n'),
+    named(shard),
+  ],
+  [
+    file,
+    "a run that sets env by printing",
+    before('      - run: echo "::set-env name=CI::false"\n'),
+    named(shard),
+  ],
+  [file, "defaults no one can read", atWorkflow("defaults: ${{ fromJSON(vars.D) }}\n"), WORKFLOW],
+  [
+    file,
+    "a defaults.run no one can read",
+    atJob(last, "    defaults:\n      run: ${{ fromJSON(vars.R) }}\n"),
+    jobDefault(last),
+  ],
+];
+
+const PLANTS: readonly Plant[] = [
+  ...plants("web-tops.yml", "gate-shard", "gate", ["gate", "bun src/cli/main.ts gate --max-tier"]),
+  ...plants("web-tops-examples.yml", "examples-shard", "examples", [
+    "plants",
+    "bash fixtures/plants/run.sh",
+  ]),
+];
+
+describe("no workflow runs its steps under a shell or startup file of its own choosing", () => {
+  it("is read from every workflow there is", () => {
+    expect(FILES).toEqual(expect.arrayContaining(["web-tops.yml", "web-tops-examples.yml"]));
+  });
+
+  it.each(FILES)("holds in %s", (name) => {
+    expect(shellFaults(parse(read(name)))).toEqual([]);
+  });
+
+  it.each(PLANTS)("goes red in %s with %s", (file, _name, [from, to], fault) => {
+    expect(read(file).split(from)).toHaveLength(2);
+    expect(shellFaults(parse(read(file).replace(from, () => to)))).toEqual([fault]);
+  });
+});
