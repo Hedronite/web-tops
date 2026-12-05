@@ -89,7 +89,7 @@ const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
 
 describe.skipIf(insideStryker)("webtops gate --shard i/n CLI end-to-end", () => {
   it("exits 2 on malformed or out-of-range --shard and 0 on --dry-run", () => {
-    for (const bad of ["0/2", "3/2", "1/5", "bad"]) {
+    for (const bad of ["0/2", "3/2", "1/7", "bad"]) {
       const res = spawnSync("bun", [join(root, "src/cli/main.ts"), "gate", "--shard", bad], {
         cwd: root,
         encoding: "utf8",

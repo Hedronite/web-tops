@@ -5,7 +5,7 @@ export type ParsedOptions =
   | { readonly ok: false; readonly error: string };
 
 /** The options as the arguments fill them in. */
-const MAX_SHARDS = 4;
+const MAX_SHARDS = 6;
 
 interface Draft {
   maxTier: Tier;

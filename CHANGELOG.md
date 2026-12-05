@@ -4,6 +4,14 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+### A gate inside a gate is refused, and up to six shards
+
+- A `gate` started by a process of another `gate` run over the same project now exits 2 before it touches anything,
+  unless it is a `--dry-run`. It used to run, and its first step removed `.web-tops/out/` under the outer run.
+  **If a test of yours spawns `webtops gate` in the project it is testing, it is now refused when the gate runs that
+  test**; run it over a temporary project instead (`WEB_TOPS.md` sections 3.1 and 12).
+- `gate --shard i/n` takes up to 6 shards (was 4).
+
 ### Tests split across shards
 
 - `gate --shard i/n` now runs the shard's test files only, one `n`th of the suite chosen by the times in
