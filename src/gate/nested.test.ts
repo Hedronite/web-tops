@@ -42,7 +42,8 @@ function deps(cwd: string, env: GateDeps["env"], over: Partial<GateDeps> = {}): 
     cwd,
     env,
     exec: quiet,
-    versions: { bun: "1.4.4" },
+    // No Bun version to check: these tests are not about the environment check that precedes the config.
+    versions: {},
     loadConfig: () => Promise.resolve({ ok: false, errors: [REACHED] }),
     layers: () => [],
     now: () => 1000,
@@ -85,6 +86,20 @@ const message = (argv: string): string =>
 const marked = (...roots: string[]) => ({ [GATE_ROOTS]: roots.join("\n") });
 
 describe("the marker", () => {
+  it.each([{}, { [GATE_ROOTS]: "" }])(
+    "is this root alone where the run was given %j",
+    async (env) => {
+      const dir = project();
+      let given: ExecOptions["env"];
+      const exec: Exec = (_command, _args, options) => {
+        given = options?.env;
+        return quiet("x", []);
+      };
+      await markedExec(exec, dir, env)("tool", []);
+      expect(given?.[GATE_ROOTS]).toBe(dir);
+    },
+  );
+
   it("is every outer root and this one, whatever environment the caller of exec gives", async () => {
     const dir = project();
     const seen: ExecOptions[] = [];
@@ -115,6 +130,7 @@ describe("the marker", () => {
     expect(overRunningGate(join(dir, "examples", "one"), env)).toBe(false);
     expect(overRunningGate(`${dir}-beside`, env)).toBe(false);
     expect(overRunningGate(join(dir, ".web-tops", "out", "mutation"), env)).toBe(false);
+    expect(overRunningGate(join(dir, ".web-tops", "out", "mutation", "kept"), env)).toBe(false);
     expect(overRunningGate(project(), env)).toBe(false);
     expect(overRunningGate(dir, {})).toBe(false);
     expect(overRunningGate(dir, marked(""))).toBe(false);
@@ -162,6 +178,12 @@ describe("a gate started by a run over the same project is refused before it tou
     expect(await gate([], deps(project(), marked(dir)))).toMatchObject(reached);
     expect(await gate(["--dry-run"], deps(dir, marked(dir)))).toMatchObject(reached);
     expect(await gate([], deps(dir, {}))).toMatchObject(reached);
+  });
+
+  it("prints each config error of a run it lets through on its own line", async () => {
+    const loadConfig = () => Promise.resolve({ ok: false as const, errors: ["one", "two"] });
+    const done = await gate([], deps(project(), {}, { loadConfig }));
+    expect(done.err).toBe("webtops gate: one\nwebtops gate: two\n");
   });
 
   it("still answers a usage error as one", async () => {
