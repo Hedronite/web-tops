@@ -1,0 +1,170 @@
+# TEMPORARY, reverted by a later commit. Measures mutation shard balance on a fixed workload: this branch's gate, with
+# its cost manifest, over a clean checkout of the commit before it (3d31431) against the base 809f6e7, which is the diff
+# that commit's own pull request judged. Three runs on each system, and one reading run against the heavier base f1eccf9.
+name: bar-proof
+
+on:
+  push:
+    branches: [rw/mutation-shard-balance]
+
+permissions:
+  contents: read
+
+jobs:
+  bar-shard:
+    name: bar-shard (${{ matrix.leg.name }}, ${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+        leg:
+          - { name: macos-1, os: macos-latest, base: 809f6e79ca8d798bf97b8c847a9c8f0519d5ec46 }
+          - { name: macos-2, os: macos-latest, base: 809f6e79ca8d798bf97b8c847a9c8f0519d5ec46 }
+          - { name: macos-3, os: macos-latest, base: 809f6e79ca8d798bf97b8c847a9c8f0519d5ec46 }
+          - { name: ubuntu-1, os: ubuntu-latest, base: 809f6e79ca8d798bf97b8c847a9c8f0519d5ec46 }
+          - { name: ubuntu-2, os: ubuntu-latest, base: 809f6e79ca8d798bf97b8c847a9c8f0519d5ec46 }
+          - { name: ubuntu-3, os: ubuntu-latest, base: 809f6e79ca8d798bf97b8c847a9c8f0519d5ec46 }
+          - {
+              name: reading-macos,
+              os: macos-latest,
+              base: f1eccf9d0a4fff31493bf0bb83b5ffdfcf8572c0,
+            }
+          - {
+              name: reading-ubuntu,
+              os: ubuntu-latest,
+              base: f1eccf9d0a4fff31493bf0bb83b5ffdfcf8572c0,
+            }
+    runs-on: ${{ matrix.leg.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 3d314319966eeb9f0521b50272168a4fcd088ab5
+          path: tree
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+        working-directory: head
+      - run: bun install --frozen-lockfile
+        working-directory: tree
+      - run: bun install --frozen-lockfile
+        working-directory: tree/examples/node-service
+      - run: bun install --frozen-lockfile
+        working-directory: tree/examples/astro-site
+      - run: bun install --frozen-lockfile
+        working-directory: tree/examples/web-app
+      - run: bunx playwright install --with-deps chromium
+        working-directory: tree
+      - run: cp head/.web-tops/mutation-costs.json tree/.web-tops/mutation-costs.json
+      - run: bun ../head/src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/6 --base ${{ matrix.leg.base }}
+        working-directory: tree
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bar-partial-${{ matrix.leg.name }}-${{ matrix.shard }}-${{ github.run_id }}
+          path: tree/.web-tops/out/mutation/partial.json
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bar-timing-${{ matrix.leg.name }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            tree/.web-tops/report.json
+            tree/.web-tops/out/mutation/mutation.json
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bar-tests-${{ matrix.leg.name }}-${{ matrix.shard }}-${{ github.run_id }}
+          path: tree/.web-tops/out/tests/shard
+          if-no-files-found: error
+
+  bar-join:
+    name: bar-join (${{ matrix.leg.name }})
+    needs: [bar-shard]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        leg:
+          - { name: macos-1, os: macos-latest, base: 809f6e79ca8d798bf97b8c847a9c8f0519d5ec46 }
+          - { name: macos-2, os: macos-latest, base: 809f6e79ca8d798bf97b8c847a9c8f0519d5ec46 }
+          - { name: macos-3, os: macos-latest, base: 809f6e79ca8d798bf97b8c847a9c8f0519d5ec46 }
+          - { name: ubuntu-1, os: ubuntu-latest, base: 809f6e79ca8d798bf97b8c847a9c8f0519d5ec46 }
+          - { name: ubuntu-2, os: ubuntu-latest, base: 809f6e79ca8d798bf97b8c847a9c8f0519d5ec46 }
+          - { name: ubuntu-3, os: ubuntu-latest, base: 809f6e79ca8d798bf97b8c847a9c8f0519d5ec46 }
+          - {
+              name: reading-macos,
+              os: macos-latest,
+              base: f1eccf9d0a4fff31493bf0bb83b5ffdfcf8572c0,
+            }
+          - {
+              name: reading-ubuntu,
+              os: ubuntu-latest,
+              base: f1eccf9d0a4fff31493bf0bb83b5ffdfcf8572c0,
+            }
+    runs-on: ${{ matrix.leg.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 3d314319966eeb9f0521b50272168a4fcd088ab5
+          path: tree
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+        working-directory: head
+      - run: bun install --frozen-lockfile
+        working-directory: tree
+      - run: bun install --frozen-lockfile
+        working-directory: tree/examples/node-service
+      - run: bun install --frozen-lockfile
+        working-directory: tree/examples/astro-site
+      - run: bun install --frozen-lockfile
+        working-directory: tree/examples/web-app
+      - run: cp head/.web-tops/mutation-costs.json tree/.web-tops/mutation-costs.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bar-partial-${{ matrix.leg.name }}-*-${{ github.run_id }}
+          path: tree/.web-tops/out/shards
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bar-tests-${{ matrix.leg.name }}-*-${{ github.run_id }}
+          path: tree/.web-tops/out/shard-tests
+      - run: bun ../head/src/cli/main.ts gate --join .web-tops/out/shards --join-tests .web-tops/out/shard-tests --base ${{ matrix.leg.base }}
+        working-directory: tree
+      - if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import json
+          layer = next(l for l in json.load(open("tree/.web-tops/report.json"))["layers"] if l["id"] == "mutation")
+          survivors = [f for f in layer["findings"] if f.get("survivor")]
+          print("verdict", layer["verdict"])
+          print("counts", layer["metrics"].get("mutation"))
+          print("explained", sum(f["rule"] == "explained" for f in survivors), "unexplained", sum(f["rule"] != "explained" for f in survivors))
+          for time in layer.get("shard_times", []):
+              print("shard", time["shard"], "stryker_s", round(time["stryker_ms"] / 1000), "budget_s", round(time["budget_ms"] / 1000))
+          PY
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bar-join-${{ matrix.leg.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tree/.web-tops/report.json
+          if-no-files-found: warn
