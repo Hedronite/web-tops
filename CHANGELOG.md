@@ -4,6 +4,13 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+### The test suite no longer loses its module cache
+
+- **Adopters:** if your tests link `node_modules` into a temporary project, that project shares Vitest's module cache
+  (`node_modules/.vitest-cache`) and, with a different lockfile hash, clears it under your running suite
+  (`ENOENT … .vitest-cache/<hash>`); link the packages one by one without `.vitest-cache`, `.vite` and `.vite-temp`,
+  or give your suite its own `fsModuleCachePath`. This repo now does both.
+
 ### Mutation shards balanced by cost
 
 - Under `gate --shard i/n`, mutation entries are weighed by the mutants their file makes per line, from the committed
