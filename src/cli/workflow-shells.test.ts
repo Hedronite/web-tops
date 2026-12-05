@@ -6,12 +6,16 @@ import { get, keys } from "../config/test-support.ts";
 
 /**
  * A workflow's `run:` text means what it says only under the shell, directory and environment it is written for. A
- * default shell such as `bash -c "source {0} || true"`, or a `BASH_ENV` file holding `trap "exit 0" EXIT`, forgives
- * every step it reaches while every rule that reads the steps still holds. So no workflow sets a default shell or
- * directory, no step names its own shell, no `env` carries `BASH_ENV` or `ENV`, and no run writes the files that set
- * those for later steps. A workflow that comes to need one is listed here with the reason; none does today.
+ * default shell such as `bash -c "source {0} || true"`, a `BASH_ENV` file holding `trap "exit 0" EXIT`, or a `PATH`
+ * that finds another `bun` forgives steps while every rule that reads them still holds. So in every workflow:
  *
- * This reads the workflow's own text. It does not see what a script or an action the workflow calls does.
+ * - no `defaults.run` sets a shell or a working directory, and no step names its own shell;
+ * - no `env` carries `BASH_ENV`, `ENV`, `PATH` or `ACTIONS_ALLOW_UNSECURE_COMMANDS`;
+ * - `defaults`, `defaults.run` and `env` are written as maps, so their keys can be read;
+ * - no run's text names `GITHUB_ENV`, `GITHUB_PATH`, `BASH_ENV`, `::add-path::` or `::set-env`.
+ *
+ * A workflow that comes to need one of these is listed here with the reason; none does today. The rules read the
+ * workflow's own text. Other spellings of the same writes, and what a called script or action does, are not seen.
  */
 
 const root = resolve(import.meta.dirname, "../..");
@@ -19,17 +23,28 @@ const FOLDER = ".github/workflows";
 const FILES = readdirSync(join(root, FOLDER)).filter((name) => /\.ya?ml$/u.test(name));
 const read = (name: string): string => readFileSync(join(root, FOLDER, name), "utf8");
 
-const WORKFLOW = "workflow: defaults.run sets no shell or working-directory";
-const jobDefault = (name: string): string =>
-  `${name}: defaults.run sets no shell or working-directory`;
+const DEFAULTS = "defaults are maps, with no shell or working-directory";
+const WORKFLOW = `workflow: ${DEFAULTS}`;
+const jobDefault = (name: string): string => `${name}: ${DEFAULTS}`;
 const ownShell = (name: string): string => `${name}: no step names its own shell`;
-const written = (name: string): string => `${name}: no run writes the runner's env or path file`;
-const STARTUP = "env: no BASH_ENV and no ENV";
+const named = (name: string): string =>
+  `${name}: no run names the runner's env or path file, or the commands that set them`;
+const REFUSED = ["BASH_ENV", "ENV", "PATH", "ACTIONS_ALLOW_UNSECURE_COMMANDS"];
+const STARTUP = `env: none of ${REFUSED.join(", ")}`;
 const UNREAD = "env: every env is written as a map";
 
+/** Written, and not as a map: an expression, say, whose keys cannot be read here. */
+const unmapped = (value: unknown): boolean =>
+  value !== undefined && Object.prototype.toString.call(value) !== "[object Object]";
+
 const defaulted = (owner: unknown): boolean => {
-  const run = get(get(owner, "defaults"), "run");
-  return keys(run).some((key) => key === "shell" || key === "working-directory");
+  const defaults = get(owner, "defaults");
+  const run = get(defaults, "run");
+  return (
+    unmapped(defaults) ||
+    unmapped(run) ||
+    keys(run).some((key) => key === "shell" || key === "working-directory")
+  );
 };
 
 const steps = (job: unknown): unknown[] => {
@@ -37,14 +52,14 @@ const steps = (job: unknown): unknown[] => {
   return keys(list).map((index) => get(list, index));
 };
 
-/** A run that names one of these can change how a later step runs. */
-const writesRunner = (step: unknown): boolean =>
-  /GITHUB_ENV|GITHUB_PATH|BASH_ENV/u.test(String(get(step, "run")));
+/** A run whose text names one of these can change how a later step runs. */
+const namesRunner = (step: unknown): boolean =>
+  /GITHUB_ENV|GITHUB_PATH|BASH_ENV|::add-path::|::set-env/u.test(String(get(step, "run")));
 
 const jobFaults = (name: string, job: unknown): string[] => [
   ...(defaulted(job) ? [jobDefault(name)] : []),
   ...(steps(job).some((step) => keys(step).includes("shell")) ? [ownShell(name)] : []),
-  ...(steps(job).some(writesRunner) ? [written(name)] : []),
+  ...(steps(job).some(namesRunner) ? [named(name)] : []),
 ];
 
 /** Every value under a key named `env`, at any depth. */
@@ -55,10 +70,8 @@ const envs = (value: unknown): unknown[] =>
   ]);
 
 const envFaults = (flow: unknown): string[] => [
-  ...(envs(flow).some((env) => keys(env).some((key) => key === "BASH_ENV" || key === "ENV"))
-    ? [STARTUP]
-    : []),
-  ...(envs(flow).some((env) => typeof env === "string") ? [UNREAD] : []),
+  ...(envs(flow).some((env) => keys(env).some((key) => REFUSED.includes(key))) ? [STARTUP] : []),
+  ...(envs(flow).some(unmapped) ? [UNREAD] : []),
 ];
 
 const shellFaults = (flow: unknown): string[] => [
@@ -107,15 +120,42 @@ const plants = (
   [file, "an env no one can read", atJob(shard, "    env: ${{ fromJSON(vars.E) }}\n"), UNREAD],
   [
     file,
-    "a run that sets BASH_ENV for later steps",
+    "a run that names the env file",
     before('      - run: echo "BASH_ENV=trap.sh" >> "$GITHUB_ENV"\n'),
-    written(shard),
+    named(shard),
   ],
   [
     file,
-    "a run that puts a folder on the path",
+    "a run that names the path file",
     before('      - run: echo "$PWD/bin" >> "$GITHUB_PATH"\n'),
-    written(shard),
+    named(shard),
+  ],
+  [file, "PATH for the workflow", atWorkflow("env:\n  PATH: fakebin\n"), STARTUP],
+  [file, "PATH for a job", atJob(shard, "    env:\n      PATH: fakebin\n"), STARTUP],
+  [
+    file,
+    "the switch that lets a run set env by printing",
+    atJob(shard, "    env:\n      ACTIONS_ALLOW_UNSECURE_COMMANDS: true\n"),
+    STARTUP,
+  ],
+  [
+    file,
+    "a run that adds to the path by printing",
+    before('      - run: echo "::add-path::$PWD/bin"\n'),
+    named(shard),
+  ],
+  [
+    file,
+    "a run that sets env by printing",
+    before('      - run: echo "::set-env name=CI::false"\n'),
+    named(shard),
+  ],
+  [file, "defaults no one can read", atWorkflow("defaults: ${{ fromJSON(vars.D) }}\n"), WORKFLOW],
+  [
+    file,
+    "a defaults.run no one can read",
+    atJob(last, "    defaults:\n      run: ${{ fromJSON(vars.R) }}\n"),
+    jobDefault(last),
   ],
 ];
 
