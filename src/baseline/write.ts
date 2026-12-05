@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { validateReport, type GateReport } from "../config/report.ts";
+import { replaceFile } from "../config/replace-file.ts";
 import { writeTargetProblem } from "../config/write-target.ts";
 import { runGit } from "../diff/git.ts";
 import { realExec } from "../gate/exec.ts";
@@ -159,9 +160,7 @@ async function refusalFor(
 }
 
 function store(options: WriteOptions, baseline: Baseline): WriteResult {
-  const path = resolve(options.cwd, options.baselinePath);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, canonicalJson(baseline));
+  replaceFile(resolve(options.cwd, options.baselinePath), canonicalJson(baseline));
   return { ok: true, path: options.baselinePath, baseline };
 }
 
