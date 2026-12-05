@@ -77,3 +77,108 @@ describe("the examples join", () => {
     ]);
   });
 });
+
+const SHARD_ONE = "matrix.shard == 1";
+const has = (value: unknown, key: string): boolean => keys(value).includes(key);
+const jobOf = (flow: unknown, name: string): unknown => get(get(flow, "jobs"), name);
+const stepsOf = (flow: unknown, name: string): unknown[] => items(get(jobOf(flow, name), "steps"));
+
+/** A step may be conditional only as a green example's gate, which runs on the first shard. */
+const allowedIf = (step: unknown): boolean =>
+  !has(step, "if") ||
+  (get(step, "if") === SHARD_ONE && String(get(step, "run")).includes("main.ts gate"));
+
+const shardFaults = (flow: unknown): string[] => [
+  ...(has(jobOf(flow, "examples-shard"), "if") ? ["examples-shard: the job has no if:"] : []),
+  ...(stepsOf(flow, "examples-shard").every(allowedIf)
+    ? []
+    : ["examples-shard: the one if: on a step is a green example's gate, on shard 1"]),
+];
+
+const joinFaults = (flow: unknown): string[] =>
+  get(jobOf(flow, "examples"), "if") === "${{ always() }}" &&
+  !stepsOf(flow, "examples").some((step) => has(step, "if"))
+    ? []
+    : ["examples: the one if: is the job's always()"];
+
+/** Tolerated, a failed step or shard reads as a success to whatever needs it, and the join passes over it. */
+const toleratedFaults = (flow: unknown): string[] =>
+  ["examples-shard", "examples"]
+    .flatMap((name) => [jobOf(flow, name), ...stepsOf(flow, name)])
+    .some((part) => has(part, "continue-on-error"))
+    ? ["no job or step sets continue-on-error"]
+    : [];
+
+const conditionFaults = (flow: unknown): string[] => [
+  ...shardFaults(flow),
+  ...joinFaults(flow),
+  ...toleratedFaults(flow),
+];
+
+describe("the examples workflow's conditions let nothing be skipped or forgiven", () => {
+  const text = (): string => read(".github/workflows/web-tops-examples.yml");
+  const PLANTS_STEP = "      - run: bash fixtures/plants/run.sh";
+  const SHARD_RUNNER = "    runs-on: ${{ matrix.os }}\n";
+  const JOIN_LIMIT = "    timeout-minutes: 5\n";
+  const TOLERATED = ["no job or step sets continue-on-error"];
+  const JOB_IF = ["examples-shard: the job has no if:"];
+  const STEP_IF = ["examples-shard: the one if: on a step is a green example's gate, on shard 1"];
+
+  it("holds in the workflow as it is", () => {
+    expect(conditionFaults(workflow())).toEqual([]);
+  });
+
+  it.each([
+    [
+      "the plants step runs on one shard only",
+      PLANTS_STEP,
+      "      - if: matrix.shard == 1\n        run: bash fixtures/plants/run.sh",
+      STEP_IF,
+    ],
+    [
+      "the plants step continues on error",
+      PLANTS_STEP,
+      "      - continue-on-error: true\n        run: bash fixtures/plants/run.sh",
+      TOLERATED,
+    ],
+    [
+      "the shard job continues on error, so the join reads success",
+      SHARD_RUNNER,
+      `    continue-on-error: true\n${SHARD_RUNNER}`,
+      TOLERATED,
+    ],
+    [
+      "the shard job gains an if:",
+      SHARD_RUNNER,
+      `    if: \${{ github.event_name == 'push' }}\n${SHARD_RUNNER}`,
+      JOB_IF,
+    ],
+    [
+      "the join continues on error",
+      JOIN_LIMIT,
+      `    continue-on-error: true\n${JOIN_LIMIT}`,
+      TOLERATED,
+    ],
+    [
+      "a green example's gate is forgiven",
+      "      - if: matrix.shard == 1\n        run: bun ../../src/cli/main.ts gate --max-tier 1\n        working-directory: examples/web-app\n",
+      "      - if: matrix.shard == 1\n        continue-on-error: true\n        run: bun ../../src/cli/main.ts gate --max-tier 1\n        working-directory: examples/web-app\n",
+      TOLERATED,
+    ],
+    [
+      "an install step becomes conditional",
+      "      - run: bunx playwright install --with-deps chromium\n",
+      "      - if: matrix.shard == 1\n        run: bunx playwright install --with-deps chromium\n",
+      STEP_IF,
+    ],
+    [
+      "the join loses its if:",
+      "    if: ${{ always() }}\n",
+      "",
+      ["examples: the one if: is the job's always()"],
+    ],
+  ])("goes red when %s", (_plant, from, to, faults) => {
+    expect(text().split(from)).toHaveLength(2);
+    expect(conditionFaults(parse(text().replace(from, () => to)))).toEqual(faults);
+  });
+});
