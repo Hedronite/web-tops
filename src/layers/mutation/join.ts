@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { MutationMetric } from "../../config/report.ts";
+import type { MutationMetric, ShardTime } from "../../config/report.ts";
 import type { RawFinding } from "../../report/findings.ts";
 import { keyString } from "../../survivors/key.ts";
 import { failFinding } from "../hygiene/tooling.ts";
 import { zeroCounts, type PartialMutation } from "./partial.ts";
 import type { MutationRead, SurvivorRow } from "./read.ts";
+import { hashEntries, linesOf, shardOf, type Split } from "./shard.ts";
 
 export type JoinedMutation =
   | { readonly finding: RawFinding }
@@ -13,11 +14,13 @@ export type JoinedMutation =
       readonly timedOutReason: string;
       readonly unknown: readonly string[];
       readonly counts: MutationMetric;
+      readonly times: readonly ShardTime[];
     }
   | {
       readonly read: MutationRead;
       readonly shardStarved: boolean;
       readonly starvedReason: string;
+      readonly times: readonly ShardTime[];
     };
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -106,6 +109,11 @@ function isSurvivorRow(value: unknown): value is SurvivorRow {
   );
 }
 
+const isTime = (value: unknown): boolean =>
+  isRecord(value) && isNonNegInt(value["stryker_ms"]) && isNonNegInt(value["budget_ms"]);
+
+const noTimeOrOne = (value: unknown): boolean => value === undefined || isTime(value);
+
 function validShardPair(shard: unknown, shards: unknown): boolean {
   return isPosInt(shard) && isPosInt(shards) && shard <= shards;
 }
@@ -134,6 +142,8 @@ function hasValidBody(raw: Readonly<Record<string, unknown>>): boolean {
     isNonNegInt(raw["excluded"]),
     isStringArray(raw["unknown"]),
     hasBooleans(raw, ["timedOut", "starved", "vacuous"]),
+    isStringArray(raw["shardEntries"]),
+    noTimeOrOne(raw["time"]),
   ].every(Boolean);
 }
 
@@ -223,11 +233,102 @@ function checkCompleteness(
   return findMissingShard(seen, total);
 }
 
+/** Every entry is in one shard: the first that is listed a second time is named, with both shards. */
+function checkDisjoint(partials: readonly PartialMutation[]): RawFinding | undefined {
+  const seen = new Map<string, number>();
+  for (const { shard, shardEntries } of partials) {
+    for (const entry of shardEntries) {
+      const other = seen.get(entry);
+      if (other !== undefined) {
+        return joinFail(
+          "join-entry-duplicate",
+          `${entry} is listed by shard ${String(other)} and again by shard ${String(shard)}`,
+        );
+      }
+      seen.set(entry, shard);
+    }
+  }
+  return undefined;
+}
+
+/** Together the shards' entries are the set every shard says it was split from. */
+function checkCover(entries: readonly string[], hash: string): RawFinding | undefined {
+  return hashEntries(entries) === hash
+    ? undefined
+    : joinFail(
+        "join-entries-incomplete",
+        `the ${String(entries.length)} entries the shards list are not the set they were split from (entriesHash)`,
+      );
+}
+
+/** Each shard ran the entries the split of this checkout gives it. */
+function checkPlaced(
+  partials: readonly PartialMutation[],
+  entries: readonly string[],
+  split: Split,
+): RawFinding | undefined {
+  const weigh = split(entries);
+  const wrong = partials.find(
+    (item) =>
+      JSON.stringify(shardOf(entries, item.shard, item.shards, weigh)) !==
+      JSON.stringify(item.shardEntries),
+  );
+  return wrong === undefined
+    ? undefined
+    : joinFail(
+        "join-entries-misplaced",
+        `shard ${String(wrong.shard)}/${String(wrong.shards)} did not list the entries the split gives it; ` +
+          "every shard and the join must run on one checkout",
+      );
+}
+
+function checkEntries(
+  first: PartialMutation,
+  partials: readonly PartialMutation[],
+  split: Split,
+): RawFinding | undefined {
+  const sorted = [...partials].sort((a, b) => a.shard - b.shard);
+  const entries = sorted.flatMap((item) => item.shardEntries);
+  return (
+    checkDisjoint(sorted) ??
+    checkCover(entries, first.entriesHash) ??
+    checkPlaced(sorted, entries, split)
+  );
+}
+
+/** A shard with entries ran Stryker and says how long it took; only one with nothing to run may say nothing. */
+function checkTimed(partials: readonly PartialMutation[]): RawFinding | undefined {
+  const silent = partials.find(
+    (item) => item.time === undefined && !(item.vacuous && item.shardEntries.length === 0),
+  );
+  return (
+    silent &&
+    joinFail(
+      "join-time-missing",
+      `shard ${String(silent.shard)}/${String(silent.shards)} ran Stryker and carries no stryker_ms and budget_ms`,
+    )
+  );
+}
+
 function validatePartials(
   first: PartialMutation,
   rest: readonly PartialMutation[],
+  split: Split,
 ): RawFinding | undefined {
-  return checkMetadata(first, rest) ?? checkCompleteness([first, ...rest], first.shards);
+  const all = [first, ...rest];
+  return (
+    checkMetadata(first, rest) ??
+    checkCompleteness(all, first.shards) ??
+    checkEntries(first, all, split) ??
+    checkTimed(all)
+  );
+}
+
+/** A row for every shard, in the order given: Stryker's time, or vacuous for one that did not run it. */
+function timesOf(sorted: readonly PartialMutation[]): ShardTime[] {
+  return sorted.map(({ shard, time }) =>
+    time === undefined ? { shard, vacuous: true } : { shard, ...time },
+  );
 }
 
 function addCounts(acc: Record<keyof MutationMetric, number>, next: MutationMetric): void {
@@ -273,6 +374,7 @@ function aggregate(partials: readonly PartialMutation[]): JoinedMutation {
   const sorted = [...partials].sort((a, b) => a.shard - b.shard);
   const counts = sumCounts(sorted);
   const unknown = unionUnknown(sorted);
+  const times = timesOf(sorted);
   const timedOut = sorted.filter((item) => item.timedOut);
   if (timedOut.length > 0) {
     const names = timedOut.map((item) => `${String(item.shard)}/${String(item.shards)}`).join(", ");
@@ -280,6 +382,7 @@ function aggregate(partials: readonly PartialMutation[]): JoinedMutation {
       timedOutReason: `shard ${names} timed out at the mutation time budget; a run cut short is never a pass`,
       unknown,
       counts,
+      times,
     };
   }
   const starved = sorted.filter((item) => item.starved);
@@ -297,21 +400,25 @@ function aggregate(partials: readonly PartialMutation[]): JoinedMutation {
     },
     shardStarved,
     starvedReason: shardStarved ? `shard ${starvedNames} timed out too many mutants (starved)` : "",
+    times,
   };
 }
 
-function finalizePartials(partials: readonly PartialMutation[]): JoinedMutation {
+function finalizePartials(partials: readonly PartialMutation[], split: Split): JoinedMutation {
   const [first, ...rest] = partials;
-  const problem = first === undefined ? undefined : validatePartials(first, rest);
+  const problem = first === undefined ? undefined : validatePartials(first, rest, split);
   return problem === undefined ? aggregate(partials) : { finding: problem };
 }
 
+/** The split where no checkout's manifest is given: by lines. */
+const byLines: Split = () => linesOf;
+
 /** Reads, validates, and merges all shard partial artifacts in `joinDir`, failing closed on any mismatch or gap. */
-export function loadJoined(joinDir: string): JoinedMutation {
+export function loadJoined(joinDir: string, split: Split = byLines): JoinedMutation {
   const listed = listPartialFiles(joinDir);
   if ("finding" in listed) {
     return listed;
   }
   const loaded = loadAllPartials(listed.files);
-  return "finding" in loaded ? loaded : finalizePartials(loaded.partials);
+  return "finding" in loaded ? loaded : finalizePartials(loaded.partials, split);
 }

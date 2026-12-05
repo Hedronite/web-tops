@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { REAL_TOOL_TIMEOUT } from "./test-support-timeouts.ts";
+import { hashEntries } from "../layers/mutation/shard.ts";
 
 const root = resolve(import.meta.dirname, "../..");
 const dirs: string[] = [];
@@ -81,7 +82,7 @@ function writePartialFile(dir: string, shard: number, over: Record<string, unkno
     shard,
     shards: 2,
     base: "abc123",
-    entriesHash: "deadbeef",
+    entriesHash: hashEntries(["src/f1.ts:1-5", "src/f2.ts:1-5"]),
     entriesCount: 2,
     shardEntries: [`src/f${String(shard)}.ts:1-5`],
     counts: {
@@ -99,6 +100,7 @@ function writePartialFile(dir: string, shard: number, over: Record<string, unkno
     timedOut: false,
     starved: false,
     vacuous: false,
+    time: { stryker_ms: shard, budget_ms: 100 },
     ...over,
   };
   put(dir, "partial.json", JSON.stringify(payload));
@@ -135,7 +137,8 @@ describe.skipIf(insideStryker)("webtops gate --join <dir> CLI end-to-end", () =>
     () => {
       const dir = repo(HEAD);
       const shardsDir = join(dir, ".web-tops", "out", "shards");
-      writePartialFile(join(shardsDir, "s1"), 1);
+      const time = { stryker_ms: 10, budget_ms: 100 };
+      writePartialFile(join(shardsDir, "s1"), 1, { time });
       writePartialFile(join(shardsDir, "s2"), 2, {
         counts: {
           killed: 3,
@@ -153,6 +156,10 @@ describe.skipIf(insideStryker)("webtops gate --join <dir> CLI end-to-end", () =>
       expect(failRun.status, diag(failRun)).toBe(1);
       const reportJson: unknown = JSON.parse(failRun.stdout);
       expect(reportJson).toMatchObject({ passed: false, exit_code: 1, enforced: true });
+      // The report names Stryker's time of every shard.
+      expect(failRun.stdout.replace(/\s+/gu, "")).toContain(
+        '"shard_times":[{"shard":1,"stryker_ms":10,"budget_ms":100},{"shard":2,"stryker_ms":2,"budget_ms":100}]',
+      );
       expect(readFileSync(join(dir, ".web-tops/report.json"), "utf8")).toContain(
         "ArithmeticOperator",
       );
@@ -163,6 +170,37 @@ describe.skipIf(insideStryker)("webtops gate --join <dir> CLI end-to-end", () =>
       expect(passRun.stdout).toContain("gate passed");
     },
     REAL_TOOL_TIMEOUT * 3,
+  );
+
+  it(
+    "passes a run with nothing to run, as a push to main is, with a vacuous row for every shard",
+    () => {
+      const dir = repo(HEAD);
+      const nothing = {
+        entriesHash: hashEntries([]),
+        entriesCount: 0,
+        shardEntries: [],
+        counts: {
+          killed: 0,
+          timeout: 0,
+          survived: 0,
+          no_coverage: 0,
+          runtime_error: 0,
+          compile_error: 0,
+          ignored: 0,
+        },
+        time: undefined,
+        vacuous: true,
+      };
+      writePartialFile(join(dir, "shards", "s1"), 1, nothing);
+      writePartialFile(join(dir, "shards", "s2"), 2, nothing);
+      const done = runGate(dir, ["--join", "shards", "--json"]);
+      expect(done.status, diag(done)).toBe(0);
+      expect(done.stdout.replace(/\s+/gu, "")).toContain(
+        '"shard_times":[{"shard":1,"vacuous":true},{"shard":2,"vacuous":true}]',
+      );
+    },
+    REAL_TOOL_TIMEOUT * 2,
   );
 
   it(

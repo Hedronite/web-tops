@@ -28,7 +28,7 @@ export const VERDICTS = [
 ] as const;
 
 /** The report format's own version (WEB_TOPS.md section 6.6): it changes only when the report's shape does. */
-export const REPORT_VERSION = "2.4.0";
+export const REPORT_VERSION = "2.5.0";
 
 export type BuiltInLayerId = (typeof LAYER_IDS)[number];
 
@@ -71,6 +71,22 @@ export interface MutationMetric {
   readonly runtime_error: number;
   readonly compile_error: number;
   readonly ignored: number;
+}
+
+/** Stryker's own elapsed time and the budget it ran under, in milliseconds (section 6.4). */
+export interface StrykerTime {
+  readonly stryker_ms: number;
+  readonly budget_ms: number;
+}
+
+/** One shard as the join lists it: its time, or vacuous for one that had nothing to run. */
+export type ShardTime = { readonly shard: number } & (StrykerTime | { readonly vacuous: true });
+
+/** What the mutation layer's entry says of time: its own run, or at a join each shard's. */
+export interface LayerTimes {
+  readonly stryker_ms?: number;
+  readonly budget_ms?: number;
+  readonly shard_times?: readonly ShardTime[];
 }
 
 /** What `webtops baseline` projects from (section 6.6): an empty object until a layer has metrics. */
@@ -208,7 +224,7 @@ export interface Finding {
   readonly survivor?: Survivor;
 }
 
-export interface LayerReport {
+export interface LayerReport extends LayerTimes {
   /** A built-in layer id or a custom layer id. */
   readonly id: string;
   /** The gate number of section 3.1; `laws` runs last, at the tier of the layers it reads. */

@@ -85,6 +85,14 @@ function initRepo(files: Record<string, string>): string {
 
 const field = (value: unknown, key: string): unknown => Reflect.get(Object(value), key);
 
+/** The mutation layer's entry of a report. */
+function mutationEntry(text: string): unknown {
+  const report: unknown = JSON.parse(text);
+  const layers = field(report, "layers");
+  const list: unknown[] = Array.isArray(layers) ? layers : [];
+  return list.find((layer) => field(layer, "id") === "mutation");
+}
+
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
 
 describe.skipIf(insideStryker)("webtops gate --shard i/n CLI end-to-end", () => {
@@ -132,6 +140,13 @@ describe.skipIf(insideStryker)("webtops gate --shard i/n CLI end-to-end", () => 
       const p1: unknown = JSON.parse(
         readFileSync(join(dir, ".web-tops/out/mutation/partial.json"), "utf8"),
       );
+
+      // A shard says how long Stryker itself ran, and under what budget, in its report and its partial alike.
+      const stryker = mutationEntry(readFileSync(join(dir, ".web-tops/report.json"), "utf8"));
+      const time = { stryker_ms: field(stryker, "stryker_ms"), budget_ms: 600_000 };
+      expect(field(stryker, "budget_ms")).toBe(time.budget_ms);
+      expect(time.stryker_ms).toBeGreaterThan(0);
+      expect(field(p1, "time")).toEqual(time);
 
       const s2 = spawnSync(
         "bun",

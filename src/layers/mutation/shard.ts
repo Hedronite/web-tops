@@ -5,7 +5,11 @@ import { createHash } from "node:crypto";
  * are disjoint, cover every entry, and are the same on every machine, so shard `index` of `count` is reproducible.
  */
 
-export type Weigh = (entry: ParsedEntry) => number;
+/** What an entry weighs; undefined for one nothing is known about, which a hash of its text places. */
+export type Weigh = (entry: ParsedEntry) => number | undefined;
+
+/** How the entries of one run are weighed, which may depend on all of them. */
+export type Split = (entries: readonly string[]) => Weigh;
 
 export interface ParsedEntry {
   readonly text: string;
@@ -17,7 +21,7 @@ export interface ParsedEntry {
 }
 
 /** `file:start-end`, or `file` alone; Stryker's column forms (`:1:3-1:5`) are not written by the gate. */
-function parseEntry(text: string): ParsedEntry {
+export function parseEntry(text: string): ParsedEntry {
   const match = /^(.*):(\d+)-(\d+)$/u.exec(text);
   return match === null
     ? { text, file: text, start: 0, end: 0 }
@@ -30,7 +34,7 @@ const bySource = (left: ParsedEntry, right: ParsedEntry): number =>
   left.end - right.end;
 
 /** A range weighs its lines, which is what the mutants of a function follow; a whole file weighs one unless told. */
-function linesOf(entry: ParsedEntry): number {
+export function linesOf(entry: ParsedEntry): number {
   return entry.end - entry.start + 1;
 }
 
@@ -43,7 +47,26 @@ function checked(index: number, count: number): void {
   }
 }
 
-/** The shard each entry goes to, heaviest first, each to the lightest shard so far (the lowest on a tie). */
+interface Weighed {
+  readonly entry: ParsedEntry;
+  readonly weight: number;
+}
+
+/** The entries something is known about, heaviest first; the order given breaks a tie. */
+function weighed(entries: readonly ParsedEntry[], weigh: Weigh): Weighed[] {
+  return entries
+    .flatMap((entry) => {
+      const weight = weigh(entry);
+      return weight === undefined ? [] : [{ entry, weight }];
+    })
+    .sort((left, right) => right.weight - left.weight);
+}
+
+/** A shard for an entry nothing is known about, the same on every machine. */
+const hashedShard = (text: string, count: number): number =>
+  (createHash("sha256").update(text).digest().readUInt32BE(0) % count) + 1;
+
+/** The shard each entry goes to: each weighed one to the lightest shard so far (the lowest on a tie), then the rest by hash. */
 function assign(
   entries: readonly ParsedEntry[],
   count: number,
@@ -51,11 +74,13 @@ function assign(
 ): Map<ParsedEntry, number> {
   const load = Array.from({ length: count }, () => 0);
   const placed = new Map<ParsedEntry, number>();
-  const heaviest = [...entries].sort((left, right) => weigh(right) - weigh(left));
-  for (const entry of heaviest) {
+  for (const { entry, weight } of weighed(entries, weigh)) {
     const target = load.indexOf(Math.min(...load));
-    load[target] = (load[target] ?? 0) + weigh(entry);
+    load[target] = (load[target] ?? 0) + weight;
     placed.set(entry, target + 1);
+  }
+  for (const entry of entries.filter((each) => !placed.has(each))) {
+    placed.set(entry, hashedShard(entry.text, count));
   }
   return placed;
 }
