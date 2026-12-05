@@ -76,6 +76,7 @@ describe("every setting of a default config", () => {
       ["layers.rendered.reduced_motion", "on", 1],
       ["layers.rendered.exempt", "0 declared", 0],
       ["layers.rendered.motion_allow", "0 declared", 0],
+      ["layers.rendered.motion_allow of seen motion", "0 declared", 0],
       ["layers.themes.switch", "unset", 0],
     ]);
   });

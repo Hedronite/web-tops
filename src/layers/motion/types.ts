@@ -46,6 +46,19 @@ export interface MotionRegion {
   /** The acknowledgement when `motion_allow` covers the element, and null when nothing does. */
   readonly allow?: MotionAllow | null;
 }
+/**
+ * Something that went on into the last four steps of the window and can change a pixel: a draw, a change, or a thing
+ * whose presence alone counts. The screenshots need not have shown it.
+ */
+export interface MotionActivity {
+  /** A stable name of the element it is attributed to, or `the document`. */
+  readonly selector: string;
+  /** What it was: `draws (webgl)`, `attribute change (style)`, `animation spin runs`. */
+  readonly source: string;
+  /** The acknowledgement when a `motion_allow` entry covers the element, and null when none does. */
+  readonly allow?: MotionAllow | null;
+}
+
 /** What one motion window saw on a cell rendered with reduce emulated. */
 export interface MotionFacts {
   /** The window the two frames and the rAF count span, in milliseconds. */
@@ -66,6 +79,8 @@ export interface MotionFacts {
   readonly unmatchedAllow?: readonly string[];
   /** The canvas and video elements watched, each with its frames compared. */
   readonly media: readonly MotionMedia[];
+  /** What went on into the last four steps, whether or not a sample showed it. */
+  readonly activity: readonly MotionActivity[];
   /** The error the window threw, when it could not finish: a failure is never read as a still page. */
   readonly motionFailed?: string;
 }

@@ -9,6 +9,14 @@ const facts = {
   regions: [{ selector: "div.mover", changed: true, allow: null }],
   runningAtEnd: true,
   unmatchedAllow: [],
+  activity: [
+    { selector: "canvas#hero", source: "draws (webgpu)", allow: null },
+    {
+      selector: "div",
+      source: "attribute change (style)",
+      allow: { source: "layers.rendered.motion_allow", reason: "essential" },
+    },
+  ],
   media: [
     {
       selector: "canvas#hero",
@@ -83,10 +91,19 @@ describe("the motion report guard", () => {
       "pageChanged",
       "samples",
       "regions",
+      "activity",
     ]) {
       expect(isReport(cell(without(key))), key).toBe(false);
     }
     expect(isReport(cell({ ...facts, pageChanged: "yes" }))).toBe(false);
+    for (const one of [
+      7,
+      { selector: "a" },
+      { source: "b" },
+      { selector: "a", source: "b", allow: {} },
+    ]) {
+      expect(isReport(cell({ ...facts, activity: [one] }))).toBe(false);
+    }
     expect(isReport(cell("nope"))).toBe(false);
   });
   it("refuses a cell that is missing any field the reader reads, and a version that is not 1", () => {

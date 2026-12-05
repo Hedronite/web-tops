@@ -68,8 +68,12 @@ const runningAtEndOf: Guard = (value) => each(value, ["runningAtEnd"], flag);
 const failureOf: Guard = (value) => optional(value, "motionFailed", text);
 const countsOk: Guard = (value) =>
   each(value, ["windowMs", "raf"], count) && each(value, ["pageChanged"], flag);
+const isActivity: Guard = (value) =>
+  strings(["selector", "source"])(value) && acknowledgement(value);
 const listsOk: Guard = (value) =>
-  every(value, "animations", isAnimation) && every(value, "media", isMedia);
+  every(value, "animations", isAnimation) &&
+  every(value, "media", isMedia) &&
+  every(value, "activity", isActivity);
 const shapesOk: Guard = (value) =>
   countsOk(value) && listsOk(value) && regionsOf(value) && samplesOf(value);
 const unmatchedOf: Guard = (value) => every(value, "unmatchedAllow", text);

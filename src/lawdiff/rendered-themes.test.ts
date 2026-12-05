@@ -48,6 +48,18 @@ describe("G10: law-diff reads the rendered matrix and the theme contract", () =>
     expect(rank("", "layers.rendered.exempt")).toBe(0);
     expect(rank(RENDERED, "layers.rendered.motion_allow")).toBe(-1);
   });
+  it("ranks an entry that allows seen motion below one that allows only unseen work", () => {
+    const seen = "layers.rendered.motion_allow of seen motion";
+    const unseen = RENDERED.replace(
+      'reason: "a spinner must turn" }',
+      'reason: "a spinner must turn", unseen_activity: true }',
+    );
+    expect(rank(RENDERED, seen)).toBe(-1);
+    expect(rank(unseen, seen)).toBe(0);
+    expect(rank(unseen, "layers.rendered.motion_allow")).toBe(-1);
+    const off = RENDERED.replace('turn" }', 'turn", unseen_activity: false }');
+    expect(rank(off, seen)).toBe(-1);
+  });
   it("ranks a declared scheme and token above a removed one", () => {
     expect(rank(RENDERED, "themes scheme dark")).toBe(1);
     expect(rank(RENDERED, "themes token --ink")).toBe(1);

@@ -38,6 +38,8 @@ export interface SizeLimitLayer extends PackageExportsLayer {
 export interface EssentialMotion {
   readonly selector: string;
   readonly reason: string;
+  /** Accept only work no sample showed under this selector: a change that is seen still refuses. */
+  readonly unseen_activity?: boolean;
 }
 /** An exempt selector of W-46 (section 9): content that may scroll sideways, named with its reason. */
 export interface ExemptSelector {
