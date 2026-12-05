@@ -72,6 +72,7 @@ function makePartial(over: Partial<PartialMutation> = {}): PartialMutation {
     timedOut: false,
     starved: false,
     vacuous: false,
+    time: { stryker_ms: 1, budget_ms: 2 },
     ...over,
   };
 }

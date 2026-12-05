@@ -8,7 +8,7 @@ import type { Exec, ExecResult, LayerContext } from "../../gate/types.ts";
 import { COSTS_FILE, ratesFrom, readRates, splitBy, splitOf, writeCosts } from "./costs.ts";
 import { judgeJoined, mutationLayer, overBudget, shardPlan, timedStryker } from "./index.ts";
 import { loadJoined } from "./join.ts";
-import type { PartialMutation, ShardMeta } from "./partial.ts";
+import { zeroCounts, type PartialMutation, type ShardMeta } from "./partial.ts";
 import { hashEntries, linesOf, parseEntry, shardOf, type Split, type Weigh } from "./shard.ts";
 
 /** WEB_TOPS.md section 6.4: shards balanced by a committed cost figure, checked at the join, timed in the report. */
@@ -231,6 +231,8 @@ const COUNTS = {
   ignored: 0,
 };
 
+const TIME = (ms: number) => ({ stryker_ms: ms, budget_ms: 1_800_000 });
+
 function partial(shard: number, entries: readonly string[]): PartialMutation {
   return {
     version: 1,
@@ -247,6 +249,7 @@ function partial(shard: number, entries: readonly string[]): PartialMutation {
     timedOut: false,
     starved: false,
     vacuous: false,
+    time: TIME(shard),
   };
 }
 
@@ -350,30 +353,59 @@ describe("the join refuses shards whose entries are not the split of the whole s
   });
 });
 
-const TIME = (ms: number) => ({ stryker_ms: ms, budget_ms: 1_800_000 });
+describe("the join lists a row for every shard", () => {
+  const judged = (partials: readonly unknown[]) =>
+    judgeJoined(contextFor(scratch(), noExec), loadJoined(joinDir(partials)));
+  const second = (over: object) =>
+    split3().map((item) => (item.shard === 2 ? { ...item, ...over } : item));
+  const rows = (middle: object) => [{ shard: 1, ...TIME(1) }, middle, { shard: 3, ...TIME(3) }];
+  /** A shard that had nothing to run: no entry, so no Stryker and no time. */
+  const idle = { shardEntries: [], time: undefined, vacuous: true };
 
-describe("the join lists Stryker's time of each shard that ran it", () => {
-  const timed = (over: Partial<PartialMutation> = {}): PartialMutation[] =>
-    split3().map((item) =>
-      item.shard === 2 ? item : { ...item, time: TIME(item.shard * 10), ...over },
-    );
+  it("with Stryker's time, in shard order", () => {
+    expect(judged(split3()).times).toEqual({ shard_times: rows({ shard: 2, ...TIME(2) }) });
+  });
 
-  it("in shard order, leaving out a shard that did not run it", () => {
-    const judged = judgeJoined(contextFor(scratch(), noExec), loadJoined(joinDir(timed())));
-    expect(judged.times).toEqual({
-      shard_times: [
-        { shard: 1, ...TIME(10) },
-        { shard: 3, ...TIME(30) },
-      ],
+  it("vacuous for a shard that had nothing to run, which passes", () => {
+    const none = {
+      ...partial(1, []),
+      shards: 1,
+      entriesHash: hashEntries([]),
+      ...idle,
+      counts: zeroCounts(),
+    };
+    const nothing = judged([none]);
+    expect(nothing.verdict).toBe("vacuous");
+    expect(nothing.findings.map((finding) => finding.verdict)).not.toContain("fail");
+    expect(nothing.times).toEqual({ shard_times: [{ shard: 1, vacuous: true }] });
+  });
+
+  it("keeps the time of a shard that ran and judged nothing", () => {
+    expect(judged(second({ vacuous: true })).times).toEqual({
+      shard_times: rows({ shard: 2, ...TIME(2) }),
     });
   });
 
+  it.each([
+    ["that ran", { time: undefined }],
+    ["called vacuous though it listed entries", { time: undefined, vacuous: true }],
+  ])("plant: a missing time on a shard %s", (_name, over) => {
+    expect(ruleOf(second(over))).toEqual({
+      rule: "join-time-missing",
+      message: "shard 2/3 ran Stryker and carries no stryker_ms and budget_ms",
+    });
+  });
+
+  it("plant: a missing time on a shard not vacuous that lists nothing", () => {
+    const empty = { ...partial(1, []), shards: 1, entriesHash: hashEntries([]), time: undefined };
+    expect(ruleOf([empty])).toMatchObject({ rule: "join-time-missing" });
+  });
+
   it("also where a shard was stopped at the budget, and not where the join is refused", () => {
-    const context = contextFor(scratch(), noExec);
-    const stopped = judgeJoined(context, loadJoined(joinDir(timed({ timedOut: true }))));
+    const stopped = judged(second({ timedOut: true }));
     expect(stopped.verdict).toBe("not-evaluated");
-    expect(stopped.times?.shard_times).toHaveLength(2);
-    const refused = judgeJoined(context, loadJoined(joinDir(changed(2, () => []))));
+    expect(stopped.times?.shard_times).toHaveLength(3);
+    const refused = judged(changed(2, () => []));
     expect(refused.verdict).toBe("fail");
     expect(refused.times).toBeUndefined();
   });

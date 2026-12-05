@@ -79,10 +79,8 @@ export interface StrykerTime {
   readonly budget_ms: number;
 }
 
-/** The same for one shard, as the join lists it. */
-export interface ShardTime extends StrykerTime {
-  readonly shard: number;
-}
+/** One shard as the join lists it: its time, or vacuous for one that had nothing to run. */
+export type ShardTime = { readonly shard: number } & (StrykerTime | { readonly vacuous: true });
 
 /** What the mutation layer's entry says of time: its own run, or at a join each shard's. */
 export interface LayerTimes {

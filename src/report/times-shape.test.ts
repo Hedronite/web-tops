@@ -38,7 +38,7 @@ describe("report 2.5.0 times", () => {
 
   it.each([
     ["a run's time and budget", { stryker_ms: 0, budget_ms: 0 }],
-    ["each shard's", { shard_times: [ONE] }],
+    ["each shard's", { shard_times: [ONE, { shard: 2, vacuous: true }] }],
     ["no shard that ran", { shard_times: [] }],
   ])("takes %s on the mutation layer", (_name, fields) => {
     expect(valid(withLayer("mutation", fields))).toBe(true);
@@ -53,6 +53,9 @@ describe("report 2.5.0 times", () => {
     ["a shard with no number", { shard_times: [{ stryker_ms: 2, budget_ms: 3 }] }],
     ["shard 0", { shard_times: [{ ...ONE, shard: 0 }] }],
     ["another field", { shard_times: [{ ...ONE, wall: 1 }] }],
+    ["a shard with neither a time nor vacuous", { shard_times: [{ shard: 1 }] }],
+    ["vacuous said to be false", { shard_times: [{ shard: 1, vacuous: false }] }],
+    ["a time on a vacuous row", { shard_times: [{ ...ONE, vacuous: true }] }],
   ])("refuses %s", (_name, fields) => {
     expect(valid(withLayer("mutation", fields))).toBe(false);
   });

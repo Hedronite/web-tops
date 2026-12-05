@@ -11,8 +11,9 @@ All notable changes to this project are listed here. The protocol version and th
   manifest they weigh their lines as before.
 - The mutation join now refuses partials whose entry lists are not the split of the whole set: an entry listed twice,
   an entry missing, or a shard that ran another shard's entries. Before, it compared only the hash of the whole set
-  each shard claimed.
-- Report `2.5.0`: the mutation layer carries `stryker_ms` and `budget_ms`, and at a join `shard_times`
+  each shard claimed. It also refuses a shard that ran Stryker and says nothing of its time.
+- Report `2.5.0`: the mutation layer carries `stryker_ms` and `budget_ms`, and at a join `shard_times`, a row for
+  every shard
   (`WEB_TOPS.md` sections 6.4 and 6.6).
 
 ### The kit gates itself in six shards

@@ -296,6 +296,20 @@ function checkEntries(
   );
 }
 
+/** A shard with entries ran Stryker and says how long it took; only one with nothing to run may say nothing. */
+function checkTimed(partials: readonly PartialMutation[]): RawFinding | undefined {
+  const silent = partials.find(
+    (item) => item.time === undefined && !(item.vacuous && item.shardEntries.length === 0),
+  );
+  return (
+    silent &&
+    joinFail(
+      "join-time-missing",
+      `shard ${String(silent.shard)}/${String(silent.shards)} ran Stryker and carries no stryker_ms and budget_ms`,
+    )
+  );
+}
+
 function validatePartials(
   first: PartialMutation,
   rest: readonly PartialMutation[],
@@ -305,13 +319,16 @@ function validatePartials(
   return (
     checkMetadata(first, rest) ??
     checkCompleteness(all, first.shards) ??
-    checkEntries(first, all, split)
+    checkEntries(first, all, split) ??
+    checkTimed(all)
   );
 }
 
-/** Stryker's time of each shard that ran it, in shard order. */
+/** A row for every shard, in the order given: Stryker's time, or vacuous for one that did not run it. */
 function timesOf(sorted: readonly PartialMutation[]): ShardTime[] {
-  return sorted.flatMap(({ shard, time }) => (time === undefined ? [] : [{ shard, ...time }]));
+  return sorted.map(({ shard, time }) =>
+    time === undefined ? { shard, vacuous: true } : { shard, ...time },
+  );
 }
 
 function addCounts(acc: Record<keyof MutationMetric, number>, next: MutationMetric): void {

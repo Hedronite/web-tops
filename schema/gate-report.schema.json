@@ -429,25 +429,29 @@
         },
         "shard_times": {
           "type": "array",
-          "description": "At a join, the same for each shard that ran Stryker.",
+          "description": "At a join, a row for every shard: its time and budget, or vacuous.",
           "items": {
-            "type": "object",
-            "required": ["shard", "stryker_ms", "budget_ms"],
-            "additionalProperties": false,
-            "properties": {
-              "shard": {
-                "type": "integer",
-                "minimum": 1
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["shard", "stryker_ms", "budget_ms"],
+                "additionalProperties": false,
+                "properties": {
+                  "shard": { "type": "integer", "minimum": 1 },
+                  "stryker_ms": { "type": "integer", "minimum": 0 },
+                  "budget_ms": { "type": "integer", "minimum": 0 }
+                }
               },
-              "stryker_ms": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "budget_ms": {
-                "type": "integer",
-                "minimum": 0
+              {
+                "type": "object",
+                "required": ["shard", "vacuous"],
+                "additionalProperties": false,
+                "properties": {
+                  "shard": { "type": "integer", "minimum": 1 },
+                  "vacuous": { "const": true }
+                }
               }
-            }
+            ]
           }
         },
         "required": {
