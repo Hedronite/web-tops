@@ -99,7 +99,7 @@ const fresh = (entry: LedgerEntry): string => {
 function amended(text: string, entry: LedgerEntry, existing: readonly LedgerEntry[]): string {
   // The reader has parsed this text; the library's defaults, keys once each and no merging, are what it holds too.
   const doc = parseDocument(text);
-  const list = doc.get("survivors", true);
+  const list = doc.get("survivors");
   const at = existing.findIndex((other) => keyString(other.key) === keyString(entry.key));
   if (!isSeq(list) || list.items.length === 0) doc.set("survivors", blockList(doc, [entry]));
   else if (at >= 0) list.items[at] = entryNode(doc, entry);
