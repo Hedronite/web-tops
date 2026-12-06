@@ -106,7 +106,12 @@ type Plant = readonly [string, (other: string) => string, Expected, RegExp?];
 
 const fixed = (html: string) => (): string => html;
 
+/** The page the driver tests serve as `/webgl-paint`, which passed under load (RW8b K1): here it never passes. */
+const WEBGL_PAINT =
+  '<!doctype html><html><body><canvas id="gl" width="60" height="40"></canvas><script>const canvas = document.getElementById("gl"); const g = canvas.getContext("webgl"); let tick = 0; const draw = () => { tick += 1; g.clearColor(0.2, 0.2, 0.2, 1); g.clear(g.COLOR_BUFFER_BIT); g.enable(g.SCISSOR_TEST); g.scissor(0, 0, tick % 2 === 0 ? 20 : 40, 40); g.clearColor(0.9, 0.9, 0.9, 1); g.clear(g.COLOR_BUFFER_BIT); g.disable(g.SCISSOR_TEST); g.drawArrays(g.POINTS, 0, 1); requestAnimationFrame(draw); }; requestAnimationFrame(draw);</script></body></html>';
+
 const CANVAS_PLANTS: readonly Plant[] = [
+  ["webgl-paint", fixed(WEBGL_PAINT), "never-pass", /draws \(webgl\)/u],
   [
     "c2d-toggle",
     fixed(canvasPage(D2, 2, draw2d('on ? "#0f0" : "#f00"'))),
