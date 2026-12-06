@@ -773,13 +773,22 @@ changed pixels are grouped into 24 px cells, the grid only deciding what touches
 box is the exact pixels it saw; a group is refused when it differs in the last steps of the window,
 named by the smallest element whose box, in either frame of the step, holds it within four pixels,
 unless an allowlisted element covers it. The `requestAnimationFrame` count, and the names of the
-animations running when the window opened, are explanation only, named in the note; a change settles only when nothing runs at the end, it began with
-the window and never stopped and restarted, and it went quiet for the last four steps. A canvas's backend is the context the page
-itself asked for, recorded by a wrapper that never changes the answer; a 2d canvas is painted when its
-pixels differ from a blank one of its size, and any other canvas is painted when its content box holds
-more than one colour. An element the viewport never shows is read by its own kind and never screenshotted: a video passes
-unless it plays or its clock steps, a 2d canvas is compared across the window's own samples, and any
-other canvas by how many times it drew. A canvas past the cap the window watches is not-evaluated by
+animations running when the window opened, are explanation only, named in the note; a change settles
+only when nothing runs at the end, it began with the window and never stopped and restarted, and it
+went quiet for the last four steps. A canvas's own frames are judged more strictly, because a canvas
+that moves for a while and then stops is motion: a canvas may change once, meaning one transition from its
+first sampled picture to a final picture that then holds for every later step, and that one change must
+be first seen at the first or second step. Two or more changes refuse, and so does any change in the last four
+steps. A first paint first seen at the third step or later is refused too, because a change that begins
+late cannot be told from a motion that starts late. A page avoids it by painting before the window
+opens, which is once the network has been quiet for 500 ms and the layout has held, or by putting the
+canvas under `motion_allow`; there is no ready signal and no wait setting. A canvas's
+backend is the context the page itself asked for, recorded by a wrapper that never changes the answer; a
+2d canvas is painted when its pixels differ from a blank one of its size, and any other canvas is
+painted when any frame of its content box in the window holds more than one colour. An element the
+viewport never shows is read by its own kind and never screenshotted: a video passes unless it plays or
+its clock steps, a 2d canvas is compared across the window's own samples, and any other canvas by how
+many times it drew, each judged as above. A canvas past the cap the window watches is not-evaluated by
 name, and a window that throws is not-evaluated with its message. Motion a project declares essential is the one thing
 that window lets run, and only through `layers.rendered.motion_allow`: a selector and the reason
 together, the selector covering the element and its descendants, and the reason being the

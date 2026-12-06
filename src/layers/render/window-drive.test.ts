@@ -164,6 +164,106 @@ own = false;
 `),
 );
 
+/**
+ * Runs `code` the given time after the rig first writes `adoptedStyleSheets`, which it does once, as the window opens:
+ * a paint planted 150 ms later lands in the first step, and one planted a second later lands mid-window, whatever the
+ * speed of the host. The page writes none of its own.
+ */
+const after = (ms: number, code: string): string =>
+  script(`
+let started = false;
+for (const kind of [Document, ShadowRoot]) {
+  const descriptor = Object.getOwnPropertyDescriptor(kind.prototype, "adoptedStyleSheets");
+  Object.defineProperty(kind.prototype, "adoptedStyleSheets", {
+    ...descriptor,
+    set(value) {
+      if (!started) {
+        started = true;
+        setTimeout(() => { ${code} }, ${String(ms)});
+      }
+      descriptor.set.call(this, value);
+    },
+  });
+}`);
+
+const GL = `const g = document.getElementById("loop").getContext("webgl2");
+const paint = (tick) => {
+  g.disable(g.SCISSOR_TEST); g.clearColor(0, 0, 1, 1); g.clear(g.COLOR_BUFFER_BIT);
+  g.enable(g.SCISSOR_TEST); g.scissor(10, 10, 60, 40); g.clearColor(1, tick % 2, 0, 1); g.clear(g.COLOR_BUFFER_BIT);
+  g.drawArrays(g.POINTS, 0, 1);
+};`;
+const D2 = `const c = document.getElementById("loop").getContext("2d");
+const paint = (tick) => { c.fillStyle = "#fff"; c.fillRect(0, 0, 120, 80); c.fillStyle = tick % 2 ? "#0f0" : "#f00"; c.fillRect(10, 10, 60, 40); };`;
+const CANVAS = '<canvas id="loop" width="120" height="80"></canvas>';
+const FAR = `<div style="height:2000px">tall</div>${CANVAS}`;
+const EARLY = 150;
+const LATE = 1100;
+const CONTINUES =
+  "let n = 0; const go = () => { paint(Math.floor(n / 2)); n += 1; requestAnimationFrame(go); }; go();";
+const SAME = "const go = () => { paint(0); requestAnimationFrame(go); }; go();";
+
+/** Toggles the picture every frame for `ms`, then leaves a final one on the canvas. */
+const runTo = (ms: number): string =>
+  `const until = performance.now() + ${String(ms)}; let n = 0; const go = () => { if (performance.now() < until) { paint(n % 2); n += 1; requestAnimationFrame(go); } else { paint(1); } }; go();`;
+
+const CANVAS_PLANTS: readonly Plant[] = [
+  ["gl-first-paint", page(CANVAS + script(GL) + after(EARLY, "paint(0);")), "pass"],
+  ["c2d-first-paint", page(CANVAS + script(D2) + after(EARLY, "paint(0);")), "pass"],
+  // One change, in the second step: the load that delays a first frame is still a first paint.
+  ["gl-first-frame-300", page(CANVAS + script(GL) + after(300, "paint(0);")), "pass"],
+  ["c2d-first-frame-300", page(CANVAS + script(D2) + after(300, "paint(0);")), "pass"],
+  // Two pictures, two changes, however early: refused.
+  // One change first seen at the third step or later is not a first paint: the page was not settled.
+  ["gl-change-600", page(CANVAS + script(GL) + after(600, "paint(0);")), "refuse"],
+  ["c2d-change-600", page(CANVAS + script(D2) + after(600, "paint(0);")), "refuse"],
+  ["gl-change-900", page(CANVAS + script(GL) + after(900, "paint(0);")), "refuse"],
+  ["gl-change-1500", page(CANVAS + script(GL) + after(1500, "paint(0);")), "refuse"],
+  // A picture and back is two changes.
+  [
+    "gl-change-and-back",
+    page(
+      CANVAS +
+        script(GL) +
+        after(100, "paint(0); setTimeout(() => paint(1), 300); setTimeout(() => paint(0), 600);"),
+    ),
+    "refuse",
+  ],
+  [
+    "gl-two-pictures",
+    page(CANVAS + script(GL) + after(100, "paint(0); setTimeout(() => paint(1), 300);")),
+    "refuse",
+  ],
+  [
+    "c2d-two-pictures",
+    page(CANVAS + script(D2) + after(100, "paint(0); setTimeout(() => paint(1), 300);")),
+    "refuse",
+  ],
+  // Motion from the window's opening that stops: an intro is motion.
+  ["gl-run-to-700", page(CANVAS + script(GL) + after(0, runTo(700))), "refuse"],
+  ["c2d-run-to-700", page(CANVAS + script(D2) + after(0, runTo(700))), "refuse"],
+  ["gl-run-to-1250", page(CANVAS + script(GL) + after(0, runTo(1250))), "refuse"],
+  ["c2d-run-to-1250", page(CANVAS + script(D2) + after(0, runTo(1250))), "refuse"],
+  ["gl-first-paint-late", page(CANVAS + script(GL) + after(LATE, "paint(0);")), "refuse"],
+  ["c2d-first-paint-late", page(CANVAS + script(D2) + after(LATE, "paint(0);")), "refuse"],
+  ["gl-paint-then-toggle", page(CANVAS + script(GL) + after(EARLY, CONTINUES)), "refuse"],
+  ["c2d-paint-then-toggle", page(CANVAS + script(D2) + after(EARLY, CONTINUES)), "refuse"],
+  ["gl-paint-then-same", page(CANVAS + script(GL) + after(EARLY, SAME)), "not-evaluated"],
+  // A one-colour clear is still never painted, whenever it comes.
+  [
+    "gl-clear-once",
+    page(
+      CANVAS +
+        script('const g = document.getElementById("loop").getContext("webgl2");') +
+        after(EARLY, "g.clearColor(0, 0, 1, 1); g.clear(g.COLOR_BUFFER_BIT);"),
+    ),
+    "not-evaluated",
+  ],
+  ["gl-far-first-paint", page(FAR + script(GL) + after(EARLY, "paint(0);")), "pass"],
+  ["gl-far-continues", page(FAR + script(GL) + after(EARLY, CONTINUES)), "refuse"],
+  ["c2d-far-first-paint", page(FAR + script(D2) + after(EARLY, "paint(0);")), "pass"],
+  ["c2d-far-continues", page(FAR + script(D2) + after(EARLY, CONTINUES)), "refuse"],
+];
+
 describe.skipIf(insideStryker)("the motion window leaves the page alone", () => {
   it("adopts the caret sheet once for the whole window, not around each screenshot", async () => {
     const plants: readonly Plant[] = [["sheet-writes", SHEET_WRITES, "pass"]];
@@ -171,5 +271,12 @@ describe.skipIf(insideStryker)("the motion window leaves the page alone", () => 
     expect(wrong(plants, cells)).toEqual([]);
     // One answer from each of the two renders, every one of them "no more writes after the first".
     expect(beacons).toEqual(["later=0", "later=0"]);
+  }, 300_000);
+});
+
+describe.skipIf(insideStryker)("a canvas is judged as a page region is", () => {
+  it("passes a first paint in the first step, and refuses a late one, a change in the last steps, or a restart", async () => {
+    const { cells } = await drive(CANVAS_PLANTS);
+    expect(wrong(CANVAS_PLANTS, cells)).toEqual([]);
   }, 300_000);
 });

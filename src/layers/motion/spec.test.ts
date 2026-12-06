@@ -45,6 +45,24 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
     expect(paragraph).toContain("never stopped and restarted");
     expect(paragraph).toContain("quiet for the last four steps");
   });
+  it("lets a canvas change once, early, and says what a late first paint has", () => {
+    const paragraph = motionParagraph();
+    expect(paragraph).toContain(
+      "a canvas may change once, meaning one transition from its first sampled picture",
+    );
+    expect(paragraph).toContain("to a final picture that then holds for every later step");
+    expect(paragraph).toContain("must be first seen at the first or second step");
+    expect(paragraph).toContain(
+      "Two or more changes refuse, and so does any change in the last four steps",
+    );
+    expect(paragraph).toContain(
+      "A first paint first seen at the third step or later is refused too",
+    );
+    expect(paragraph).toContain("there is no ready signal and no wait setting");
+    expect(paragraph).toContain(
+      "when any frame of its content box in the window holds more than one colour",
+    );
+  });
   it("says what unseen activity does, and what does not count", () => {
     const paragraph = motionParagraph();
     expect(paragraph).toContain("still `not-evaluated`");

@@ -902,8 +902,8 @@ async function mediaFact(page, element, samples, states) {
     backend,
     adapter: await adapterNow(page, element, backend),
     allow: element.allow,
-    painted: await paintedOf(page, element, crops.at(0)),
-    changed: crops.some((frame, at) => at > 0 && changedPixels(crops[at - 1], frame) > 0),
+    painted: await paintedOf(page, element, crops),
+    changed: movesAgain(stepsOf(crops, (before, after) => changedPixels(before, after) > 0)),
   };
 }
 /** The part of a box the viewport shows, or undefined when the element is entirely off screen. */
@@ -945,15 +945,15 @@ async function adapterNow(page, element, backend) {
     : { vendor: own.vendor, architecture: own.renderer, description: null };
 }
 /** Painted: a 2d canvas by its pixels, any other by the content frame holding more than one colour. */
-async function paintedOf(page, element, frame) {
+async function paintedOf(page, element, frames) {
   if (element.kind === "video") return true;
   const pixels = await paintedByPixels(page, element.index);
   if (pixels !== null) return pixels;
-  return drawnAndColoured(frame, await drawCountOf(page, element));
+  return drawnAndColoured(frames, await drawCountOf(page, element));
 }
 /** A frame counts as painted when it holds more than one colour, and a webgl canvas only after it drew. */
-const drawnAndColoured = (frame, draws) => {
-  const coloured = frame !== undefined && paintedFrame(frame);
+const drawnAndColoured = (frames, draws) => {
+  const coloured = frames.some((frame) => paintedFrame(frame));
   return draws === null ? coloured : draws > 0 && coloured;
 };
 /** How many draw calls the page's own context made on this element, or null when it is not a webgl canvas. */
@@ -991,14 +991,26 @@ const videoRan = (series) =>
 function canvasRan(series, backend) {
   if (backend !== "2d") {
     const draws = series.map((one) => one.draws ?? 0);
-    return { painted: draws.at(-1) > 0, changed: draws.at(-1) > draws[0] };
+    const drew = stepsOf(draws, (before, after) => after > before);
+    return { painted: draws.at(-1) > 0, changed: movesAgain(drew) };
   }
   const pixels = series.map((one) => one.pixels);
   const shown = series.some((one) => one.painted === true);
-  return { painted: shown, changed: stepped(pixels) };
+  const moved = stepsOf(pixels, (before, after) => before !== after);
+  return { painted: shown, changed: movesAgain(moved) };
 }
-/** Whether any consecutive reading differs. */
-const stepped = (list) => list.some((one, at) => at > 0 && one !== list[at - 1]);
+/** The steps (the first is 1) at which a series differs from the reading before it. */
+const stepsOf = (series, differs) =>
+  series.flatMap((one, at) => (at > 0 && differs(series[at - 1], one) ? [at] : []));
+/** The steps in which a canvas's one change may fall: a scene's first frame, late under load, can pass into the second. */
+const FIRST_PAINT_STEPS = 2;
+/**
+ * A canvas may change once: one transition from its first sampled picture to a final picture that then holds for every
+ * later step, and that change must fall in the first steps. Two changes move it, and so does any in the last four,
+ * since a canvas that runs for a while and stops is motion. (A change in a region is judged by `settlesEarly`.)
+ */
+const movesAgain = (steps) =>
+  steps.length > 1 || (steps.length === 1 && steps[0] > FIRST_PAINT_STEPS);
 /** One fact per watched element, and one for every canvas past the cap, which is named and not watched. */
 async function mediaFacts(page, elements, all, samples, states) {
   const media = [];
@@ -1667,6 +1679,7 @@ async function motionOf(page, cell, motionAllow) {
     scaleOf(samples, before.viewport),
   );
   const media = await mediaFacts(page, before.elements, before.all, samples, states);
+  const watched = new Set(before.elements.map((one) => one.selector));
   return {
     motion: {
       windowMs: MOTION_WINDOW_MS,
@@ -1674,7 +1687,8 @@ async function motionOf(page, cell, motionAllow) {
       raf: rafAfter - before.raf,
       pageChanged: samples.some((frame, at) => at > 0 && changedPixels(samples[at - 1], frame) > 0),
       samples: samples.length,
-      regions,
+      // A canvas or video is judged by its own frames: the region its pixels make is not judged a second time.
+      regions: regions.filter((one) => !watched.has(one.selector)),
       // Ruling B: only motion still going at the end counts.
       runningAtEnd: running.length > 0,
       unmatchedAllow: before.unmatched,

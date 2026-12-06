@@ -4,6 +4,20 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+### W-43 no longer refuses a canvas for painting once, or a still page for being measured
+
+- A canvas may change once: one transition from its first sampled picture to a final picture that then holds for every
+  later step, and that change must be first seen at the first or second step of the window. Two or more changes refuse, and so does any
+  change in the last four steps, so a canvas that runs for a while and stops is still refused. Before, any change across
+  the window refused, so a 3D scene whose first frame landed just after the window opened was refused, and the same page
+  passed or was refused from one run to the next. A canvas that keeps drawing is still not-evaluated whether or not its
+  pixels change (`WEB_TOPS.md` section 7). **A first paint first seen at the third step or later is still refused**: there
+  is no ready signal or wait setting, so paint before the window opens or put the canvas under `motion_allow`.
+- "Painted" now asks whether any frame of the window holds more than one colour, not only the first.
+- The window hides the text caret with one style sheet adopted before the first step and kept to the end. It was adopted
+  and removed around every screenshot, which made some still pages change by a pixel or two in every step and be
+  refused.
+
 ### W-43 no longer passes what it did not see
 
 - A reduced-motion cell is now `not-evaluated` when something that can change a pixel goes on into the last four steps
