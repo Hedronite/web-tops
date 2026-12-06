@@ -12,7 +12,6 @@ import { PNG } from "pngjs";
 import {
   ACTIVITY_RECORDER,
   MOTION_STEPS,
-  NOTE_CARET,
   READ_ACTIVITY,
   WATCH_SHEETS,
   trailingActivity,
@@ -530,6 +529,17 @@ const adoptCaretSheet = (page) =>
       remember(root);
       ensure(root);
     });
+    // The sheet changes every caret colour at once, which a page's own caret-color transition would show fading over
+    // the window: style is flushed now, and any transition that starts is cancelled before a frame can show it.
+    const unstart = () => {
+      for (const root of roots) {
+        for (const one of root.getAnimations()) {
+          if (one.transitionProperty === "caret-color") one.cancel();
+        }
+      }
+    };
+    globalThis.getComputedStyle(document.documentElement).getPropertyValue("caret-color");
+    unstart();
   }, CARET_RULE);
 /** Put every root's list back exactly as it was, and fail loudly when the page moved one: the walk writes nothing. */
 const removeCaretSheet = (page) =>
@@ -1791,11 +1801,10 @@ const layoutOf = (page, motionAllow) =>
 /**
  * The window's samples with the caret hidden for all of them. The rig's sheet is adopted once, before the first step
  * and before the recorder starts watching sheets, and taken off after the last sample: adopting and removing it around
- * every screenshot made a still page change by a pixel or two in every step. A page that replaces its adopted sheets
- * and drops it is writing its own sheets, which the recorder counts, and the caret it shows is counted too.
+ * every screenshot made a still page change by a pixel or two in every step. The caret is read at each sample with the
+ * sheet switched off for that one synchronous read (see the recorder's `caret`), never inferred from what changed.
  */
 async function sampledWindow(page, motionAllow, entries) {
-  await page.evaluate(NOTE_CARET);
   const opening = await mediaStates(page);
   await adoptCaretSheet(page);
   try {

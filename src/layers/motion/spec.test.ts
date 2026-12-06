@@ -66,7 +66,10 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
       "A canvas that draws after the second step is not-evaluated, whether or not its pixels differ",
     );
     expect(paragraph).toContain(
-      "A focused text field counts as blinking a caret unless the page is known to hide it",
+      "A focused text field counts as blinking a caret when its computed caret colour is not transparent",
+    );
+    expect(paragraph).toContain(
+      "A named limit: any draw counted on the canvas in the step is its own",
     );
     expect(paragraph).toContain(
       "when any frame of its content box in the window holds more than one colour",

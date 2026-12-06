@@ -320,8 +320,9 @@ describe.skipIf(insideStryker)("the motion window leaves the page alone", () => 
   }, 300_000);
 });
 
-/** A field the page keeps from blinking a caret, and what changes that while the window runs (QA's three, and a control). */
+/** A field the page keeps from blinking a caret, and what makes it blink while the window runs: the rig reads the computed style, so any way CSS has will do. */
 const FIELD = (attributes: string): string => `<input id="f" ${attributes}>`;
+const BY_ID = (id: string): string => `document.getElementById("${id}")`;
 const CARET_PLANTS: readonly Plant[] = [
   ["caret-hidden-still", page(FIELD('autofocus style="caret-color: transparent"')), "pass"],
   [
@@ -359,12 +360,100 @@ const CARET_PLANTS: readonly Plant[] = [
     ),
     "not-evaluated",
   ],
+  // Ways the cascade changes a caret that no write to the field or its ancestors names (QA's five).
+  [
+    "caret-sibling-class-300",
+    page(
+      '<span id="s"></span><input id="f" autofocus>' +
+        after(300, `${BY_ID("s")}.className = "on";`),
+      "<style>input { caret-color: transparent } .on + input { caret-color: red }</style>",
+    ),
+    "not-evaluated",
+  ],
+  [
+    "caret-has-child-300",
+    page(
+      '<form id="form"><input id="f" autofocus></form>' +
+        after(
+          300,
+          `const flag = document.createElement("div"); flag.className = "flag"; ${BY_ID("form")}.append(flag);`,
+        ),
+      "<style>input { caret-color: transparent } form:has(.flag) input { caret-color: red }</style>",
+    ),
+    "not-evaluated",
+  ],
+  [
+    "caret-checked-property-300",
+    page(
+      '<input type="checkbox" id="c" style="position: absolute; left: -999px"><input id="f" autofocus>' +
+        after(300, `${BY_ID("c")}.checked = true;`),
+      "<style>#f { caret-color: transparent } #c:checked ~ #f { caret-color: red }</style>",
+    ),
+    "not-evaluated",
+  ],
+  [
+    "caret-placeholder-value-300",
+    page(
+      '<input id="f" placeholder="name" autofocus>' + after(300, `${BY_ID("f")}.value = "x";`),
+      "<style>input { color: transparent; caret-color: red } input:placeholder-shown { caret-color: transparent } ::placeholder { color: transparent }</style>",
+    ),
+    "not-evaluated",
+  ],
+  [
+    "caret-animate-300",
+    page(
+      FIELD("autofocus") +
+        after(
+          300,
+          `${BY_ID("f")}.animate([{ caretColor: "red" }, { caretColor: "red" }], { duration: 1, fill: "forwards" });`,
+        ),
+      "<style>input { caret-color: transparent }</style>",
+    ),
+    "not-evaluated",
+  ],
+  // Controls: a hidden caret that stays hidden, however the page styles it, is still a pass.
+  [
+    "caret-placeholder-still",
+    page(
+      '<input id="f" placeholder="name" autofocus>',
+      "<style>input { caret-color: red } input:placeholder-shown { caret-color: transparent } ::placeholder { color: transparent }</style>",
+    ),
+    "pass",
+  ],
+  [
+    "caret-transition-hidden",
+    page(FIELD('autofocus style="caret-color: transparent; transition: caret-color 2s"')),
+    "pass",
+  ],
 ];
 
-describe.skipIf(insideStryker)("a caret that appears during the window is not read as none", () => {
-  it("is not-evaluated whether an attribute, a class, a focus or a sheet brings it, and a hidden one stays a pass", async () => {
+describe.skipIf(insideStryker)("the caret is read as the page styles it", () => {
+  it("is not-evaluated when the cascade brings one by a way no write names, and a hidden one stays a pass", async () => {
     const { cells } = await drive(CARET_PLANTS);
     expect(wrong(CARET_PLANTS, cells)).toEqual([]);
+  }, 300_000);
+
+  it("moves no pixel: a field whose caret transitions, read at every sample, leaves the window still", async () => {
+    const plants: readonly Plant[] = [
+      [
+        "visible-transition",
+        page(FIELD('autofocus style="caret-color: red; transition: caret-color 2s"')),
+        "not-evaluated",
+      ],
+      [
+        "visible-transition-caret-only",
+        page(FIELD('autofocus style="caret-color: red; transition: caret-color 5s"')),
+        "not-evaluated",
+      ],
+      [
+        "hidden-transition",
+        page(FIELD('autofocus style="caret-color: transparent; transition: caret-color 2s"')),
+        "pass",
+      ],
+    ];
+    const { cells } = await drive(plants);
+    expect(wrong(plants, cells)).toEqual([]);
+    expect(cells.map((cell) => cell.motion?.pageChanged)).toEqual([false, false, false]);
   }, 300_000);
 });
 

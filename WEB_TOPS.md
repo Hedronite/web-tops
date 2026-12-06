@@ -787,7 +787,9 @@ allowed only when the element's own activity falls in the step where it was firs
 it, since a frame drawn is shown a moment later: for a canvas, a draw counted on it; for a video, its
 `loadeddata`, `seeked`, `timeupdate`, `playing` or `play` event. A change with none is judged as a page
 region is, and must have begun in the first step. A canvas that draws after the second step is
-not-evaluated, whether or not its pixels differ. A canvas's
+not-evaluated, whether or not its pixels differ. A named limit: any draw counted on the canvas in the step is its own
+activity, so a one-time CSS change over a canvas that redraws its unchanged picture in the first or second step
+passes; it is one change in the first two steps, and any second or later change refuses. A canvas's
 backend is the context the page itself asked for, recorded by a wrapper that never changes the answer; a
 2d canvas is painted when its pixels differ from a blank one of its size, and any other canvas is
 painted when any frame of its content box in the window holds more than one colour. An element the
@@ -821,10 +823,12 @@ it did, when any of these goes on into the last four steps and no entry covers i
 - a `marquee`, an indeterminate `progress`, a video that plays or seeks, an `iframe`, `object` or
   `embed` on screen, a change of focus, and a focused text field whose caret is not transparent.
 
-A focused text field counts as blinking a caret unless the page is known to hide it: the rig reads the
-field's caret colour before its own sheet goes on, and a field that was not the focused one then, or has
-had an attribute written to it or an ancestor since, or whose page has changed a style sheet since,
-counts. A `requestAnimationFrame` callback changes no pixel by itself and is not counted. The list is what the
+A focused text field counts as blinking a caret when its computed caret colour is not transparent.
+The rig hides every caret with a style sheet of its own, so at each sample it switches that sheet
+off, reads the computed caret colour, and switches it on again, in one synchronous run in which no frame
+renders and no pixel moves; the colour holds whatever the cascade, animations, `:has`, `:checked` and the
+rest give, so nothing is inferred from what changed. A caret-color transition that the switching starts is
+finished for the read and cancelled before the run ends. A `requestAnimationFrame` callback changes no pixel by itself and is not counted. The list is what the
 rig knows can change a pixel in Chromium; it is not proof that nothing else can. Its named limits: a CSS
 paint worklet or animation worklet that changes what it paints with nothing above changing is not seen;
 a canvas a worker draws is counted by its transfer and never by what is drawn; a SMIL `set` with no `dur`
