@@ -4,6 +4,23 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+### W-43 no longer passes what it did not see
+
+- A reduced-motion cell is now `not-evaluated` when something that can change a pixel goes on into the last four steps
+  of the window and no sample showed a change: canvas draws, a canvas drawn by a worker, document and style changes,
+  running animations, scrolling and selection, SVG animation, animated images, `marquee`, indeterminate `progress`,
+  video, frames and a blinking caret (`WEB_TOPS.md` section 7). Work counts when it starts, so short work between two
+  samples is not missed: `element.animate` and the `Animation` controls, CSS `animationstart` and `transitionrun`, SMIL
+  begin events and media play and seek events. A change of focus counts too: a timer that moves focus now blocks.
+  Before, such a cell could pass: a page toggling every two frames passed in 5 to 9 of 40 renders, and a toggling WebGPU
+  canvas on a stack that renders nothing passed every time.
+- **Adopters:** a canvas that redraws the same picture under reduced motion, and a focused field with a blinking caret,
+  now make the cell `not-evaluated`, which blocks. Stop the work under reduced motion, or accept it with a
+  `motion_allow` entry that sets `unseen_activity: true`: a change that is seen still refuses.
+- A write of a `data-*` attribute that no style sheet names does not count, while every style sheet can be read.
+- The window's eleven samples are at uneven, fixed steps.
+- `motion_allow` entries take `unseen_activity`; `law-diff` also lists the entries that allow motion that is seen.
+
 ### Where the kit writes is judged by where the path lands
 
 - `report.path`, the baseline and the survivor ledger are held to one rule. The path is followed through every link,

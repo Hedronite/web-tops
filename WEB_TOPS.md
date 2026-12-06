@@ -86,7 +86,7 @@ Schema (`schema/web-tops.schema.json` plus a gate-report schema), and per-class 
 | Mutation | StrykerJS 10.1 (`@stryker-mutator/core`, `vitest-runner`, `typescript-checker`) |
 | Astro, Tailwind, validation | Astro 7.4, `@astrojs/check` 0.9, Tailwind CSS 4.3, Zod 4.6 |
 | Build output | `html-validate` 11.21.1, `@playwright/test` 1.65.1, `@axe-core/playwright` 4.14.0, Stylelint 18.0.0 with `postcss-html` 2.0.1 (the `<style>` blocks of `.astro` files), `size-limit` 14.3.0, `@size-limit/file` 14.3.0, `@lhci/cli` 0.16 (tier 2) |
-| Rendered and themes | `culori` 4.0.2 (OKLCH, `color(display-p3)` and alpha, and the WCAG ratio) with `@types/culori` 4.0.1, `pixelmatch` 8.0.0 with `pngjs` 7.0.0 and `@types/pngjs` 6.0.5 (a focused and an unfocused frame for W-45, two frames 2 s apart for W-43) |
+| Rendered and themes | `culori` 4.0.2 (OKLCH, `color(display-p3)` and alpha, and the WCAG ratio) with `@types/culori` 4.0.1, `pixelmatch` 8.0.0 with `pngjs` 7.0.0 and `@types/pngjs` 6.0.5 (a focused and an unfocused frame for W-45, eleven samples over 2 s for W-43) |
 | Boundaries and packages | `dependency-cruiser` 18, `publint` 0.3, `@arethetypeswrong/cli` 0.18 |
 | Format | Prettier 3.10 or Biome 2.6, one per repo |
 
@@ -766,13 +766,14 @@ attribute is set to the scheme; for `class`, the class `<name>-<scheme>` is adde
 matrix, the settle rule and every cell's renders, including the elements that reach past the viewport
 and the exempt selector that covers each, and W-43 to W-46 read that report. The motion
 window is the rig's too: on a cell rendered with reduce emulated it samples the whole viewport eleven
-times across 2 s, one sample every 200 ms, so a change that hides between two frames cannot pass, and
-it reads each canvas and video's own frames over the same window. The decision is the visible change:
+times across 2 s, at uneven steps of 173 to 229 ms that are the same on every run, and it reads each
+canvas and video's own frames over the same window. A change that falls between two samples is not
+seen, so a pass needs more than still samples (below). The decision is the visible change:
 changed pixels are grouped into 24 px cells, the grid only deciding what touches what, and each group's
 box is the exact pixels it saw; a group is refused when it differs in the last steps of the window,
 named by the smallest element whose box, in either frame of the step, holds it within four pixels,
-unless an allowlisted element covers it. Running animations and `requestAnimationFrame` counts are
-explanation only, named in the note; a change settles only when nothing runs at the end, it began with
+unless an allowlisted element covers it. The `requestAnimationFrame` count, and the names of the
+animations running when the window opened, are explanation only, named in the note; a change settles only when nothing runs at the end, it began with
 the window and never stopped and restarted, and it went quiet for the last four steps. A canvas's backend is the context the page
 itself asked for, recorded by a wrapper that never changes the answer; a 2d canvas is painted when its
 pixels differ from a blank one of its size, and any other canvas is painted when its content box holds
@@ -782,7 +783,35 @@ other canvas by how many times it drew. A canvas past the cap the window watches
 name, and a window that throws is not-evaluated with its message. Motion a project declares essential is the one thing
 that window lets run, and only through `layers.rendered.motion_allow`: a selector and the reason
 together, the selector covering the element and its descendants, and the reason being the
-acknowledgement the finding carries; an entry that matches nothing is a note.
+acknowledgement the finding carries; an entry with `unseen_activity: true` allows only what no sample
+showed, so a change that is seen under it still refuses; an entry that matches nothing is a note.
+
+What went on unseen: a cell that nothing refuses is still `not-evaluated`, naming the element and what
+it did, when any of these goes on into the last four steps and no entry covers it:
+
+- a draw on a canvas in the document: 2d, WebGL (draws and clears, extensions included),
+  `bitmaprenderer`, and every WebGPU texture handed out (`getCurrentTexture`), presented or not. A
+  canvas not in the document counts only through the draw that copies it onto one that is;
+- a canvas handed to a worker (`transferControlToOffscreen`), in the document or not;
+- a change of the document, its nodes, text or attributes, shadow roots included. A write of a `data-*`
+  attribute that no style sheet names, in a selector or in `attr()`, does not count; when any style
+  sheet of the page cannot be read, every write counts;
+- a closed shadow root declared in the markup, which script cannot reach;
+- a style sheet changed, added or removed, adopted sheets included, compared at every frame;
+- a running animation, transition or SVG animation (a scroll-driven one counts through its scroll), and
+  each one that starts, counted as it starts, so one that begins and ends between two samples is not
+  missed;
+- a scroll, or a change of the selection;
+- an animated image (GIF, APNG, WebP, AVIF), an SVG used as an image that animates or embeds an image,
+  and an image that cannot be read to tell;
+- a `marquee`, an indeterminate `progress`, a video that plays or seeks, an `iframe`, `object` or
+  `embed` on screen, a change of focus, and a focused text field whose caret is not transparent.
+
+A `requestAnimationFrame` callback changes no pixel by itself and is not counted. The list is what the
+rig knows can change a pixel in Chromium; it is not proof that nothing else can. Its named limits: a CSS
+paint worklet or animation worklet that changes what it paints with nothing above changing is not seen;
+a canvas a worker draws is counted by its transfer and never by what is drawn; a SMIL `set` with no `dur`
+counts as running for good; and what is inside a frame is not read, only the frame.
 
 **The contrast trace.** W-42 reads colours the page paints, in every theme and scheme. With tokens, the rig
 gives each declared colour token a unique sentinel value, renders once, and attributes every text node, focus
@@ -1096,7 +1125,8 @@ chooses which laws run and `enabled: false` turns the layer off.
 - `layers.rendered` and `layers.themes` have reserved shapes, validated now and read from M5 (§7).
   `rendered` takes `routes` (paths starting `/`), `widths` (CSS px, each at least 320) and
   `reduced_motion` (boolean) and `motion_allow` (an array of `{ selector, reason }`: the motion W-43
-  lets run, each entry the allowlist and the acknowledgement in one). `themes` takes `switch`
+  lets run, each entry the allowlist and the acknowledgement in one; an entry may set
+  `unseen_activity: true`, which allows only what no sample showed, section 7). `themes` takes `switch`
   (`mechanism`: `attribute`, `class` or `media`, and its `name`) and `schemes`, both required when the
   layer is on, and `tokens` (custom properties starting `--`), optional (decision 33). An unknown key
   under either is refused.

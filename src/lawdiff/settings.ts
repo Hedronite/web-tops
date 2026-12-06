@@ -183,12 +183,20 @@ const exemptEntry = (config: WebTopsConfig): Entry =>
     listOf(config.layers?.rendered?.exempt).map((one) => one.selector),
   );
 
-/** The motion a project allows, weaker with each entry. */
-const motionEntry = (config: WebTopsConfig): Entry =>
-  counted(
-    "layers.rendered.motion_allow",
-    listOf(config.layers?.rendered?.motion_allow).map((one) => one.selector),
-  );
+/** The motion a project allows, weaker with each entry, and with each that allows what is seen to move. */
+const motionEntries = (config: WebTopsConfig): Entry[] => {
+  const entries = listOf(config.layers?.rendered?.motion_allow);
+  return [
+    counted(
+      "layers.rendered.motion_allow",
+      entries.map((one) => one.selector),
+    ),
+    counted(
+      "layers.rendered.motion_allow of seen motion",
+      entries.filter((one) => one.unseen_activity !== true).map((one) => one.selector),
+    ),
+  ];
+};
 
 /** The schemes a theme contract declares. */
 const schemeEntries = (config: WebTopsConfig): Entry[] =>
@@ -203,7 +211,7 @@ function contractEntries(config: WebTopsConfig): Entry[] {
   return [
     reducedEntry(config),
     exemptEntry(config),
-    motionEntry(config),
+    ...motionEntries(config),
     switchEntry(config),
     ...routeEntries(config),
     ...widthEntries(config),

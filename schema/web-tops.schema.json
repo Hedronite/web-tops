@@ -487,6 +487,9 @@
               "reason": {
                 "type": "string",
                 "pattern": "\\S"
+              },
+              "unseen_activity": {
+                "type": "boolean"
               }
             }
           }

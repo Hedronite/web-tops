@@ -24,7 +24,14 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
     const paragraph = motionParagraph();
     expect(paragraph).toContain("on a cell rendered with reduce emulated");
     expect(paragraph).toContain("eleven");
-    expect(paragraph).toContain("200 ms");
+    const driven = readFileSync(resolve(KIT, "src/layers/render/activity.mjs"), "utf8");
+    const steps =
+      /const MOTION_STEPS = \[([\d, ]+)\];/u.exec(driven)?.[1]?.split(",").map(Number) ?? [];
+    expect(steps).toHaveLength(10);
+    expect(steps.reduce((sum, step) => sum + step, 0)).toBe(windowMs());
+    expect(paragraph).toContain(
+      `${String(Math.min(...steps))} to ${String(Math.max(...steps))} ms`,
+    );
     expect(paragraph).toContain("requestAnimationFrame");
     expect(paragraph).toContain("canvas and video");
     expect(paragraph).toContain(`${String(windowMs() / 1000)} s`);
@@ -37,6 +44,18 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
     expect(paragraph).toContain("explanation only");
     expect(paragraph).toContain("never stopped and restarted");
     expect(paragraph).toContain("quiet for the last four steps");
+  });
+  it("says what unseen activity does, and what does not count", () => {
+    const paragraph = motionParagraph();
+    expect(paragraph).toContain("still `not-evaluated`");
+    expect(paragraph).toContain("getCurrentTexture");
+    expect(paragraph).toContain("attribute that no style sheet names");
+    expect(paragraph).toContain("every write counts");
+    expect(paragraph).toContain("`unseen_activity: true` allows only what no sample showed");
+    expect(paragraph).toContain("not proof that nothing else can");
+    expect(paragraph).toContain("CSS paint worklet or animation worklet");
+    expect(paragraph).toContain("a SMIL `set` with no `dur` counts as running for good");
+    expect(paragraph).toContain("counted as it starts");
   });
   it("names the allowlist as the one door essential motion passes through, with its reason as the ack", () => {
     const paragraph = motionParagraph();

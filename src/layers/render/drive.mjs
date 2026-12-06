@@ -9,6 +9,13 @@ import process from "node:process";
 import { URL } from "node:url";
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
+import {
+  ACTIVITY_RECORDER,
+  MOTION_STEPS,
+  READ_ACTIVITY,
+  WATCH_SHEETS,
+  trailingActivity,
+} from "./activity.mjs";
 
 const request = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const load = createRequire(join(request.cwd, "package.json"));
@@ -32,8 +39,7 @@ export const FOCUS_FRAME_TAGS = ["iframe", "frame", "object", "embed"].map((one)
 const FOCUS_MAX_TABS = 200;
 /** The window W-43 watches: with reduce emulated and no input, nothing may visibly change across it. */
 const MOTION_WINDOW_MS = 2000;
-/** One sample every 200 ms across the window: about eleven, enough that a one-second blink cannot hide between two. */
-const MOTION_STEP_MS = 200;
+/** Eleven samples across the window, at the uneven steps of `MOTION_STEPS`. */
 const MOTION_SAMPLES = 11;
 /** Canvas and video elements beyond this count are not watched; a cell with more is a page to split. */
 const MOTION_MAX_MEDIA = 8;
@@ -1644,6 +1650,7 @@ async function motionFacts(page, cell, motionAllow) {
         regions: [],
         runningAtEnd: false,
         media: [],
+        activity: [],
         motionFailed: message.slice(0, 300),
       },
     };
@@ -1651,14 +1658,17 @@ async function motionFacts(page, cell, motionAllow) {
 }
 async function motionOf(page, cell, motionAllow) {
   if (!cell.reducedMotion) return {};
-  const before = await windowStart(page, motionAllow);
-  const { frames: samples, layouts, states } = await sampled(page, motionAllow);
+  // An `unseen_activity` entry accepts only what no screenshot showed: a change that is seen is judged without it.
+  const seen = motionAllow.filter((one) => one.unseen_activity !== true);
+  const before = await windowStart(page, seen, motionAllow);
+  await page.evaluate(WATCH_SHEETS);
+  const { frames: samples, layouts, states, reads } = await sampled(page, seen, motionAllow);
   const rafAfter = await page.evaluate(() => globalThis.__webtopsRaf ?? 0);
-  const running = await animationsOf(page, motionAllow);
+  const running = await animationsOf(page, seen);
   const regions = regionsOf(
     samples,
     layouts,
-    motionAllow,
+    seen,
     running.length > 0,
     scaleOf(samples, before.viewport),
   );
@@ -1675,12 +1685,13 @@ async function motionOf(page, cell, motionAllow) {
       runningAtEnd: running.length > 0,
       unmatchedAllow: before.unmatched,
       media,
+      activity: await trailingActivity(page, reads, motionAllow),
     },
   };
 }
 /** What the window records before it samples: the animations, the rAF count and the media it will watch. */
-async function windowStart(page, motionAllow) {
-  const unmatched = await unmatchedAllow(page, motionAllow);
+async function windowStart(page, motionAllow, entries) {
+  const unmatched = await unmatchedAllow(page, entries);
   return {
     unmatched,
     animations: await animationsOf(page, motionAllow),
@@ -1742,18 +1753,20 @@ const layoutOf = (page, motionAllow) =>
     return entries;
   }, motionAllow);
 /** The window's samples, one every step: the last two decide the regions, the whole run decides pageChanged. */
-async function sampled(page, motionAllow) {
+async function sampled(page, motionAllow, entries) {
   const frames = [];
   const layouts = [];
   const states = [];
+  const reads = [];
   for (let index = 0; index < MOTION_SAMPLES; index += 1) {
     layouts.push(await layoutOf(page, motionAllow));
     frames.push(await pageFrame(page));
     layouts.push(await layoutOf(page, motionAllow));
     states.push(await mediaStates(page));
-    if (index < MOTION_SAMPLES - 1) await sleep(MOTION_STEP_MS);
+    reads.push(await page.evaluate(READ_ACTIVITY, entries));
+    if (index < MOTION_SAMPLES - 1) await sleep(MOTION_STEPS[index]);
   }
-  return { frames, layouts, states };
+  return { frames, layouts, states, reads };
 }
 /** Every canvas and video's own reading, in page order: the series an off-screen element is judged on. */
 const mediaStates = (page) =>
@@ -1883,6 +1896,13 @@ const settlesEarly = (steps, runningAtEnd, total) =>
  */
 const tracedContrast = async (page, cell, request) =>
   cell.reducedMotion ? {} : contrastOf(page, cell, tokensOf(request));
+/** What a reduce cell records from before the page's scripts: the recorder first, so its frames are not in the count. */
+async function motionScripts(context, cell) {
+  if (!cell.reducedMotion) return;
+  await context.addInitScript(ACTIVITY_RECORDER);
+  await context.addInitScript(RAF_COUNTER);
+}
+
 async function renderOnce(browser, cell, request) {
   const started = Date.now();
   const context = await browser.newContext({
@@ -1894,7 +1914,7 @@ async function renderOnce(browser, cell, request) {
     await applyTheme(context, cell.theme);
     await context.addInitScript(BLANK_CANVAS);
     await context.addInitScript(CONTEXT_RECORDER);
-    if (cell.reducedMotion) await context.addInitScript(RAF_COUNTER);
+    await motionScripts(context, cell);
     await context.addInitScript(FOCUS_HELPERS);
     const page = await context.newPage();
     const response = await page.goto(cell.url, { waitUntil: "load", timeout: SETTLE.timeoutMs });

@@ -25,6 +25,7 @@ const facts = (over: Partial<MotionFacts> = {}): MotionFacts => ({
   runningAtEnd: false,
   unmatchedAllow: [],
   media: [],
+  activity: [],
   ...over,
 });
 const still = {
@@ -468,5 +469,41 @@ describe("the motion judge", () => {
     expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
       "/ at 1280 CSS px: the motion window produced no block",
     );
+  });
+});
+
+describe("what went on unseen", () => {
+  const draws = { selector: "canvas#loop", source: "draws (webgl)", allow: null };
+  const spins = { selector: "div.spin", source: "animation spin runs", allow: null };
+  const ack = { source: "layers.rendered.motion_allow", reason: "the same frame each time" };
+  const judged = (...blocks: readonly MotionFacts[]) =>
+    judgeMotion({ version: 1, cells: blocks.map((block) => cell(block)) });
+
+  it("never passes a cell where something went on to the end and no sample showed it", () => {
+    const reading = judged(facts({ activity: [draws, spins] }));
+    expect(reading.verdict).toBe("not-evaluated");
+    expect(reading.verdict === "not-evaluated" ? reading.reason : "").toBe(
+      "/ at 1280 CSS px, canvas#loop: draws (webgl) went on into the last four steps, and no sample showed a change; " +
+        "/ at 1280 CSS px, div.spin: animation spin runs went on into the last four steps, and no sample showed a change",
+    );
+  });
+
+  it("passes what an entry allows, says so, and leaves unjudged what it does not", () => {
+    const allowed = judged(facts({ activity: [{ ...draws, allow: ack }] }));
+    expect(allowed.verdict).toBe("pass");
+    expect(allowed.verdict === "pass" ? allowed.note : "").toBe(
+      "/ at 1280 CSS px: 1 allowed motion, acknowledged",
+    );
+    expect(judged(facts({ activity: [{ ...draws, allow: ack }, spins] })).verdict).toBe(
+      "not-evaluated",
+    );
+  });
+
+  it("refuses a seen change before it asks what went unseen", () => {
+    const seen = facts({
+      activity: [draws],
+      regions: [{ selector: "div.spin", changed: true, allow: null }],
+    });
+    expect(judged(seen).verdict).toBe("refuse");
   });
 });

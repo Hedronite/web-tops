@@ -1,5 +1,6 @@
 import type { RawFinding } from "../../report/findings.ts";
 import type {
+  MotionActivity,
   MotionAllow,
   MotionAnimation,
   MotionCell,
@@ -116,6 +117,7 @@ const factsOf = (cell: MotionCell): MotionFacts | undefined => cell.motion;
 const animationsOf = (cell: MotionCell): readonly MotionAnimation[] =>
   factsOf(cell)?.animations ?? [];
 const mediaOf = (cell: MotionCell): readonly MotionMedia[] => factsOf(cell)?.media ?? [];
+const activityOf = (cell: MotionCell): readonly MotionActivity[] => factsOf(cell)?.activity ?? [];
 /** The window a cell watched, in milliseconds, or 0 when it watched none. */
 const windowOf = (cell: MotionCell): number => factsOf(cell)?.windowMs ?? 0;
 /** Everything a cell watched that carries an acknowledgement. */
@@ -124,9 +126,12 @@ function ackedOnes(cell: MotionCell): readonly string[] {
     const allow = one.allow ?? null;
     return allow === null ? [] : [allow.reason];
   };
-  return [...animationsOf(cell), ...mediaOf(cell), ...(factsOf(cell)?.regions ?? [])].flatMap(
-    allowed,
-  );
+  return [
+    ...animationsOf(cell),
+    ...mediaOf(cell),
+    ...(factsOf(cell)?.regions ?? []),
+    ...activityOf(cell),
+  ].flatMap(allowed);
 }
 const allowedNote = (cell: MotionCell): string | undefined => {
   const count = ackedOnes(cell).length;
@@ -178,16 +183,35 @@ const missingOf = (cells: readonly MotionCell[]): readonly string[] =>
     }),
   );
 /**
- * W-43 over the rig's report: with reduce emulated and no input, nothing may visibly change. A running animation, a
- * requestAnimationFrame loop that paints, or a canvas or video whose frames differ across the window is a refusal. A
- * canvas that never painted, or that holds a webgpu context with no adapter, is not evaluated, never a pass.
+ * What went on to the end and nothing allows. A seen change has already refused, so what is left is work no sample
+ * showed: it may draw between samples, so the cell is not evaluated, never passed.
+ */
+const unseenOf = (cells: readonly MotionCell[]): readonly string[] =>
+  cells.flatMap((cell) =>
+    activityOf(cell)
+      .filter((one) => !acked(one.allow))
+      .map(
+        (one) =>
+          `${where(cell)}, ${one.selector}: ${one.source} went on into the last four steps, and no sample showed a change`,
+      ),
+  );
+
+/**
+ * W-43 over the rig's report: with reduce emulated and no input, nothing may visibly change. A region, canvas or
+ * video whose frames differ across the window is a refusal. A canvas that never painted or that holds a webgpu context
+ * with no adapter, and anything that can change a pixel and went on to the end unseen, are not evaluated, never a pass.
  */
 export function judgeMotion(report: MotionReport): MotionReading {
   const cells = watched(report);
   const findings = cells.flatMap(cellBreaks);
   const note = noteOf(cells);
   if (findings.length > 0) return { verdict: "refuse", findings, note };
-  const unjudged = [...missingBlocks(report), ...failedWindows(cells), ...missingOf(cells)];
+  const unjudged = [
+    ...missingBlocks(report),
+    ...failedWindows(cells),
+    ...missingOf(cells),
+    ...unseenOf(cells),
+  ];
   if (unjudged.length > 0)
     return { verdict: "not-evaluated", findings: [], reason: unjudged.join("; ") };
   if (cells.length === 0) {
