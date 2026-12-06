@@ -70,18 +70,16 @@ const countsOk: Guard = (value) =>
   each(value, ["windowMs", "raf"], count) && each(value, ["pageChanged"], flag);
 const isActivity: Guard = (value) =>
   strings(["selector", "source"])(value) && acknowledgement(value);
+/** The lists a block must carry: a block without `activity` is not one this rig wrote, and is never read as still. */
 const listsOk: Guard = (value) =>
-  every(value, "animations", isAnimation) && every(value, "media", isMedia);
-/** A block's activity, when it says any: each entry an element, what it did, and any acknowledgement. */
-const activityOk: Guard = (value) =>
-  optional(value, "activity", (list) => Array.isArray(list) && list.every(isActivity));
+  every(value, "animations", isAnimation) &&
+  every(value, "media", isMedia) &&
+  every(value, "activity", isActivity);
 const shapesOk: Guard = (value) =>
   countsOk(value) && listsOk(value) && regionsOf(value) && samplesOf(value);
 const unmatchedOf: Guard = (value) => every(value, "unmatchedAllow", text);
-/** What a block may leave out: the failure it ended on, and what it saw go on. */
-const optionalsOk: Guard = (value) => failureOf(value) && activityOk(value);
 const isFacts: Guard = (value) =>
-  shapesOk(value) && runningAtEndOf(value) && unmatchedOf(value) && optionalsOk(value);
+  shapesOk(value) && runningAtEndOf(value) && unmatchedOf(value) && failureOf(value);
 /** A cell either carries a motion block the window wrote, or carries none at all. */
 const watchedOf: Guard = (value) => optional(value, "motion", isFacts);
 const isCell: Guard = (value) =>

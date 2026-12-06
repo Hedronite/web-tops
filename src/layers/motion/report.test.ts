@@ -91,11 +91,11 @@ describe("the motion report guard", () => {
       "pageChanged",
       "samples",
       "regions",
+      "activity",
     ]) {
       expect(isReport(cell(without(key))), key).toBe(false);
     }
     expect(isReport(cell({ ...facts, pageChanged: "yes" }))).toBe(false);
-    expect(isReport(cell(without("activity")))).toBe(true);
     expect(isReport(cell({ ...facts, activity: "none" }))).toBe(false);
     // One good entry does not carry a bad one.
     expect(isReport(cell({ ...facts, activity: [{ selector: "a", source: "b" }, 7] }))).toBe(false);
