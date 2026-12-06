@@ -289,6 +289,72 @@ const DOCUMENT_PLANTS: readonly Plant[] = [
   ],
 ];
 
+/** A short change every 233 ms: it starts and ends between two samples, so only its start can show it. */
+const everyTick = (code: string, head = ""): string =>
+  page(
+    BOX +
+      script(`const box = document.getElementById("box"); setInterval(() => { ${code} }, 233);`),
+    head,
+  );
+const SMIL_GAPPED =
+  '<svg width="200" height="40"><rect width="40" height="30" fill="#222"><animate id="b" attributeName="x" from="0" to="100" calcMode="discrete" dur="50ms" begin="0s;b.end+183ms"/></rect></svg>';
+const STARTS_PLANTS: readonly Plant[] = [
+  [
+    "waapi-233",
+    fixed(
+      everyTick('box.animate([{ background: "#222" }, { background: "#c00" }], { duration: 50 });'),
+    ),
+    "never-pass",
+    /animation starts/u,
+  ],
+  [
+    "animation-object-233",
+    fixed(
+      everyTick(
+        'new Animation(new KeyframeEffect(box, [{ background: "#222" }, { background: "#c00" }], { duration: 50 })).play();',
+      ),
+    ),
+    "never-pass",
+    /animation starts/u,
+  ],
+  ["smil-gapped", fixed(page(SMIL_GAPPED)), "never-pass", /SVG animation begins/u],
+  [
+    "css-retrigger-233",
+    fixed(
+      everyTick(
+        'box.style.animation = "none"; void box.offsetWidth; box.style.animation = "flash 50ms";',
+        "<style>@keyframes flash { 50% { background: #c00 } }</style>",
+      ),
+    ),
+    "never-pass",
+    /animation starts/u,
+  ],
+  [
+    "transition-233",
+    fixed(
+      everyTick(
+        'box.style.background = box.style.background === "rgb(204, 0, 0)" ? "#222" : "#c00";',
+        "<style>#box { transition: background 50ms }</style>",
+      ),
+    ),
+    "never-pass",
+    /transition starts/u,
+  ],
+  [
+    "focus-233",
+    fixed(
+      page(
+        '<input id="field" style="caret-color: transparent">' +
+          script(
+            'const field = document.getElementById("field"); setInterval(() => { field.focus(); setTimeout(() => field.blur(), 40); }, 233);',
+          ),
+      ),
+    ),
+    "never-pass",
+    /focus moves/u,
+  ],
+];
+
 const MEDIA_PLANTS: readonly Plant[] = [
   ["gif", fixed(image("gifMoving")), "never-pass", /animated image/u],
   ["apng", fixed(image("pngMoving")), "never-pass", /animated image/u],
@@ -570,12 +636,13 @@ const BATCHES: Readonly<Record<string, () => Promise<readonly string[]>>> = {
   allow: async () =>
     wrong(ALLOW_PLANTS, await drive(ALLOW_PLANTS, [{ selector: "#loop", ...ACK }])),
   // The flag alone is the stack that renders nothing where there is no GPU: only the draw count can tell.
+  starts: async () => wrong(STARTS_PLANTS, await drive(STARTS_PLANTS)),
   webgpu: async () =>
     wrong(WEBGPU_PLANTS, await drive(WEBGPU_PLANTS, [], "--enable-unsafe-webgpu")),
 };
 const TOGETHER = [
   ["document", "styles", "canvases", "allow"],
-  ["media", "data", "webgpu"],
+  ["media", "data", "webgpu", "starts"],
 ] as const;
 
 async function readAll(): Promise<ReadonlyMap<string, readonly string[]>> {
@@ -607,6 +674,7 @@ describe.skipIf(insideStryker)("W-43 reads what went on, seen or not", () => {
       "an unseen_activity entry: the same frame redrawn passes, what is seen still refuses",
     ],
     ["webgpu", "a webgpu canvas on a stack that renders it or not"],
+    ["starts", "short work that starts and ends between two samples"],
   ])(
     "%s: judges %s",
     async (batch) => {

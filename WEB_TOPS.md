@@ -798,16 +798,20 @@ it did, when any of these goes on into the last four steps and no entry covers i
   sheet of the page cannot be read, every write counts;
 - a closed shadow root declared in the markup, which script cannot reach;
 - a style sheet changed, added or removed, adopted sheets included, compared at every frame;
-- a running animation or transition (a scroll-driven one counts through its scroll), or a running SVG
-  animation;
+- a running animation, transition or SVG animation (a scroll-driven one counts through its scroll), and
+  each one that starts, counted as it starts, so one that begins and ends between two samples is not
+  missed;
 - a scroll, or a change of the selection;
 - an animated image (GIF, APNG, WebP, AVIF), an SVG used as an image that animates or embeds an image,
   and an image that cannot be read to tell;
-- a `marquee`, an indeterminate `progress`, a playing video, an `iframe`, `object` or `embed` on screen,
-  and a focused text field whose caret is not transparent.
+- a `marquee`, an indeterminate `progress`, a video that plays or seeks, an `iframe`, `object` or
+  `embed` on screen, a change of focus, and a focused text field whose caret is not transparent.
 
 A `requestAnimationFrame` callback changes no pixel by itself and is not counted. The list is what the
-rig knows can change a pixel in Chromium; it is not proof that nothing else can.
+rig knows can change a pixel in Chromium; it is not proof that nothing else can. Its named limits: a CSS
+paint worklet or animation worklet that changes what it paints with nothing above changing is not seen;
+a canvas a worker draws is counted by its transfer and never by what is drawn; a SMIL `set` with no `dur`
+counts as running for good; and what is inside a frame is not read, only the frame.
 
 **The contrast trace.** W-42 reads colours the page paints, in every theme and scheme. With tokens, the rig
 gives each declared colour token a unique sentinel value, renders once, and attributes every text node, focus

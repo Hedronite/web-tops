@@ -86,6 +86,34 @@ export const ACTIVITY_RECORDER = () => {
     // A webgpu canvas changes only through the texture it hands out, whether or not that is ever presented.
     wrap(globalThis.GPUCanvasContext, "getCurrentTexture", "draws (webgpu)");
   };
+  const installAnimations = () => {
+    const proto = globalThis.Animation.prototype;
+    const targetOf = (animation) => (animation.effect === null ? null : animation.effect.target);
+    const animate = globalThis.Element.prototype.animate;
+    globalThis.Element.prototype.animate = function starting(...args) {
+      note(this, "animation starts");
+      return animate.apply(this, args);
+    };
+    for (const name of ["play", "reverse", "finish"]) {
+      const call = proto[name];
+      proto[name] = function controlled(...args) {
+        note(targetOf(this), "animation starts");
+        return call.apply(this, args);
+      };
+    }
+    for (const name of ["startTime", "currentTime"]) {
+      const { get, set } = Object.getOwnPropertyDescriptor(proto, name);
+      Object.defineProperty(proto, name, {
+        get,
+        set(value) {
+          note(targetOf(this), "animation starts");
+          set.call(this, value);
+        },
+        configurable: true,
+        enumerable: true,
+      });
+    }
+  };
   const installWorkers = () => {
     const canvas = globalThis.HTMLCanvasElement.prototype;
     const transfer = canvas.transferControlToOffscreen;
@@ -105,8 +133,24 @@ export const ACTIVITY_RECORDER = () => {
   };
   const observer = new globalThis.MutationObserver((records) => records.forEach(changed));
   const scrolled = (event) => note(elementOf(event.target), "scrolls");
+  // Work that starts and ends between two samples is seen by neither a screenshot nor a read of what runs now, so each
+  // start is counted as it happens. The rig's own sheet starts caret-color transitions, which show nothing.
+  const STARTS = {
+    animationstart: "animation starts",
+    transitionrun: "transition starts",
+    beginEvent: "SVG animation begins",
+    play: "media plays",
+    seeked: "media seeks",
+    timeupdate: "media plays",
+    focusin: "focus moves",
+  };
+  const where = (target) => (target.nodeType ? elementOf(target) : null);
+  const started = (event) => {
+    if (event.propertyName !== "caret-color") note(where(event.target), STARTS[event.type]);
+  };
   const watch = (root) => {
     roots.add(root);
+    for (const type of Object.keys(STARTS)) root.addEventListener(type, started, true);
     observer.observe(root, {
       subtree: true,
       childList: true,
@@ -128,6 +172,7 @@ export const ACTIVITY_RECORDER = () => {
   };
 
   installDraws();
+  installAnimations();
   installWorkers();
   installRoots();
   globalThis.__webtopsActivity = { frame, counts, roots, closedHosts, workers, note, watch };

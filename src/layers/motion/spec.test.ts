@@ -53,6 +53,9 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
     expect(paragraph).toContain("every write counts");
     expect(paragraph).toContain("`unseen_activity: true` allows only what no sample showed");
     expect(paragraph).toContain("not proof that nothing else can");
+    expect(paragraph).toContain("CSS paint worklet or animation worklet");
+    expect(paragraph).toContain("a SMIL `set` with no `dur` counts as running for good");
+    expect(paragraph).toContain("counted as it starts");
   });
   it("names the allowlist as the one door essential motion passes through, with its reason as the ack", () => {
     const paragraph = motionParagraph();
