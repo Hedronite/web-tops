@@ -274,6 +274,54 @@ describe.skipIf(insideStryker)("the motion window leaves the page alone", () => 
   }, 300_000);
 });
 
+/** A field the page keeps from blinking a caret, and what changes that while the window runs (QA's three, and a control). */
+const FIELD = (attributes: string): string => `<input id="f" ${attributes}>`;
+const CARET_PLANTS: readonly Plant[] = [
+  ["caret-hidden-still", page(FIELD('autofocus style="caret-color: transparent"')), "pass"],
+  [
+    "caret-inline-300",
+    page(
+      FIELD('autofocus style="caret-color: transparent"') +
+        after(300, 'document.getElementById("f").style.caretColor = "red";'),
+    ),
+    "not-evaluated",
+  ],
+  [
+    "caret-class-300",
+    page(
+      FIELD("autofocus") + after(300, 'document.getElementById("f").className = "lit";'),
+      "<style>input { caret-color: transparent } .lit { caret-color: red }</style>",
+    ),
+    "not-evaluated",
+  ],
+  [
+    "caret-focus-300",
+    page(
+      FIELD("") + after(300, 'document.getElementById("f").focus();'),
+      "<style>input { outline: none }</style>",
+    ),
+    "not-evaluated",
+  ],
+  [
+    "caret-sheet-300",
+    page(
+      FIELD('autofocus style="caret-color: transparent"') +
+        after(
+          300,
+          'const sheet = new CSSStyleSheet(); sheet.replaceSync("input { caret-color: red !important }"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];',
+        ),
+    ),
+    "not-evaluated",
+  ],
+];
+
+describe.skipIf(insideStryker)("a caret that appears during the window is not read as none", () => {
+  it("is not-evaluated whether an attribute, a class, a focus or a sheet brings it, and a hidden one stays a pass", async () => {
+    const { cells } = await drive(CARET_PLANTS);
+    expect(wrong(CARET_PLANTS, cells)).toEqual([]);
+  }, 300_000);
+});
+
 describe.skipIf(insideStryker)("a canvas is judged as a page region is", () => {
   it("passes a first paint in the first step, and refuses a late one, a change in the last steps, or a restart", async () => {
     const { cells } = await drive(CANVAS_PLANTS);

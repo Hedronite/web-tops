@@ -126,7 +126,14 @@ export const ACTIVITY_RECORDER = () => {
 
   const hostOf = (node) => node.getRootNode().host ?? null;
   const elementOf = (node) => (node.nodeType === 1 ? node : (node.parentElement ?? hostOf(node)));
+  // What the caret reading needs to know since the rig's sheet went on: which elements an attribute was written to, and
+  // whether any style sheet changed. `noted` is the focused field and its caret as the page left it, before the sheet.
+  const marks = { dirty: new WeakSet(), sheets: false, noted: undefined };
+  const mark = (record) => {
+    if (record.type === "attributes") marks.dirty.add(record.target);
+  };
   const changed = (record) => {
+    mark(record);
     if (!record.target.isConnected) return;
     const kind = record.type === "attributes" ? "attribute change" : "document change";
     note(elementOf(record.target), kind, record.attributeName ?? "");
@@ -179,16 +186,45 @@ export const ACTIVITY_RECORDER = () => {
     one.isContentEditable || one.localName === "textarea" || textInput(one);
   const CLEAR = new Set(["transparent", "rgba(0, 0, 0, 0)"]);
   const shows = (one) => takesText(one) && !CLEAR.has(globalThis.getComputedStyle(one).caretColor);
-  /** The focused element, and whether the page lets it blink a caret. */
+  /** The focused element, whether it takes text, and whether the page lets it blink a caret as things stand. */
   const caret = () => {
     const element = deepest(globalThis.document.activeElement);
-    return { element, blinks: Boolean(element) && shows(element) };
+    const text = Boolean(element) && takesText(element);
+    return { element, text, blinks: text && shows(element) };
   };
+  const parentOf = (node) => node.parentElement ?? node.getRootNode().host ?? null;
+  const restyledUp = (element) => {
+    for (let node = element; node !== null; node = parentOf(node)) {
+      if (marks.dirty.has(node)) return true;
+    }
+    return false;
+  };
+  const noteSays = (element) =>
+    marks.noted === undefined || marks.noted.element !== element || marks.noted.blinks;
+  const changedSince = (element) => marks.sheets || restyledUp(element);
+  /**
+   * A focused text field blinks a caret unless the page is known to hide it. Under the rig's sheet the caret always
+   * reads as hidden, so only what was read before the sheet went on can say it is: the field was focused then and its
+   * caret hidden, and neither it nor an ancestor has had an attribute written since, and no sheet has changed.
+   */
+  const caretPossible = (now) =>
+    now.text && (now.blinks || noteSays(now.element) || changedSince(now.element));
   installDraws();
   installAnimations();
   installWorkers();
   installRoots();
-  globalThis.__webtopsActivity = { frame, counts, roots, closedHosts, workers, note, watch, caret };
+  globalThis.__webtopsActivity = {
+    frame,
+    counts,
+    roots,
+    closedHosts,
+    workers,
+    note,
+    watch,
+    caret,
+    caretPossible,
+    marks,
+  };
 };
 
 /** Style sheets change with no mutation record, so every frame each sheet's text is compared with the last. */
@@ -213,7 +249,10 @@ export const WATCH_SHEETS = () => {
     `${String(sheet.disabled)}|${sheet.media.mediaText}|${sheetText(sheet)}`,
   ];
   const now = () => new Map([...state.roots].flatMap((root) => sheetsOf(root).map(entry)));
-  const tell = (sheet) => state.note(sheet.ownerNode, "style sheet change");
+  const tell = (sheet) => {
+    state.marks.sheets = true;
+    state.note(sheet.ownerNode, "style sheet change");
+  };
   const changedOrNew = (known, next) =>
     [...next].filter(([sheet, text]) => known.get(sheet) !== text).map(([sheet]) => sheet);
   const gone = (known, next) => [...known.keys()].filter((sheet) => !next.has(sheet));
@@ -230,10 +269,12 @@ export const WATCH_SHEETS = () => {
   state.frame(look);
 };
 
-/** Taken just before the rig's sheet goes on: whether the page lets the focused element blink a caret. */
+/** Taken just before the rig's sheet goes on: the focused field and whether the page lets it blink a caret. */
 export const NOTE_CARET = () => {
-  const state = globalThis.__webtopsActivity;
-  state.openCaret = state.caret();
+  const { marks, caret } = globalThis.__webtopsActivity;
+  marks.dirty = new WeakSet();
+  marks.sheets = false;
+  marks.noted = caret();
 };
 
 /** The counts so far, and what is on the page now whose presence alone is activity. */
@@ -315,15 +356,9 @@ export const READ_ACTIVITY = (allow) => {
       .filter(is)
       .map((one) => said(one, source));
 
-  // The rig hides the caret for the whole window with a sheet of its own, so what the page lets blink is read from the
-  // moment before that sheet went on (`openCaret`) as well as now: either says it blinks, it does.
-  const openedBlinking = (now) =>
-    state.openCaret !== undefined &&
-    state.openCaret.element === now.element &&
-    state.openCaret.blinks;
   const caret = () => {
     const now = state.caret();
-    return now.blinks || openedBlinking(now) ? [said(now.element, "caret blinks")] : [];
+    return state.caretPossible(now) ? [said(now.element, "caret blinks")] : [];
   };
 
   const present = [
