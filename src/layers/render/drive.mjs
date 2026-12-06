@@ -529,6 +529,17 @@ const adoptCaretSheet = (page) =>
       remember(root);
       ensure(root);
     });
+    // The sheet changes every caret colour at once, which a page's own caret-color transition would show fading over
+    // the window: style is flushed now, and any transition that starts is cancelled before a frame can show it.
+    const unstart = () => {
+      for (const root of roots) {
+        for (const one of root.getAnimations()) {
+          if (one.transitionProperty === "caret-color") one.cancel();
+        }
+      }
+    };
+    globalThis.getComputedStyle(document.documentElement).getPropertyValue("caret-color");
+    unstart();
   }, CARET_RULE);
 /** Put every root's list back exactly as it was, and fail loudly when the page moved one: the walk writes nothing. */
 const removeCaretSheet = (page) =>
@@ -890,7 +901,7 @@ const paintedByPixels = (page, index) =>
     return globalThis.__webtopsTwoDimensional(node);
   }, index);
 /** One watched element: read where the viewport shows it, by its own kind where it does not. */
-async function mediaFact(page, element, samples, states) {
+async function mediaFact(page, element, samples, { states, opening }) {
   const crop = viewportClip(element.contentBox ?? element.box, samples.at(0));
   if (crop === undefined) return offscreenFact(page, element, states);
   const crops = samples.map((frame) => cropOf(frame, crop));
@@ -901,8 +912,12 @@ async function mediaFact(page, element, samples, states) {
     backend,
     adapter: await adapterNow(page, element, backend),
     allow: element.allow,
-    painted: await paintedOf(page, element, crops.at(0)),
-    changed: crops.some((frame, at) => at > 0 && changedPixels(crops[at - 1], frame) > 0),
+    painted: await paintedOf(page, element, crops),
+    changed: judgedChange(
+      stepsOf(crops, (before, after) => changedPixels(before, after) > 0),
+      ownRises(opening, states, element.index),
+      crops.length,
+    ),
   };
 }
 /** The part of a box the viewport shows, or undefined when the element is entirely off screen. */
@@ -944,15 +959,15 @@ async function adapterNow(page, element, backend) {
     : { vendor: own.vendor, architecture: own.renderer, description: null };
 }
 /** Painted: a 2d canvas by its pixels, any other by the content frame holding more than one colour. */
-async function paintedOf(page, element, frame) {
+async function paintedOf(page, element, frames) {
   if (element.kind === "video") return true;
   const pixels = await paintedByPixels(page, element.index);
   if (pixels !== null) return pixels;
-  return drawnAndColoured(frame, await drawCountOf(page, element));
+  return drawnAndColoured(frames, await drawCountOf(page, element));
 }
 /** A frame counts as painted when it holds more than one colour, and a webgl canvas only after it drew. */
-const drawnAndColoured = (frame, draws) => {
-  const coloured = frame !== undefined && paintedFrame(frame);
+const drawnAndColoured = (frames, draws) => {
+  const coloured = frames.some((frame) => paintedFrame(frame));
   return draws === null ? coloured : draws > 0 && coloured;
 };
 /** How many draw calls the page's own context made on this element, or null when it is not a webgl canvas. */
@@ -990,18 +1005,48 @@ const videoRan = (series) =>
 function canvasRan(series, backend) {
   if (backend !== "2d") {
     const draws = series.map((one) => one.draws ?? 0);
-    return { painted: draws.at(-1) > 0, changed: draws.at(-1) > draws[0] };
+    const drew = stepsOf(draws, (before, after) => after > before);
+    return { painted: draws.at(-1) > 0, changed: movesAgain(drew) };
   }
   const pixels = series.map((one) => one.pixels);
   const shown = series.some((one) => one.painted === true);
-  return { painted: shown, changed: stepped(pixels) };
+  const moved = stepsOf(pixels, (before, after) => before !== after);
+  return { painted: shown, changed: movesAgain(moved) };
 }
-/** Whether any consecutive reading differs. */
-const stepped = (list) => list.some((one, at) => at > 0 && one !== list[at - 1]);
+/** The steps (the first is 1) at which a series differs from the reading before it. */
+const stepsOf = (series, differs) =>
+  series.flatMap((one, at) => (at > 0 && differs(series[at - 1], one) ? [at] : []));
+/** The steps in which a canvas's one change may fall: a scene's first frame, late under load, can pass into the second. */
+const FIRST_PAINT_STEPS = 2;
+/**
+ * A canvas may change once: one transition from its first sampled picture to a final picture that then holds for every
+ * later step, and that change must fall in the first steps. Two changes move it, and so does any in the last four,
+ * since a canvas that runs for a while and stops is motion. (A change in a region is judged by `settlesEarly`.)
+ */
+/**
+ * The readings after which an element's own activity had risen: its counted draws for a canvas, its media events for a
+ * video. Reading 0 follows the window's opening, so a draw before the first sample is there.
+ */
+const ownRises = (opening, states, index) => {
+  const series = [opening, ...states].map((one) => one[index]?.own ?? 0);
+  return new Set(series.slice(1).flatMap((count, at) => (count > series[at] ? [at] : [])));
+};
+/** The change first seen at a step is the element's own if it did something in that step or the one before. */
+const owned = (steps, rises) =>
+  steps.length > 0 && steps.every((step) => rises.has(step - 1) || rises.has(step));
+/**
+ * A canvas or video may change once only when its own activity made the change; one nothing of its own accounts for is
+ * a page region, judged as regions are (ruling B). A frame drawn is shown a moment after it is counted, hence the
+ * step before as well.
+ */
+const judgedChange = (steps, rises, total) =>
+  owned(steps, rises) ? movesAgain(steps) : steps.length > 0 && !settlesEarly(steps, false, total);
+const movesAgain = (steps) =>
+  steps.length > 1 || (steps.length === 1 && steps[0] > FIRST_PAINT_STEPS);
 /** One fact per watched element, and one for every canvas past the cap, which is named and not watched. */
-async function mediaFacts(page, elements, all, samples, states) {
+async function mediaFacts(page, elements, all, samples, readings) {
   const media = [];
-  for (const element of elements) media.push(await mediaFact(page, element, samples, states));
+  for (const element of elements) media.push(await mediaFact(page, element, samples, readings));
   for (const beyond of all.slice(elements.length)) media.push(cappedFact(beyond));
   return media;
 }
@@ -1089,15 +1134,9 @@ const NEIGHBOURS = [
 ];
 /** The cluster boxes one step changed; empty when the frames match. */
 const stepBoxes = (before, after) => clustersOf(changedCells(before, after));
-/** The whole viewport as a frame, which is the page a motion window sees. */
-const pageFrame = async (page) => {
-  await adoptCaretSheet(page);
-  try {
-    return PNG.sync.read(await page.screenshot({ timeout: SETTLE.timeoutMs, caret: "initial" }));
-  } finally {
-    await removeCaretSheet(page);
-  }
-};
+/** The whole viewport as a frame, which is the page a motion window sees. The caret is hidden for the window as a whole. */
+const pageFrame = async (page) =>
+  PNG.sync.read(await page.screenshot({ timeout: SETTLE.timeoutMs, caret: "initial" }));
 /** The elements that reach past the viewport, widest first, each with the exempt selector that covers it. */
 const overflowOf = async (page, exempt) =>
   page.evaluate(
@@ -1661,8 +1700,13 @@ async function motionOf(page, cell, motionAllow) {
   // An `unseen_activity` entry accepts only what no screenshot showed: a change that is seen is judged without it.
   const seen = motionAllow.filter((one) => one.unseen_activity !== true);
   const before = await windowStart(page, seen, motionAllow);
-  await page.evaluate(WATCH_SHEETS);
-  const { frames: samples, layouts, states, reads } = await sampled(page, seen, motionAllow);
+  const {
+    frames: samples,
+    layouts,
+    states,
+    reads,
+    opening,
+  } = await sampledWindow(page, seen, motionAllow);
   const rafAfter = await page.evaluate(() => globalThis.__webtopsRaf ?? 0);
   const running = await animationsOf(page, seen);
   const regions = regionsOf(
@@ -1672,7 +1716,8 @@ async function motionOf(page, cell, motionAllow) {
     running.length > 0,
     scaleOf(samples, before.viewport),
   );
-  const media = await mediaFacts(page, before.elements, before.all, samples, states);
+  const media = await mediaFacts(page, before.elements, before.all, samples, { states, opening });
+  const watched = new Set(before.elements.map((one) => one.selector));
   return {
     motion: {
       windowMs: MOTION_WINDOW_MS,
@@ -1680,7 +1725,8 @@ async function motionOf(page, cell, motionAllow) {
       raf: rafAfter - before.raf,
       pageChanged: samples.some((frame, at) => at > 0 && changedPixels(samples[at - 1], frame) > 0),
       samples: samples.length,
-      regions,
+      // A canvas or video is judged by its own frames: the region its pixels make is not judged a second time.
+      regions: regions.filter((one) => !watched.has(one.selector)),
       // Ruling B: only motion still going at the end counts.
       runningAtEnd: running.length > 0,
       unmatchedAllow: before.unmatched,
@@ -1752,6 +1798,22 @@ const layoutOf = (page, motionAllow) =>
     visit(document);
     return entries;
   }, motionAllow);
+/**
+ * The window's samples with the caret hidden for all of them. The rig's sheet is adopted once, before the first step
+ * and before the recorder starts watching sheets, and taken off after the last sample: adopting and removing it around
+ * every screenshot made a still page change by a pixel or two in every step. The caret is read at each sample with the
+ * sheet switched off for that one synchronous read (see the recorder's `caret`), never inferred from what changed.
+ */
+async function sampledWindow(page, motionAllow, entries) {
+  const opening = await mediaStates(page);
+  await adoptCaretSheet(page);
+  try {
+    await page.evaluate(WATCH_SHEETS);
+    return { ...(await sampled(page, motionAllow, entries)), opening };
+  } finally {
+    await removeCaretSheet(page);
+  }
+}
 /** The window's samples, one every step: the last two decide the regions, the whole run decides pageChanged. */
 async function sampled(page, motionAllow, entries) {
   const frames = [];
@@ -1771,11 +1833,12 @@ async function sampled(page, motionAllow, entries) {
 /** Every canvas and video's own reading, in page order: the series an off-screen element is judged on. */
 const mediaStates = (page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll("canvas, video")].map((node) =>
-      node.tagName === "VIDEO"
+    [...document.querySelectorAll("canvas, video")].map((node) => ({
+      ...(node.tagName === "VIDEO"
         ? globalThis.__webtopsVideoState(node)
-        : globalThis.__webtopsCanvasState(node),
-    ),
+        : globalThis.__webtopsCanvasState(node)),
+      own: globalThis.__webtopsActivity.ownOf(node),
+    })),
   );
 /**
  * The regions the window changed. Every step is compared, so a slow step cannot hide between two samples, and the

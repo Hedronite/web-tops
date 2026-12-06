@@ -773,13 +773,29 @@ changed pixels are grouped into 24 px cells, the grid only deciding what touches
 box is the exact pixels it saw; a group is refused when it differs in the last steps of the window,
 named by the smallest element whose box, in either frame of the step, holds it within four pixels,
 unless an allowlisted element covers it. The `requestAnimationFrame` count, and the names of the
-animations running when the window opened, are explanation only, named in the note; a change settles only when nothing runs at the end, it began with
-the window and never stopped and restarted, and it went quiet for the last four steps. A canvas's backend is the context the page
-itself asked for, recorded by a wrapper that never changes the answer; a 2d canvas is painted when its
-pixels differ from a blank one of its size, and any other canvas is painted when its content box holds
-more than one colour. An element the viewport never shows is read by its own kind and never screenshotted: a video passes
-unless it plays or its clock steps, a 2d canvas is compared across the window's own samples, and any
-other canvas by how many times it drew. A canvas past the cap the window watches is not-evaluated by
+animations running when the window opened, are explanation only, named in the note; a change settles
+only when nothing runs at the end, it began with the window and never stopped and restarted, and it
+went quiet for the last four steps. A canvas's own frames are judged more strictly, because a canvas
+that moves for a while and then stops is motion: a canvas may change once, meaning one transition from its
+first sampled picture to a final picture that then holds for every later step, and that one change must
+be first seen at the first or second step. Two or more changes refuse, and so does any change in the last four
+steps. A first paint first seen at the third step or later is refused too, because a change that begins
+late cannot be told from a motion that starts late. A page avoids it by painting before the window
+opens, which is once the network has been quiet for 500 ms and the layout has held, or by putting the
+canvas under `motion_allow`; there is no ready signal and no wait setting. The one change is
+allowed only when the element's own activity falls in the step where it was first seen or the one before
+it, since a frame drawn is shown a moment later: for a canvas, a draw counted on it; for a video, its
+`loadeddata`, `seeked`, `timeupdate`, `playing` or `play` event. A change with none is judged as a page
+region is, and must have begun in the first step. A canvas that draws after the second step is
+not-evaluated, whether or not its pixels differ. A named limit: any draw counted on the canvas in the step is its own
+activity, so a one-time CSS change over a canvas that redraws its unchanged picture in the first or second step
+passes; it is one change in the first two steps, and any second or later change refuses. A canvas's
+backend is the context the page itself asked for, recorded by a wrapper that never changes the answer; a
+2d canvas is painted when its pixels differ from a blank one of its size, and any other canvas is
+painted when any frame of its content box in the window holds more than one colour. An element the
+viewport never shows is read by its own kind and never screenshotted: a video passes unless it plays or
+its clock steps, a 2d canvas is compared across the window's own samples, and any other canvas by how
+many times it drew, each judged as above. A canvas past the cap the window watches is not-evaluated by
 name, and a window that throws is not-evaluated with its message. Motion a project declares essential is the one thing
 that window lets run, and only through `layers.rendered.motion_allow`: a selector and the reason
 together, the selector covering the element and its descendants, and the reason being the
@@ -807,7 +823,12 @@ it did, when any of these goes on into the last four steps and no entry covers i
 - a `marquee`, an indeterminate `progress`, a video that plays or seeks, an `iframe`, `object` or
   `embed` on screen, a change of focus, and a focused text field whose caret is not transparent.
 
-A `requestAnimationFrame` callback changes no pixel by itself and is not counted. The list is what the
+A focused text field counts as blinking a caret when its computed caret colour is not transparent.
+The rig hides every caret with a style sheet of its own, so at each sample it switches that sheet
+off, reads the computed caret colour, and switches it on again, in one synchronous run in which no frame
+renders and no pixel moves; the colour holds whatever the cascade, animations, `:has`, `:checked` and the
+rest give, so nothing is inferred from what changed. A caret-color transition that the switching starts is
+finished for the read and cancelled before the run ends. A `requestAnimationFrame` callback changes no pixel by itself and is not counted. The list is what the
 rig knows can change a pixel in Chromium; it is not proof that nothing else can. Its named limits: a CSS
 paint worklet or animation worklet that changes what it paints with nothing above changing is not seen;
 a canvas a worker draws is counted by its transfer and never by what is drawn; a SMIL `set` with no `dur`

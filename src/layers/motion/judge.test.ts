@@ -483,8 +483,8 @@ describe("what went on unseen", () => {
     const reading = judged(facts({ activity: [draws, spins] }));
     expect(reading.verdict).toBe("not-evaluated");
     expect(reading.verdict === "not-evaluated" ? reading.reason : "").toBe(
-      "/ at 1280 CSS px, canvas#loop: draws (webgl) went on into the last four steps, and no sample showed a change; " +
-        "/ at 1280 CSS px, div.spin: animation spin runs went on into the last four steps, and no sample showed a change",
+      "/ at 1280 CSS px, canvas#loop: draws (webgl) went on after the early steps, and no sample showed a change; " +
+        "/ at 1280 CSS px, div.spin: animation spin runs went on after the early steps, and no sample showed a change",
     );
   });
 

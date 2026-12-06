@@ -26,8 +26,13 @@ export const ACTIVITY_RECORDER = () => {
   };
 
   // A canvas outside the document shows nothing; what is copied from it counts where it is copied to.
+  const own = new WeakMap();
+  const ownNote = (element) => own.set(element, (own.get(element) ?? 0) + 1);
   const drew = (canvas, source) => {
-    if (canvas && canvas.isConnected) note(canvas, source);
+    if (canvas && canvas.isConnected) {
+      note(canvas, source);
+      ownNote(canvas);
+    }
   };
   const counting = (call, canvasOf, source) =>
     function counted(...args) {
@@ -140,13 +145,18 @@ export const ACTIVITY_RECORDER = () => {
     transitionrun: "transition starts",
     beginEvent: "SVG animation begins",
     play: "media plays",
+    playing: "media plays",
+    loadeddata: "media loads",
     seeked: "media seeks",
     timeupdate: "media plays",
     focusin: "focus moves",
   };
+  // A video's own activity: its first frame loading, a seek, its clock moving, playing.
+  const OWN_MEDIA = new Set(["loadeddata", "seeked", "timeupdate", "playing", "play"]);
   const where = (target) => (target.nodeType ? elementOf(target) : null);
   const started = (event) => {
     if (event.propertyName !== "caret-color") note(where(event.target), STARTS[event.type]);
+    if (OWN_MEDIA.has(event.type) && event.target.localName === "video") ownNote(event.target);
   };
   const watch = (root) => {
     roots.add(root);
@@ -171,11 +181,69 @@ export const ACTIVITY_RECORDER = () => {
     };
   };
 
+  const inner = (element) => element.shadowRoot && element.shadowRoot.activeElement;
+  const deepest = (element) => (element && inner(element) ? deepest(inner(element)) : element);
+  const TEXT = new Set(["text", "search", "email", "url", "tel", "password", "number"]);
+  const textInput = (one) => one.localName === "input" && TEXT.has(one.type);
+  const takesText = (one) =>
+    one.isContentEditable || one.localName === "textarea" || textInput(one);
+  const CLEAR = new Set(["transparent", "rgba(0, 0, 0, 0)"]);
+  const shows = (one) => takesText(one) && !CLEAR.has(globalThis.getComputedStyle(one).caretColor);
+  /** Every caret-color transition running, in every root: what the switching of the rig's sheet starts. */
+  const caretTransitions = () =>
+    [...roots].flatMap((root) =>
+      root.getAnimations().filter((one) => one.transitionProperty === "caret-color"),
+    );
+  const textual = (element) => Boolean(element) && takesText(element);
+  /**
+   * The caret colour read with the rig's sheet off, which is put back, with a flush, before the run ends. Style is
+   * flushed with it off so the transition that switching starts exists, and it is finished so the colour read is the
+   * one the page's style ends on and not the transition's start; every such transition is cancelled before the run ends.
+   */
+  const readWithoutSheet = (sheet, element) => {
+    sheet.disabled = true;
+    try {
+      globalThis.getComputedStyle(element).getPropertyValue("caret-color");
+      for (const one of caretTransitions()) one.finish();
+      return shows(element);
+    } finally {
+      for (const one of caretTransitions()) one.cancel();
+      sheet.disabled = false;
+      // Style is flushed with the sheet on again, so a transition back to transparent starts and is cancelled now.
+      globalThis.getComputedStyle(element).getPropertyValue("caret-color");
+      for (const one of caretTransitions()) one.cancel();
+    }
+  };
+  /**
+   * Whether the focused field blinks a caret as the page itself styles it. The rig's own sheet hides every caret, so
+   * the read switches it off, reads the computed caret colour, and switches it on again, all in one synchronous run:
+   * no frame renders in between, so no pixel moves. Computed style holds what the cascade, animations, `:has`,
+   * `:checked` and the rest give, so nothing is inferred from what changed since.
+   */
+  const caret = () => {
+    const element = deepest(globalThis.document.activeElement);
+    const sheet = globalThis.__wtCaret?.sheet;
+    if (!textual(element)) return { element, blinks: false };
+    return {
+      element,
+      blinks: sheet === undefined ? shows(element) : readWithoutSheet(sheet, element),
+    };
+  };
   installDraws();
   installAnimations();
   installWorkers();
   installRoots();
-  globalThis.__webtopsActivity = { frame, counts, roots, closedHosts, workers, note, watch };
+  globalThis.__webtopsActivity = {
+    frame,
+    counts,
+    roots,
+    closedHosts,
+    workers,
+    note,
+    watch,
+    caret,
+    ownOf: (element) => own.get(element) ?? 0,
+  };
 };
 
 /** Style sheets change with no mutation record, so every frame each sheet's text is compared with the last. */
@@ -296,17 +364,9 @@ export const READ_ACTIVITY = (allow) => {
       .filter(is)
       .map((one) => said(one, source));
 
-  const inner = (element) => element.shadowRoot && element.shadowRoot.activeElement;
-  const deepest = (element) => (element && inner(element) ? deepest(inner(element)) : element);
-  const TEXT = new Set(["text", "search", "email", "url", "tel", "password", "number"]);
-  const textInput = (one) => one.localName === "input" && TEXT.has(one.type);
-  const takesText = (one) =>
-    one.isContentEditable || one.localName === "textarea" || textInput(one);
-  const CLEAR = new Set(["transparent", "rgba(0, 0, 0, 0)"]);
-  const blinks = (one) => takesText(one) && !CLEAR.has(style(one).caretColor);
   const caret = () => {
-    const focused = deepest(globalThis.document.activeElement);
-    return focused && blinks(focused) ? [said(focused, "caret blinks")] : [];
+    const now = state.caret();
+    return now.blinks ? [said(now.element, "caret blinks")] : [];
   };
 
   const present = [
@@ -517,10 +577,16 @@ const TRAILING_SAMPLES = 5;
 const LISTED = 20;
 const ATTRIBUTE = "attribute change";
 
-/** What counted more at the last sample than where the last four steps began. */
+/** The sample after which a canvas's first paint is over: its draws count from the third step. */
+const PAINT_SAMPLE = 2;
+const DRAWS = /^draws \(/u;
+const baseline = (read) => new Map(read.counted.map((one) => [one.key, one.count]));
+/** What counted more at the last sample than where it began: the last four steps, and for draws on a canvas, steps 3 on. */
 function grew(reads) {
-  const before = new Map(reads.at(-TRAILING_SAMPLES).counted.map((one) => [one.key, one.count]));
-  return reads.at(-1).counted.filter((one) => one.count > (before.get(one.key) ?? 0));
+  const trailing = baseline(reads.at(-TRAILING_SAMPLES));
+  const painted = baseline(reads[PAINT_SAMPLE]);
+  const since = (one) => (DRAWS.test(one.source) ? painted : trailing).get(one.key) ?? 0;
+  return reads.at(-1).counted.filter((one) => one.count > since(one));
 }
 
 /** The counted changes that can reach a pixel: a write of a data attribute no style sheet names cannot. */
