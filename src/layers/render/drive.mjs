@@ -12,6 +12,7 @@ import { PNG } from "pngjs";
 import {
   ACTIVITY_RECORDER,
   MOTION_STEPS,
+  NOTE_CARET,
   READ_ACTIVITY,
   WATCH_SHEETS,
   trailingActivity,
@@ -1089,15 +1090,9 @@ const NEIGHBOURS = [
 ];
 /** The cluster boxes one step changed; empty when the frames match. */
 const stepBoxes = (before, after) => clustersOf(changedCells(before, after));
-/** The whole viewport as a frame, which is the page a motion window sees. */
-const pageFrame = async (page) => {
-  await adoptCaretSheet(page);
-  try {
-    return PNG.sync.read(await page.screenshot({ timeout: SETTLE.timeoutMs, caret: "initial" }));
-  } finally {
-    await removeCaretSheet(page);
-  }
-};
+/** The whole viewport as a frame, which is the page a motion window sees. The caret is hidden for the window as a whole. */
+const pageFrame = async (page) =>
+  PNG.sync.read(await page.screenshot({ timeout: SETTLE.timeoutMs, caret: "initial" }));
 /** The elements that reach past the viewport, widest first, each with the exempt selector that covers it. */
 const overflowOf = async (page, exempt) =>
   page.evaluate(
@@ -1661,8 +1656,7 @@ async function motionOf(page, cell, motionAllow) {
   // An `unseen_activity` entry accepts only what no screenshot showed: a change that is seen is judged without it.
   const seen = motionAllow.filter((one) => one.unseen_activity !== true);
   const before = await windowStart(page, seen, motionAllow);
-  await page.evaluate(WATCH_SHEETS);
-  const { frames: samples, layouts, states, reads } = await sampled(page, seen, motionAllow);
+  const { frames: samples, layouts, states, reads } = await sampledWindow(page, seen, motionAllow);
   const rafAfter = await page.evaluate(() => globalThis.__webtopsRaf ?? 0);
   const running = await animationsOf(page, seen);
   const regions = regionsOf(
@@ -1752,6 +1746,22 @@ const layoutOf = (page, motionAllow) =>
     visit(document);
     return entries;
   }, motionAllow);
+/**
+ * The window's samples with the caret hidden for all of them. The rig's sheet is adopted once, before the first step
+ * and before the recorder starts watching sheets, and taken off after the last sample: adopting and removing it around
+ * every screenshot made a still page change by a pixel or two in every step. A page that replaces its adopted sheets
+ * and drops it is writing its own sheets, which the recorder counts, and the caret it shows is counted too.
+ */
+async function sampledWindow(page, motionAllow, entries) {
+  await page.evaluate(NOTE_CARET);
+  await adoptCaretSheet(page);
+  try {
+    await page.evaluate(WATCH_SHEETS);
+    return await sampled(page, motionAllow, entries);
+  } finally {
+    await removeCaretSheet(page);
+  }
+}
 /** The window's samples, one every step: the last two decide the regions, the whole run decides pageChanged. */
 async function sampled(page, motionAllow, entries) {
   const frames = [];

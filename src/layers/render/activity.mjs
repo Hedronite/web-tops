@@ -171,11 +171,24 @@ export const ACTIVITY_RECORDER = () => {
     };
   };
 
+  const inner = (element) => element.shadowRoot && element.shadowRoot.activeElement;
+  const deepest = (element) => (element && inner(element) ? deepest(inner(element)) : element);
+  const TEXT = new Set(["text", "search", "email", "url", "tel", "password", "number"]);
+  const textInput = (one) => one.localName === "input" && TEXT.has(one.type);
+  const takesText = (one) =>
+    one.isContentEditable || one.localName === "textarea" || textInput(one);
+  const CLEAR = new Set(["transparent", "rgba(0, 0, 0, 0)"]);
+  const shows = (one) => takesText(one) && !CLEAR.has(globalThis.getComputedStyle(one).caretColor);
+  /** The focused element, and whether the page lets it blink a caret. */
+  const caret = () => {
+    const element = deepest(globalThis.document.activeElement);
+    return { element, blinks: Boolean(element) && shows(element) };
+  };
   installDraws();
   installAnimations();
   installWorkers();
   installRoots();
-  globalThis.__webtopsActivity = { frame, counts, roots, closedHosts, workers, note, watch };
+  globalThis.__webtopsActivity = { frame, counts, roots, closedHosts, workers, note, watch, caret };
 };
 
 /** Style sheets change with no mutation record, so every frame each sheet's text is compared with the last. */
@@ -215,6 +228,12 @@ export const WATCH_SHEETS = () => {
     state.frame(look);
   };
   state.frame(look);
+};
+
+/** Taken just before the rig's sheet goes on: whether the page lets the focused element blink a caret. */
+export const NOTE_CARET = () => {
+  const state = globalThis.__webtopsActivity;
+  state.openCaret = state.caret();
 };
 
 /** The counts so far, and what is on the page now whose presence alone is activity. */
@@ -296,17 +315,15 @@ export const READ_ACTIVITY = (allow) => {
       .filter(is)
       .map((one) => said(one, source));
 
-  const inner = (element) => element.shadowRoot && element.shadowRoot.activeElement;
-  const deepest = (element) => (element && inner(element) ? deepest(inner(element)) : element);
-  const TEXT = new Set(["text", "search", "email", "url", "tel", "password", "number"]);
-  const textInput = (one) => one.localName === "input" && TEXT.has(one.type);
-  const takesText = (one) =>
-    one.isContentEditable || one.localName === "textarea" || textInput(one);
-  const CLEAR = new Set(["transparent", "rgba(0, 0, 0, 0)"]);
-  const blinks = (one) => takesText(one) && !CLEAR.has(style(one).caretColor);
+  // The rig hides the caret for the whole window with a sheet of its own, so what the page lets blink is read from the
+  // moment before that sheet went on (`openCaret`) as well as now: either says it blinks, it does.
+  const openedBlinking = (now) =>
+    state.openCaret !== undefined &&
+    state.openCaret.element === now.element &&
+    state.openCaret.blinks;
   const caret = () => {
-    const focused = deepest(globalThis.document.activeElement);
-    return focused && blinks(focused) ? [said(focused, "caret blinks")] : [];
+    const now = state.caret();
+    return now.blinks || openedBlinking(now) ? [said(now.element, "caret blinks")] : [];
   };
 
   const present = [
