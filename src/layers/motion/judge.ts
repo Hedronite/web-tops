@@ -192,7 +192,7 @@ const unseenOf = (cells: readonly MotionCell[]): readonly string[] =>
       .filter((one) => !acked(one.allow))
       .map(
         (one) =>
-          `${where(cell)}, ${one.selector}: ${one.source} went on into the last four steps, and no sample showed a change`,
+          `${where(cell)}, ${one.selector}: ${one.source} went on after the early steps, and no sample showed a change`,
       ),
   );
 

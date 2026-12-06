@@ -26,8 +26,13 @@ export const ACTIVITY_RECORDER = () => {
   };
 
   // A canvas outside the document shows nothing; what is copied from it counts where it is copied to.
+  const own = new WeakMap();
+  const ownNote = (element) => own.set(element, (own.get(element) ?? 0) + 1);
   const drew = (canvas, source) => {
-    if (canvas && canvas.isConnected) note(canvas, source);
+    if (canvas && canvas.isConnected) {
+      note(canvas, source);
+      ownNote(canvas);
+    }
   };
   const counting = (call, canvasOf, source) =>
     function counted(...args) {
@@ -147,13 +152,18 @@ export const ACTIVITY_RECORDER = () => {
     transitionrun: "transition starts",
     beginEvent: "SVG animation begins",
     play: "media plays",
+    playing: "media plays",
+    loadeddata: "media loads",
     seeked: "media seeks",
     timeupdate: "media plays",
     focusin: "focus moves",
   };
+  // A video's own activity: its first frame loading, a seek, its clock moving, playing.
+  const OWN_MEDIA = new Set(["loadeddata", "seeked", "timeupdate", "playing", "play"]);
   const where = (target) => (target.nodeType ? elementOf(target) : null);
   const started = (event) => {
     if (event.propertyName !== "caret-color") note(where(event.target), STARTS[event.type]);
+    if (OWN_MEDIA.has(event.type) && event.target.localName === "video") ownNote(event.target);
   };
   const watch = (root) => {
     roots.add(root);
@@ -224,6 +234,7 @@ export const ACTIVITY_RECORDER = () => {
     caret,
     caretPossible,
     marks,
+    ownOf: (element) => own.get(element) ?? 0,
   };
 };
 
@@ -569,10 +580,16 @@ const TRAILING_SAMPLES = 5;
 const LISTED = 20;
 const ATTRIBUTE = "attribute change";
 
-/** What counted more at the last sample than where the last four steps began. */
+/** The sample after which a canvas's first paint is over: its draws count from the third step. */
+const PAINT_SAMPLE = 2;
+const DRAWS = /^draws \(/u;
+const baseline = (read) => new Map(read.counted.map((one) => [one.key, one.count]));
+/** What counted more at the last sample than where it began: the last four steps, and for draws on a canvas, steps 3 on. */
 function grew(reads) {
-  const before = new Map(reads.at(-TRAILING_SAMPLES).counted.map((one) => [one.key, one.count]));
-  return reads.at(-1).counted.filter((one) => one.count > (before.get(one.key) ?? 0));
+  const trailing = baseline(reads.at(-TRAILING_SAMPLES));
+  const painted = baseline(reads[PAINT_SAMPLE]);
+  const since = (one) => (DRAWS.test(one.source) ? painted : trailing).get(one.key) ?? 0;
+  return reads.at(-1).counted.filter((one) => one.count > since(one));
 }
 
 /** The counted changes that can reach a pixel: a write of a data attribute no style sheet names cannot. */

@@ -891,7 +891,7 @@ const paintedByPixels = (page, index) =>
     return globalThis.__webtopsTwoDimensional(node);
   }, index);
 /** One watched element: read where the viewport shows it, by its own kind where it does not. */
-async function mediaFact(page, element, samples, states) {
+async function mediaFact(page, element, samples, { states, opening }) {
   const crop = viewportClip(element.contentBox ?? element.box, samples.at(0));
   if (crop === undefined) return offscreenFact(page, element, states);
   const crops = samples.map((frame) => cropOf(frame, crop));
@@ -903,7 +903,11 @@ async function mediaFact(page, element, samples, states) {
     adapter: await adapterNow(page, element, backend),
     allow: element.allow,
     painted: await paintedOf(page, element, crops),
-    changed: movesAgain(stepsOf(crops, (before, after) => changedPixels(before, after) > 0)),
+    changed: judgedChange(
+      stepsOf(crops, (before, after) => changedPixels(before, after) > 0),
+      ownRises(opening, states, element.index),
+      crops.length,
+    ),
   };
 }
 /** The part of a box the viewport shows, or undefined when the element is entirely off screen. */
@@ -1009,12 +1013,30 @@ const FIRST_PAINT_STEPS = 2;
  * later step, and that change must fall in the first steps. Two changes move it, and so does any in the last four,
  * since a canvas that runs for a while and stops is motion. (A change in a region is judged by `settlesEarly`.)
  */
+/**
+ * The readings after which an element's own activity had risen: its counted draws for a canvas, its media events for a
+ * video. Reading 0 follows the window's opening, so a draw before the first sample is there.
+ */
+const ownRises = (opening, states, index) => {
+  const series = [opening, ...states].map((one) => one[index]?.own ?? 0);
+  return new Set(series.slice(1).flatMap((count, at) => (count > series[at] ? [at] : [])));
+};
+/** The change first seen at a step is the element's own if it did something in that step or the one before. */
+const owned = (steps, rises) =>
+  steps.length > 0 && steps.every((step) => rises.has(step - 1) || rises.has(step));
+/**
+ * A canvas or video may change once only when its own activity made the change; one nothing of its own accounts for is
+ * a page region, judged as regions are (ruling B). A frame drawn is shown a moment after it is counted, hence the
+ * step before as well.
+ */
+const judgedChange = (steps, rises, total) =>
+  owned(steps, rises) ? movesAgain(steps) : steps.length > 0 && !settlesEarly(steps, false, total);
 const movesAgain = (steps) =>
   steps.length > 1 || (steps.length === 1 && steps[0] > FIRST_PAINT_STEPS);
 /** One fact per watched element, and one for every canvas past the cap, which is named and not watched. */
-async function mediaFacts(page, elements, all, samples, states) {
+async function mediaFacts(page, elements, all, samples, readings) {
   const media = [];
-  for (const element of elements) media.push(await mediaFact(page, element, samples, states));
+  for (const element of elements) media.push(await mediaFact(page, element, samples, readings));
   for (const beyond of all.slice(elements.length)) media.push(cappedFact(beyond));
   return media;
 }
@@ -1668,7 +1690,13 @@ async function motionOf(page, cell, motionAllow) {
   // An `unseen_activity` entry accepts only what no screenshot showed: a change that is seen is judged without it.
   const seen = motionAllow.filter((one) => one.unseen_activity !== true);
   const before = await windowStart(page, seen, motionAllow);
-  const { frames: samples, layouts, states, reads } = await sampledWindow(page, seen, motionAllow);
+  const {
+    frames: samples,
+    layouts,
+    states,
+    reads,
+    opening,
+  } = await sampledWindow(page, seen, motionAllow);
   const rafAfter = await page.evaluate(() => globalThis.__webtopsRaf ?? 0);
   const running = await animationsOf(page, seen);
   const regions = regionsOf(
@@ -1678,7 +1706,7 @@ async function motionOf(page, cell, motionAllow) {
     running.length > 0,
     scaleOf(samples, before.viewport),
   );
-  const media = await mediaFacts(page, before.elements, before.all, samples, states);
+  const media = await mediaFacts(page, before.elements, before.all, samples, { states, opening });
   const watched = new Set(before.elements.map((one) => one.selector));
   return {
     motion: {
@@ -1768,10 +1796,11 @@ const layoutOf = (page, motionAllow) =>
  */
 async function sampledWindow(page, motionAllow, entries) {
   await page.evaluate(NOTE_CARET);
+  const opening = await mediaStates(page);
   await adoptCaretSheet(page);
   try {
     await page.evaluate(WATCH_SHEETS);
-    return await sampled(page, motionAllow, entries);
+    return { ...(await sampled(page, motionAllow, entries)), opening };
   } finally {
     await removeCaretSheet(page);
   }
@@ -1795,11 +1824,12 @@ async function sampled(page, motionAllow, entries) {
 /** Every canvas and video's own reading, in page order: the series an off-screen element is judged on. */
 const mediaStates = (page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll("canvas, video")].map((node) =>
-      node.tagName === "VIDEO"
+    [...document.querySelectorAll("canvas, video")].map((node) => ({
+      ...(node.tagName === "VIDEO"
         ? globalThis.__webtopsVideoState(node)
-        : globalThis.__webtopsCanvasState(node),
-    ),
+        : globalThis.__webtopsCanvasState(node)),
+      own: globalThis.__webtopsActivity.ownOf(node),
+    })),
   );
 /**
  * The regions the window changed. Every step is compared, so a slow step cannot hide between two samples, and the

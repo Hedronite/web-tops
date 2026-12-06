@@ -32,7 +32,7 @@ const page = (body: string, head = ""): string =>
 const script = (code: string): string => `<script>${code}</script>`;
 
 /** A plant: its route, its page, and the verdict the reader must give. */
-type Expected = "pass" | "refuse" | "not-evaluated";
+type Expected = "pass" | "refuse" | "not-evaluated" | "not-pass";
 type Plant = readonly [route: string, html: string, expected: Expected];
 
 interface Served {
@@ -118,11 +118,15 @@ async function drive(plants: readonly Plant[]): Promise<{
   return { cells: parsed.cells, beacons: served.beacons };
 }
 
+/** What a verdict must be: the one wanted, or for `not-pass` anything but a pass. */
+const meets = (expected: Expected, verdict: string): boolean =>
+  expected === "not-pass" ? verdict !== "pass" : verdict === expected;
+
 /** One plant's reading in words, empty when it is what it must be. */
 function misread([route, , expected]: Plant, cell: MotionCell | undefined): readonly string[] {
   if (cell === undefined) return [`${route}: no cell`];
   const reading = judgeMotion({ version: 1, cells: [cell] });
-  if (reading.verdict === expected) return [];
+  if (meets(expected, reading.verdict)) return [];
   const why = reading.verdict === "refuse" ? reading.findings.map((f) => f.message).join("; ") : "";
   return [`${route}: ${reading.verdict} (wanted ${expected}) ${why}`];
 }
@@ -206,6 +210,13 @@ const SAME = "const go = () => { paint(0); requestAnimationFrame(go); }; go();";
 const runTo = (ms: number): string =>
   `const until = performance.now() + ${String(ms)}; let n = 0; const go = () => { if (performance.now() < until) { paint(n % 2); n += 1; requestAnimationFrame(go); } else { paint(1); } }; go();`;
 
+/** A canvas drawn once, before the window, under a cover that a class turns on. */
+const OVER = `<div style="position:relative;width:120px;height:80px">${CANVAS}<div id="cover"></div></div>`;
+const COVER_CSS =
+  "<style>#cover { position: absolute; inset: 0 } #cover.on::after { content: ''; position: absolute; inset: 0; background: #c00 }</style>";
+const FILTER_ON = 'document.getElementById("loop").style.filter = "invert(1)";';
+const COVER_ON = 'document.getElementById("cover").className = "on";';
+
 const CANVAS_PLANTS: readonly Plant[] = [
   ["gl-first-paint", page(CANVAS + script(GL) + after(EARLY, "paint(0);")), "pass"],
   ["c2d-first-paint", page(CANVAS + script(D2) + after(EARLY, "paint(0);")), "pass"],
@@ -239,12 +250,47 @@ const CANVAS_PLANTS: readonly Plant[] = [
     "refuse",
   ],
   // Motion from the window's opening that stops: an intro is motion.
-  ["gl-run-to-700", page(CANVAS + script(GL) + after(0, runTo(700))), "refuse"],
-  ["c2d-run-to-700", page(CANVAS + script(D2) + after(0, runTo(700))), "refuse"],
-  ["gl-run-to-1250", page(CANVAS + script(GL) + after(0, runTo(1250))), "refuse"],
-  ["c2d-run-to-1250", page(CANVAS + script(D2) + after(0, runTo(1250))), "refuse"],
+  ["gl-run-to-700", page(CANVAS + script(GL) + after(0, runTo(700))), "not-pass"],
+  ["c2d-run-to-700", page(CANVAS + script(D2) + after(0, runTo(700))), "not-pass"],
+  ["gl-run-to-1250", page(CANVAS + script(GL) + after(0, runTo(1250))), "not-pass"],
+  ["c2d-run-to-1250", page(CANVAS + script(D2) + after(0, runTo(1250))), "not-pass"],
   ["gl-first-paint-late", page(CANVAS + script(GL) + after(LATE, "paint(0);")), "refuse"],
   ["c2d-first-paint-late", page(CANVAS + script(D2) + after(LATE, "paint(0);")), "refuse"],
+  // The same frame redrawn until 700 ms, then left: drawing after the second step, whatever the pixels do.
+  [
+    "gl-same-until-700",
+    page(
+      CANVAS +
+        script(GL) +
+        after(
+          0,
+          "const until = performance.now() + 700; const go = () => { paint(0); if (performance.now() < until) requestAnimationFrame(go); }; go();",
+        ),
+    ),
+    "not-evaluated",
+  ],
+  // A static canvas, and a change over it that is not the canvas's own: judged as a page region is.
+  // CSS on the canvas element itself changes its pixels with no draw of its own: judged as a page region is.
+  [
+    "canvas-css-filter-300",
+    page(CANVAS + script(D2 + "; paint(0);") + after(300, FILTER_ON)),
+    "refuse",
+  ],
+  [
+    "canvas-css-filter-150",
+    page(CANVAS + script(D2 + "; paint(0);") + after(150, FILTER_ON)),
+    "pass",
+  ],
+  [
+    "overlay-over-canvas-300",
+    page(OVER + script(D2 + "; paint(0);") + after(300, COVER_ON), COVER_CSS),
+    "refuse",
+  ],
+  [
+    "overlay-over-canvas-150",
+    page(OVER + script(D2 + "; paint(0);") + after(150, COVER_ON), COVER_CSS),
+    "pass",
+  ],
   ["gl-paint-then-toggle", page(CANVAS + script(GL) + after(EARLY, CONTINUES)), "refuse"],
   ["c2d-paint-then-toggle", page(CANVAS + script(D2) + after(EARLY, CONTINUES)), "refuse"],
   ["gl-paint-then-same", page(CANVAS + script(GL) + after(EARLY, SAME)), "not-evaluated"],
@@ -343,6 +389,9 @@ const FIRST_FRAME = `const v = document.getElementById("loop"); const ready = ne
 /** A seek takes the poster down and shows a frame, and the video says so with `seeked`: its own activity. */
 const SEEK = "ready.then(() => { v.currentTime = 0.2; });";
 
+/** The poster taken off by script: no media event of the video's own. */
+const DROP_POSTER = 'ready.then(() => v.removeAttribute("poster"));';
+
 const VIDEO_PLANTS: readonly Plant[] = [
   // Many changes: the same rule as a canvas, so a playing video refuses.
   ["video-plays", page(VIDEO("autoplay loop")), "refuse"],
@@ -357,6 +406,17 @@ const VIDEO_PLANTS: readonly Plant[] = [
     "video-poster-to-frame-300",
     page(VIDEO(WITH_POSTER) + script(FIRST_FRAME) + after(300, SEEK)),
     "pass",
+  ],
+  // Taken off by script, the poster is no activity of the video's: judged as a page region is, it must begin in step 1.
+  [
+    "video-poster-dropped-150",
+    page(VIDEO(WITH_POSTER) + script(FIRST_FRAME) + after(150, DROP_POSTER)),
+    "pass",
+  ],
+  [
+    "video-poster-dropped-300",
+    page(VIDEO(WITH_POSTER) + script(FIRST_FRAME) + after(300, DROP_POSTER)),
+    "refuse",
   ],
   // The same change first seen at the third step or later: the page was not settled.
   [

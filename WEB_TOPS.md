@@ -782,7 +782,12 @@ be first seen at the first or second step. Two or more changes refuse, and so do
 steps. A first paint first seen at the third step or later is refused too, because a change that begins
 late cannot be told from a motion that starts late. A page avoids it by painting before the window
 opens, which is once the network has been quiet for 500 ms and the layout has held, or by putting the
-canvas under `motion_allow`; there is no ready signal and no wait setting. A canvas's
+canvas under `motion_allow`; there is no ready signal and no wait setting. The one change is
+allowed only when the element's own activity falls in the step where it was first seen or the one before
+it, since a frame drawn is shown a moment later: for a canvas, a draw counted on it; for a video, its
+`loadeddata`, `seeked`, `timeupdate`, `playing` or `play` event. A change with none is judged as a page
+region is, and must have begun in the first step. A canvas that draws after the second step is
+not-evaluated, whether or not its pixels differ. A canvas's
 backend is the context the page itself asked for, recorded by a wrapper that never changes the answer; a
 2d canvas is painted when its pixels differ from a blank one of its size, and any other canvas is
 painted when any frame of its content box in the window holds more than one colour. An element the
@@ -816,7 +821,10 @@ it did, when any of these goes on into the last four steps and no entry covers i
 - a `marquee`, an indeterminate `progress`, a video that plays or seeks, an `iframe`, `object` or
   `embed` on screen, a change of focus, and a focused text field whose caret is not transparent.
 
-A `requestAnimationFrame` callback changes no pixel by itself and is not counted. The list is what the
+A focused text field counts as blinking a caret unless the page is known to hide it: the rig reads the
+field's caret colour before its own sheet goes on, and a field that was not the focused one then, or has
+had an attribute written to it or an ancestor since, or whose page has changed a style sheet since,
+counts. A `requestAnimationFrame` callback changes no pixel by itself and is not counted. The list is what the
 rig knows can change a pixel in Chromium; it is not proof that nothing else can. Its named limits: a CSS
 paint worklet or animation worklet that changes what it paints with nothing above changing is not seen;
 a canvas a worker draws is counted by its transfer and never by what is drawn; a SMIL `set` with no `dur`

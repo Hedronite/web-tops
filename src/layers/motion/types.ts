@@ -28,7 +28,7 @@ export interface MotionMedia {
   } | null;
   /** True when any frame of the window holds more than one colour: a clear-only canvas was never painted. */
   readonly painted: boolean;
-  /** True when it changed more than once, or once after its first steps: a canvas may change once, early. */
+  /** True when it changed more than once, or once after its first steps, or by nothing of its own: a canvas may change once, early. */
   readonly changed: boolean;
   /** The acknowledgement when `motion_allow` allows this element's motion, and null when nothing does. */
   readonly allow?: MotionAllow | null;

@@ -13,6 +13,12 @@ All notable changes to this project are listed here. The protocol version and th
   passed or was refused from one run to the next. A canvas that keeps drawing is still not-evaluated whether or not its
   pixels change (`WEB_TOPS.md` section 7). **A first paint first seen at the third step or later is still refused**: there
   is no ready signal or wait setting, so paint before the window opens or put the canvas under `motion_allow`.
+- The one change is allowed only when the element's own activity made it: a draw counted on the canvas, or for a video
+  its `loadeddata`, `seeked`, `timeupdate`, `playing` or `play` event, in the step it was first seen or the one before. A
+  change with none, such as an overlay appearing over a canvas, is judged as a page region is. A canvas that draws after
+  the second step is not-evaluated, whether or not its pixels differ.
+- A focused text field now counts as blinking a caret unless the page is known to hide it. A caret that appeared during
+  the window, by an inline style, a class, a focus or a style sheet, used to pass.
 - "Painted" now asks whether any frame of the window holds more than one colour, not only the first.
 - The window hides the text caret with one style sheet adopted before the first step and kept to the end. It was adopted
   and removed around every screenshot, which made some still pages change by a pixel or two in every step and be

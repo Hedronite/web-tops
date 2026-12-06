@@ -60,6 +60,15 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
     );
     expect(paragraph).toContain("there is no ready signal and no wait setting");
     expect(paragraph).toContain(
+      "The one change is allowed only when the element's own activity falls in the step",
+    );
+    expect(paragraph).toContain(
+      "A canvas that draws after the second step is not-evaluated, whether or not its pixels differ",
+    );
+    expect(paragraph).toContain(
+      "A focused text field counts as blinking a caret unless the page is known to hide it",
+    );
+    expect(paragraph).toContain(
       "when any frame of its content box in the window holds more than one colour",
     );
   });
