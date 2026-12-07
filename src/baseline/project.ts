@@ -64,14 +64,21 @@ function countedFindings(report: ProjectInput): readonly Finding[] {
   return [...layerFindings, ...axeFindings(report)];
 }
 
-function addFinding(out: Counts, finding: Finding): Counts {
-  const files = out[finding.rule] ?? {};
-  const file = finding.file ?? BUILT_PAGE_PLACE;
-  return { ...out, [finding.rule]: { ...files, [file]: (files[file] ?? 0) + 1 } };
+function filesFor(byRule: Map<string, Map<string, number>>, rule: string): Map<string, number> {
+  const files = byRule.get(rule) ?? new Map<string, number>();
+  byRule.set(rule, files);
+  return files;
 }
-
 function findingsOf(report: ProjectInput): Counts {
-  return countedFindings(report).reduce<Counts>(addFinding, {});
+  const byRule = new Map<string, Map<string, number>>();
+  for (const finding of countedFindings(report)) {
+    const files = filesFor(byRule, finding.rule);
+    const file = finding.file ?? BUILT_PAGE_PLACE;
+    files.set(file, (files.get(file) ?? 0) + 1);
+  }
+  return Object.fromEntries(
+    [...byRule.entries()].map(([rule, files]) => [rule, Object.fromEntries(files)]),
+  );
 }
 
 function fingerprintsOf(report: ProjectInput): readonly string[] {

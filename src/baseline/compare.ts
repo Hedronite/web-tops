@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import type { Baseline, BaselineCoverage, BaselineCrap, Breach, CensusEntry } from "./types.ts";
 
 /** A package's coverage is below its baseline: the ratio compared exactly, by cross-multiplying, with no tolerance. */
@@ -32,13 +33,13 @@ function crapBreach(
 
 function crapBreaches(base: Baseline, current: Baseline, cap: number): readonly Breach[] {
   return Object.entries(current.crap).flatMap(([key, now]) =>
-    crapBreach(key, now, base.crap[key], cap),
+    crapBreach(key, now, ownValue(base.crap, key), cap),
   );
 }
 
 function coverageBreaches(base: Baseline, current: Baseline): readonly Breach[] {
   return Object.entries(base.coverage).flatMap(([name, then]): Breach[] => {
-    const now = current.coverage[name];
+    const now = ownValue(current.coverage, name);
     return now !== undefined && lower(now, then)
       ? [
           {
@@ -66,7 +67,7 @@ function toFindingBreach(rule: string, file: string, count: number, then: number
 function findingBreaches(base: Baseline, current: Baseline): readonly Breach[] {
   return Object.entries(current.findings).flatMap(([rule, files]) =>
     Object.entries(files).flatMap(([file, count]): Breach[] => {
-      const then = base.findings[rule]?.[file] ?? 0;
+      const then = ownValue(ownValue(base.findings, rule), file) ?? 0;
       return count > then ? [toFindingBreach(rule, file, count, then)] : [];
     }),
   );
@@ -92,13 +93,13 @@ function censusBreach(kind: string, now: CensusEntry, then: CensusEntry | undefi
 
 function censusBreaches(base: Baseline, current: Baseline): readonly Breach[] {
   return Object.entries(current.census).flatMap(([kind, now]) =>
-    censusBreach(kind, now, base.census[kind]),
+    censusBreach(kind, now, ownValue(base.census, kind)),
   );
 }
 
 function pageBreaches(base: Baseline, current: Baseline): readonly Breach[] {
   return Object.entries(current.pages).flatMap(([route, bytes]): Breach[] => {
-    const then = base.pages[route];
+    const then = ownValue(base.pages, route);
     return then !== undefined && bytes > then
       ? [
           {
