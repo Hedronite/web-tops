@@ -1,4 +1,3 @@
-import { ownValue } from "../config/own.ts";
 import {
   COUNTED_LAYERS,
   endsRun,
@@ -65,18 +64,17 @@ function countedFindings(report: ProjectInput): readonly Finding[] {
   return [...layerFindings, ...axeFindings(report)];
 }
 
-function addFinding(out: Counts, finding: Finding): Counts {
-  const files = new Map(Object.entries(ownValue(out, finding.rule) ?? {}));
-  const file = finding.file ?? BUILT_PAGE_PLACE;
-  files.set(file, (files.get(file) ?? 0) + 1);
-  return Object.fromEntries([
-    ...Object.entries(out).filter(([rule]) => rule !== finding.rule),
-    [finding.rule, Object.fromEntries(files)],
-  ]);
-}
-
 function findingsOf(report: ProjectInput): Counts {
-  return countedFindings(report).reduce<Counts>(addFinding, {});
+  const byRule = new Map<string, Map<string, number>>();
+  for (const finding of countedFindings(report)) {
+    const files = byRule.get(finding.rule) ?? new Map<string, number>();
+    const file = finding.file ?? BUILT_PAGE_PLACE;
+    files.set(file, (files.get(file) ?? 0) + 1);
+    byRule.set(finding.rule, files);
+  }
+  return Object.fromEntries(
+    [...byRule.entries()].map(([rule, files]) => [rule, Object.fromEntries(files)]),
+  );
 }
 
 function fingerprintsOf(report: ProjectInput): readonly string[] {
