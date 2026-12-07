@@ -1,8 +1,13 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { put, tempDir } from "../init/test-support.ts";
 import { checkConfigFile } from "../config/validate.ts";
 import { containing, fixture, fixturesDir, get } from "../config/test-support.ts";
 import { runCheckCli } from "./check.ts";
 import type { Io } from "./io.ts";
+
+const REPO_DIR = resolve(import.meta.dirname, "../..");
 
 function io(): { io: Io; out: () => string; err: () => string } {
   let out = "";
@@ -175,6 +180,25 @@ describe("check on a valid config", () => {
     expect(await runCheckCli([path], streams)).toBe(0);
     expect(out()).toMatch(new RegExp(`^${path}: ok \\(class [a-z-]+, enforce [a-z]+\\)\\n$`));
     expect(err()).toBe("");
+  });
+});
+
+describe("check's ledger report", () => {
+  it("heads an invalid survivor ledger with its own path, after the config is sound", async () => {
+    const dir = tempDir();
+    put(dir, "web-tops.yaml", readFileSync(resolve(REPO_DIR, "web-tops.yaml"), "utf8"));
+    put(dir, ".web-tops/survivors.yaml", 'version: 1\nsurvivors:\n  - file: ""\n    mutator: ""\n');
+    const written: string[] = [];
+    const code = await runCheckCli(["web-tops.yaml"], {
+      out: () => undefined,
+      err: (text) => written.push(text),
+      cwd: dir,
+      env: {},
+    });
+    expect(code).toBe(2);
+    expect(written.join("")).toContain(
+      ".web-tops/survivors.yaml: invalid\n  /survivors/0/file: file is blank\n  /survivors/0/function: function is missing",
+    );
   });
 });
 

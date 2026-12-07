@@ -64,7 +64,6 @@ const bad = (pointer: string, message: string): Got<never> => ({
   problem: problem(pointer, message),
 });
 const failure = (result: Got<unknown>): Problem[] => (result.ok ? [] : [result.problem]);
-const valueOf = <T>(result: Got<T>, fallback: T): T => (result.ok ? result.value : fallback);
 
 const isBlank = (value: string, exact: boolean): boolean => !exact && value.trim() === "";
 
@@ -115,30 +114,37 @@ function partsOf(fields: Fields, index: number) {
   };
 }
 
-type Parts = ReturnType<typeof partsOf>;
-
-const keyOf = (parts: Parts): SurvivorKey => ({
-  file: valueOf(parts.file, ""),
-  function: valueOf(parts.fn, ""),
-  mutator: valueOf(parts.mutator, ""),
-  original: valueOf(parts.original, ""),
-  replacement: valueOf(parts.replacement, ""),
-  occurrence: valueOf(parts.occurrence, 0),
+/** The key of a validated entry: every field the reader kept, read as the string it was checked to be. */
+const keyOf = (fields: Fields): SurvivorKey => ({
+  file: String(fields["file"]),
+  function: String(fields["function"]),
+  mutator: String(fields["mutator"]),
+  original: String(fields["original"]),
+  replacement: String(fields["replacement"]),
+  occurrence: Number(fields["occurrence"]),
 });
+
+/** A validated field as the text it was checked to be. */
+const textOf = (fields: Fields, key: string): string => String(fields[key]);
+
+/** A field that may be absent, when it is text: the value the reader kept, or nothing. */
+function textOrNone(fields: Fields, key: string): string | undefined {
+  const value = fields[key];
+  return typeof value === "string" ? value : undefined;
+}
 
 function build(fields: Fields, index: number): LedgerEntry | Problem[] {
   const parts = partsOf(fields, index);
   const found = [...unknownFields(fields, index), ...Object.values(parts).flatMap(failure)];
-  const key = keyOf(parts);
-  const owned = found.length === 0 ? ownedBy(key.file, key.function, index) : [];
-  const all = [...found, ...owned];
-  if (all.length > 0) return all;
-  const { reason, owner, expires: until } = parts;
+  if (found.length > 0) return found;
+  const key = keyOf(fields);
+  const owned = ownedBy(key.file, key.function, index);
+  if (owned.length > 0) return owned;
   return {
     key,
-    reason: valueOf(reason, ""),
-    owner: valueOf(owner, ""),
-    expires: valueOf(until, undefined),
+    reason: textOf(fields, "reason"),
+    owner: textOf(fields, "owner"),
+    expires: textOrNone(fields, "expires"),
   };
 }
 
@@ -198,7 +204,7 @@ function fromMap(value: Fields): LedgerParse {
 }
 
 function fromValue(value: unknown): LedgerParse {
-  if (value === null || value === undefined) return { ok: true, entries: [] };
+  if (value === null) return { ok: true, entries: [] };
   if (!isMap(value))
     return {
       ok: false,
@@ -214,7 +220,7 @@ function fromValue(value: unknown): LedgerParse {
  * entries for one key are all problems; nothing is guessed.
  */
 export function parseLedger(source: string): LedgerParse {
-  const doc = parseDocument(source.replace(/^\uFEFF/, ""), { uniqueKeys: true, merge: false });
+  const doc = parseDocument(source.replace(/^\uFEFF/, ""));
   const syntax = yamlProblems(doc);
   return syntax.length > 0 ? { ok: false, problems: syntax } : fromValue(doc.toJS());
 }
