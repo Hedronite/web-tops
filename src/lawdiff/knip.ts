@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -119,7 +120,9 @@ const without = (
 
 function listSets(scope: string, config: Record<string, unknown>): ToolSet[] {
   return listKeys().flatMap(([key, loosens]) =>
-    key in config ? [{ name: `${scope}${key}`, loosens, entries: listOf(config[key]) }] : [],
+    key in config
+      ? [{ name: `${scope}${key}`, loosens, entries: listOf(ownValue(config, key)) }]
+      : [],
   );
 }
 
@@ -136,7 +139,7 @@ function issueSet(scope: string, value: unknown): ToolSet[] {
 /** The exports a file's own use does not count, each reported or ignored. */
 function usedInFile(scope: string, value: unknown): [string, Ranked][] {
   return exportKinds().map((kind): [string, Ranked] => {
-    const ignored = value === true || (isRecord(value) && value[kind] === true);
+    const ignored = value === true || (isRecord(value) && ownValue(value, kind) === true);
     return [`${scope}ignoreExportsUsedInFile ${kind}`, switched(!ignored, ["reported", "ignored"])];
   });
 }
@@ -145,7 +148,10 @@ function usedInFile(scope: string, value: unknown): [string, Ranked][] {
 function ruleValues(value: unknown): [string, Ranked][] {
   const set = isRecord(value) ? value : {};
   const types = new Set([...issueTypes(), ...Object.keys(set)]);
-  return [...types].map((type): [string, Ranked] => [`rules ${type}`, levelOf(set[type])]);
+  return [...types].map((type): [string, Ranked] => [
+    `rules ${type}`,
+    levelOf(ownValue(set, type)),
+  ]);
 }
 
 /** Cycles knip accepts: each is a path, and an added one is weaker; the rest of the setting is for review. */
@@ -196,9 +202,12 @@ function scopeParts(scope: string, config: Record<string, unknown>): Found {
     values: [
       ...switchKeys().map((key): [string, Ranked] => [
         `${scope}${key}`,
-        switched(config[key] === true, ["on", "off"]),
+        switched(ownValue(config, key) === true, ["on", "off"]),
       ]),
-      ...reviewKeys().map((key): [string, Ranked] => [`${scope}${key}`, reviewed(config[key])]),
+      ...reviewKeys().map((key): [string, Ranked] => [
+        `${scope}${key}`,
+        reviewed(ownValue(config, key)),
+      ]),
       ...usedInFile(scope, config["ignoreExportsUsedInFile"]),
       ...(scope === "" ? ruleValues(config["rules"]) : []),
       ...cycles.values,
