@@ -154,6 +154,10 @@ function symlinkRefusal(cwd: string): string | undefined {
   return linked === undefined ? undefined : `refusing to clear a symlinked ${linked}`;
 }
 
+/** The joined directory a run reads, which it must not clear: the shards it joins, else the tests it joins. */
+export const joinedDir = (options: GateOptions): string | undefined =>
+  options.join ?? options.joinTests;
+
 /** Each real run wipes `.web-tops/out` and any stale report first, so no layer reads a file from an earlier run. */
 export function prepareOutDir(cwd: string, joinDir: string | undefined): string {
   const outDir = join(cwd, ".web-tops", "out");
@@ -169,7 +173,7 @@ async function execute(prepared: Prepared, io: Io, deps: GateDeps): Promise<numb
   if (refusal !== undefined) {
     return fail(io, 3, [refusal]);
   }
-  const outDir = prepareOutDir(deps.cwd, prepared.options.join ?? prepared.options.joinTests);
+  const outDir = prepareOutDir(deps.cwd, joinedDir(prepared.options));
   rmSync(prepared.reportPath, { force: true });
   const tools = recordTools(markedExec(deps.exec, deps.cwd, deps.env));
   const report = await runGate({
