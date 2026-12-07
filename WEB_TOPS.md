@@ -786,7 +786,8 @@ canvas under `motion_allow`; there is no ready signal and no wait setting. The o
 allowed only when the element's own activity falls in the step where it was first seen or the one before
 it, since a frame drawn is shown a moment later: for a canvas, a draw counted on it; for a video, its
 `loadeddata`, `seeked`, `timeupdate`, `playing` or `play` event. A change with none is judged as a page
-region is, and must have begun in the first step. A canvas that draws after the second step is
+region is, except that a change in more than one step always refuses: only a single change at the first
+step settles as a region does. A canvas that draws after the second step is
 not-evaluated, whether or not its pixels differ. A named limit: any draw counted on the canvas in the step is its own
 activity, so a one-time CSS change over a canvas that redraws its unchanged picture in the first or second step
 passes; it is one change in the first two steps, and any second or later change refuses. A canvas's
@@ -833,7 +834,10 @@ the computed caret colour, and switches it on again, in one synchronous run in w
 the read moves no pixel; the colour holds whatever the cascade, `:has`, `:checked` and the rest give, so
 nothing is inferred from what changed. The switching can start a caret-color transition of its own, and only
 such a transition, one that was not running before the switch, is finished for the read and cancelled before
-the run ends. The rig never finishes or cancels a transition that was already running.
+the run ends. The rig never finishes or cancels a transition that was already running. A caret seen at a
+sample and not at a later one counts as blinking while the caret-color transition the page declares for it
+has not had its duration and delay: the rig's sheet hides the computed change, so a page that hides a visible
+caret with a transition starts none under it.
 A change the page makes after the window opens is under the rig's sheet until the next sample reads it.
 A `requestAnimationFrame` callback changes no pixel by itself and is not counted. The list is what the
 rig knows can change a pixel in Chromium; it is not proof that nothing else can. Its named limits: a CSS

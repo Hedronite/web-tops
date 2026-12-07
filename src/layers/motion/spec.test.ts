@@ -71,6 +71,8 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
     expect(paragraph).toContain(
       "The rig never finishes or cancels a transition that was already running.",
     );
+    expect(paragraph).toContain("a change in more than one step always refuses");
+    expect(paragraph).toContain("the caret-color transition the page declares for it");
     expect(paragraph).toContain(
       "A named limit: any draw counted on the canvas in the step is its own",
     );

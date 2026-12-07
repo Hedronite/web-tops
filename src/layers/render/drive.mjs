@@ -503,6 +503,9 @@ const endedAt = (state, step, where) => ({ state, step, ...(where === null ? {} 
  */
 const adoptCaretSheet = (page) =>
   page.evaluate((rule) => {
+    // The caret as the page has it before the sheet hides it. A page that later hides a visible caret with a
+    // caret-color transition starts none under the sheet, so the read here is what the page would have shown.
+    globalThis.__webtopsActivity?.caret();
     const known = globalThis.__wtCaret;
     const sheet = known === undefined ? new globalThis.CSSStyleSheet() : known.sheet;
     sheet.replaceSync(rule);
@@ -1039,12 +1042,14 @@ const ownRises = (opening, states, index) => {
 const owned = (steps, rises) =>
   steps.length > 0 && steps.every((step) => rises.has(step - 1) || rises.has(step));
 /**
- * A canvas or video may change once only when its own activity made the change; one nothing of its own accounts for is
- * a page region, judged as regions are (ruling B). A frame drawn is shown a moment after it is counted, hence the
- * step before as well.
+ * A canvas or video may change once only when its own activity made the change. One nothing of its own accounts for is
+ * judged as a page region is, except that a change in more than one step always refuses: only a single change at the
+ * first step settles as a region does. A frame drawn is shown a moment after it is counted, hence the step before.
  */
 const judgedChange = (steps, rises, total) =>
-  owned(steps, rises) ? movesAgain(steps) : steps.length > 0 && !settlesEarly(steps, false, total);
+  owned(steps, rises)
+    ? movesAgain(steps)
+    : steps.length > 1 || (steps.length === 1 && !settlesEarly(steps, false, total));
 const movesAgain = (steps) =>
   steps.length > 1 || (steps.length === 1 && steps[0] > FIRST_PAINT_STEPS);
 /** One fact per watched element, and one for every canvas past the cap, which is named and not watched. */

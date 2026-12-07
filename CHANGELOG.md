@@ -25,6 +25,13 @@ All notable changes to this project are listed here. The protocol version and th
   one the page had running. A caret that appeared during the
   window by any CSS route (an inline style, a class, a sibling's class, `:has`, `:checked`, `:placeholder-shown`, a
   Web Animations caret-color, a focus or a style sheet) used to pass and is now not-evaluated.
+- A canvas or video whose change nothing of its own accounts for now refuses when it spans more than one step: it
+  was judged as a page region, which let a 400 ms opacity fade pass across the first two steps, where before the
+  one-change rule it refused.
+- A caret that was seen and is then hidden while the page declares a caret-color transition counts as blinking for
+  that transition's duration and delay. The rig's sheet hides the computed change, so a page hiding a visible caret
+  with a transition — a class added after the window opened, say — started none under it and passed. A caret never
+  seen before, or one hidden with no transition declared, behaves as it did.
 - A named limit of the canvas rule: any draw counted on the canvas in the step is its own activity, so a one-time CSS
   change over a canvas that redraws its unchanged picture in the first or second step passes.
 - "Painted" now asks whether any frame of the window holds more than one colour, not only the first.

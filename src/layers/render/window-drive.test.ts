@@ -330,6 +330,30 @@ const CARET_PLANTS: readonly Plant[] = [
     ),
     "pass",
   ],
+  // The page hides a visible caret with a transition after the sheet is on, so no transition starts under it; it
+  // still counts for the transition's declared duration and delay (QA's deferred fade).
+  [
+    "caret-fade-deferred",
+    page(
+      FIELD("autofocus") + after(0, `${BY_ID("f")}.className = "fade";`),
+      "<style>input { caret-color: red; transition: caret-color 4s } input.fade { caret-color: transparent }</style>",
+    ),
+    "not-pass",
+  ],
+  [
+    "caret-fade-deferred-300",
+    page(
+      FIELD("autofocus") + after(300, `${BY_ID("f")}.className = "fade";`),
+      "<style>input { caret-color: red; transition: caret-color 4s } input.fade { caret-color: transparent }</style>",
+    ),
+    "not-pass",
+  ],
+  // No transition declared: a caret seen and then hidden at once stops blinking, as it should.
+  [
+    "caret-hidden-after-visible",
+    page(FIELD("autofocus") + after(300, `${BY_ID("f")}.style.caretColor = "transparent";`)),
+    "pass",
+  ],
   // Controls: a hidden caret that stays hidden, however the page styles it, is still a pass.
   [
     "caret-placeholder-still",

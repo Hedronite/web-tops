@@ -268,6 +268,45 @@ export const ACTIVITY_RECORDER = () => {
     const sheet = globalThis.__wtCaret?.sheet;
     return sheet === undefined ? shows(element) : readWithoutSheet(sheet, element);
   };
+  /** When each field's caret was last read as visible. */
+  const caretSeen = new WeakMap();
+  /** A transition time in ms, as computed style writes it: `0.4s`, `400ms`, `0s`. */
+  const msOf = (text) => {
+    const said = text.trim();
+    const value = Number.parseFloat(said);
+    return said.endsWith("ms") ? value : value * 1000;
+  };
+  const partsOf = (text) => text.split(",").map((one) => one.trim());
+  /** The list's entry at `at`, cycling as CSS does, or a zero. */
+  const entryAt = (list, at) => list[at % list.length] ?? "0s";
+  /**
+   * How long a caret-color transition the element declares, in ms. The rig's sheet hides every caret, so a page that
+   * hides a visible caret with a transition starts none under it; the declared duration and delay are the time the
+   * page would have gone on showing it.
+   */
+  const declaredCaretMs = (element) => {
+    const style = globalThis.getComputedStyle(element);
+    const properties = partsOf(style.transitionProperty);
+    const durations = partsOf(style.transitionDuration);
+    const delays = partsOf(style.transitionDelay);
+    let most = 0;
+    properties.forEach((property, at) => {
+      if (property !== "caret-color" && property !== "all") return;
+      most = Math.max(most, msOf(entryAt(durations, at)) + msOf(entryAt(delays, at)));
+    });
+    return most;
+  };
+  /** Whether the caret can be seen now, remembering when it last was. */
+  const shownNow = (element) => {
+    if (!readOf(element)) return false;
+    caretSeen.set(element, globalThis.performance.now());
+    return true;
+  };
+  /** Whether a caret seen at this element is still fading: the transition the page declared has not had its time. */
+  const fading = (element) => {
+    const seen = caretSeen.get(element);
+    return seen !== undefined && globalThis.performance.now() < seen + declaredCaretMs(element);
+  };
   /**
    * Whether the focused field blinks a caret as the page itself styles it. A caret-color transition or animation of the
    * page's own that passes through a visible colour counts, all the while it runs. Otherwise the rig's own sheet, which
@@ -279,8 +318,8 @@ export const ACTIVITY_RECORDER = () => {
   const caret = () => {
     const element = deepest(globalThis.document.activeElement);
     if (!textual(element)) return { element, blinks: false };
-    if (fades(element)) return { element, blinks: true };
-    return { element, blinks: readOf(element) };
+    if (fades(element) || shownNow(element)) return { element, blinks: true };
+    return { element, blinks: fading(element) };
   };
   installDraws();
   installAnimations();

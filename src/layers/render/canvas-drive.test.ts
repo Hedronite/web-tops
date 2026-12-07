@@ -269,6 +269,19 @@ const CANVAS_PLANTS: readonly Plant[] = [
     page(OVER + script(D2 + "; paint(0);") + atStep(2, COVER_ON), COVER_CSS),
     "refuse",
   ],
+  // A fade on the canvas box, with no draw of its own, changes in two steps: refused, as before the one-change rule.
+  [
+    "canvas-opacity-fade-400",
+    page(
+      CANVAS +
+        script(D2 + "; paint(0);") +
+        atStep(
+          1,
+          'const c = document.getElementById("loop"); c.style.transition = "opacity 400ms"; c.style.opacity = "0.2";',
+        ),
+    ),
+    "refuse",
+  ],
   [
     "gl-paint-then-toggle",
     page(CANVAS + script(GL) + atStep(1, `paint(0); ${CONTINUES}`)),
