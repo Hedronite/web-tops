@@ -1,5 +1,6 @@
-import { readFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { afterAll, describe, expect, it } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
 import { ownValue } from "../config/own.ts";
@@ -30,6 +31,48 @@ function install(dir: string, tool: string, version: string): void {
   put(dir, `node_modules/${tool}/package.json`, JSON.stringify({ name: tool, version }));
 }
 describe("a lock whose tools are prototype names", () => {
+  it("names every missing tool in one line, in the order the lock lists them", async () => {
+    const dir = tempDir();
+    put(dir, "package.json", JSON.stringify({ name: "probe", type: "module" }));
+    put(
+      dir,
+      "web-tops.lock",
+      [
+        `node: "${NODE_RANGE}"`,
+        `webtops: ${pkg.version}`,
+        "constructor: 1.0.0",
+        "toString: 1.0.0",
+        "",
+      ].join("\n"),
+    );
+    install(dir, "webtops", pkg.version);
+    const result = await cli(["--update"], dir);
+    expect(result.code).toBe(3);
+    expect(result.err).toContain("not installed: constructor, toString");
+  });
+  it("reports a lock it cannot write, and never says the lock already matches", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wt-lock-unwritable-"));
+    put(dir, "package.json", JSON.stringify({ name: "probe", type: "module" }));
+    put(
+      dir,
+      "web-tops.lock",
+      [`node: "${NODE_RANGE}"`, `webtops: ${pkg.version}`, "constructor: 1.0.0", ""].join("\n"),
+    );
+    install(dir, "webtops", pkg.version);
+    install(dir, "constructor", "2.0.0");
+    chmodSync(join(dir, "web-tops.lock"), 0o400);
+    chmodSync(dir, 0o500);
+    try {
+      const result = await cli(["--update"], dir);
+      expect(result.code).toBe(3);
+      expect(result.err).toContain("could not write web-tops.lock:");
+      expect(result.out).not.toContain("already matches");
+    } finally {
+      chmodSync(join(dir, "web-tops.lock"), 0o600);
+      chmodSync(dir, 0o700);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it("updates them, then sees a matching lock, then reports a missing tool", async () => {
     const dir = tempDir();
     put(dir, "package.json", JSON.stringify({ name: "probe", type: "module" }));
