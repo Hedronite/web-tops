@@ -116,7 +116,10 @@ function stepContext(ctx: LayerContext): StepContext {
 }
 
 /** The findings a held ratchet may hold: counted ones that failed. */
-const heldBy = (finding: RawFinding): boolean => finding.verdict === "fail" && isCountable(finding);
+/** The verdicts a held ratchet may hold: a baseline counts a failure, and nothing else. */
+const HELD_VERDICTS: ReadonlySet<string> = new Set(["fail"]);
+const heldBy = (finding: RawFinding): boolean =>
+  HELD_VERDICTS.has(finding.verdict) && isCountable(finding);
 
 /**
  * Under `ratchet` with a baseline, a counted finding does not end the run on its own: the ratchet refuses a count
