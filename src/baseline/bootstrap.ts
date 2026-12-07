@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { isCountable } from "./state.ts";
 import { endsRun, type Finding, type GateReport, type LayerReport } from "../config/report.ts";
 
@@ -41,7 +42,7 @@ function findingsProblem(layer: LayerReport, holds: Holds): string | undefined {
 /** Why one layer's failure is not a first baseline's to hold, or undefined when it is, or when it did not fail. */
 function layerProblem(layer: LayerReport): string | undefined {
   if (!endsRun(layer.verdict, layer.required)) return undefined;
-  const holds = HOLDS[layer.id];
+  const holds = ownValue(HOLDS, layer.id);
   if (holds === undefined || !FAILS.has(layer.verdict)) return shown(layer);
   return findingsProblem(layer, holds);
 }
