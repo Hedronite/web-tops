@@ -191,6 +191,29 @@ describe("the innermost containing record", () => {
     );
   });
 });
+describe("what a walk names and skips", () => {
+  const keys = (source: string): string[] =>
+    analyze("a.ts", source).records.map((found) => found.key);
+  it("joins a nested key with a dot", () => {
+    expect(keys("class A { m() { return 1 ? 2 : 3; } }")).toContain("a.ts::A.m");
+  });
+  it("skips an interface's members and a type alias's aliased type", () => {
+    expect(keys("interface I { m(): void }")).toEqual(["a.ts::<module>"]);
+    expect(keys("type T = (a: number) => number;")).toEqual(["a.ts::<module>"]);
+  });
+  it("takes an overload signature with no body for no unit", () => {
+    const found = keys(
+      "export function f(a: number): number;\nexport function f(a: number) { return a ? 1 : 2; }",
+    ).filter((key) => key === "a.ts::f");
+    expect(found).toHaveLength(1);
+  });
+  it("names a function through the wrapper that holds it", () => {
+    expect(keys("const f = ((a: number) => (a ? 1 : 2)) as (a: number) => number;")).toContain(
+      "a.ts::f",
+    );
+    expect(keys("const g = function (a: number) { return a ? 1 : 2; };")).toContain("a.ts::g");
+  });
+});
 describe("a record given inner first", () => {
   it("is the innermost for an offset it holds, though it is not a scored unit", () => {
     const records = analyze("a.ts", "function outer() { const inner = () => 1; }").records;
