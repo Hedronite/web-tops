@@ -157,7 +157,8 @@ export function chooseFormatter(
   return { tool: prettier ? "prettier" : "biome" };
 }
 
-const PRETTIER_WARN = /^\[warn\] (.+)$/u;
+/** The line Prettier starts a file it would rewrite with: the file is what follows. */
+const WARN_PREFIX = "[warn] ";
 
 /** The gate's own output (`.web-tops/`) is never judged, whatever the project's ignore files say (R41). */
 const GATE_DIRECTORY = ".web-tops";
@@ -177,8 +178,9 @@ function formatArgs(cwd: string, tool: "prettier" | "biome"): readonly string[] 
 
 function unformatted(tool: "prettier" | "biome", result: ExecResult): RawFinding[] {
   return `${result.stdout}\n${result.stderr}`.split("\n").flatMap((line) => {
-    const file = PRETTIER_WARN.exec(line)?.[1];
-    return file === undefined || file.startsWith("Code style issues")
+    if (!line.startsWith(WARN_PREFIX)) return [];
+    const file = line.slice(WARN_PREFIX.length);
+    return file === "" || file.startsWith("Code style issues")
       ? []
       : [failFinding(tool, "format", `${file} is not formatted`, { file })];
   });

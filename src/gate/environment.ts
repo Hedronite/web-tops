@@ -10,13 +10,18 @@ function parts(version: string): number[] {
   return version.split(".").map((part) => Number.parseInt(part, 10) || 0);
 }
 
+/** A component by its position, zero where a version does not state it. */
+const at = (list: readonly number[], index: number): number =>
+  list[index] === undefined ? 0 : list[index];
+
+/** A version below a floor, by numeric component: `1.10.0` is above `1.4.0`, and `1.4` is the floor. */
 function isBelow(version: string, floor: string): boolean {
   const have = parts(version);
   const want = parts(floor);
-  for (const [index, needed] of want.entries()) {
-    const got = have[index] ?? 0;
-    if (got !== needed) {
-      return got < needed;
+  for (const index of want.keys()) {
+    const diff = at(have, index) - at(want, index);
+    if (diff !== 0) {
+      return Math.sign(diff) === -1;
     }
   }
   return false;
