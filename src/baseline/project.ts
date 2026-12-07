@@ -64,13 +64,17 @@ function countedFindings(report: ProjectInput): readonly Finding[] {
   return [...layerFindings, ...axeFindings(report)];
 }
 
+function filesFor(byRule: Map<string, Map<string, number>>, rule: string): Map<string, number> {
+  const files = byRule.get(rule) ?? new Map<string, number>();
+  byRule.set(rule, files);
+  return files;
+}
 function findingsOf(report: ProjectInput): Counts {
   const byRule = new Map<string, Map<string, number>>();
   for (const finding of countedFindings(report)) {
-    const files = byRule.get(finding.rule) ?? new Map<string, number>();
+    const files = filesFor(byRule, finding.rule);
     const file = finding.file ?? BUILT_PAGE_PLACE;
     files.set(file, (files.get(file) ?? 0) + 1);
-    byRule.set(finding.rule, files);
   }
   return Object.fromEntries(
     [...byRule.entries()].map(([rule, files]) => [rule, Object.fromEntries(files)]),
