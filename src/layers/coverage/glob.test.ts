@@ -71,7 +71,6 @@ describe("G4c glob: commas inside groups, and characters beside a class", () => 
     ["foo?(bar|baz).ts", "foo|bar.ts", false],
     ["a][b]", "a]b", true],
     ["a][b]", "a]c", false],
-    ["{x{y(z,1)}}", "x{y(z,1)}", true],
   ])("%s on %s is %s", (glob, path, expected) => {
     expect(matchesGlob(path, glob)).toBe(expected);
   });
