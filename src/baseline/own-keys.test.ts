@@ -108,6 +108,52 @@ describe("a report whose layer names and verdicts are unusual", () => {
     const held: LayerReport = { ...layer, id: "tests", verdict: "fail", findings: [finding] };
     expect(bootstrapProblem({ ...base(), layers: [held] })).toContain("no-console");
   });
+  it("accepts a refused layer that holds its one counted finding", () => {
+    const layer = base().layers[0];
+    if (layer === undefined) throw new Error("no layers");
+    const finding: Finding = {
+      tool: "eslint",
+      rule: "no-console",
+      law: null,
+      verdict: "fail",
+      message: "no-console",
+      file: "src/a.ts",
+      line: 1,
+      fingerprint: "fp1:0123456789abcdef",
+    };
+    const refused: LayerReport = {
+      ...layer,
+      id: "hygiene",
+      verdict: "refuse",
+      required: true,
+      findings: [finding],
+    };
+    expect(bootstrapProblem({ ...base(), layers: [refused] })).toBeUndefined();
+  });
+  it("counts a not-evaluated finding whose required flag is omitted", () => {
+    const layer = base().layers[0];
+    if (layer === undefined) throw new Error("no layers");
+    const finding: Finding = {
+      tool: "webtops",
+      rule: "probe-gap",
+      law: null,
+      verdict: "not-evaluated",
+      message: "probe-gap",
+      file: "src/a.ts",
+      line: 1,
+      fingerprint: "fp1:0123456789abcdef",
+    };
+    const layerReport: LayerReport = {
+      ...layer,
+      id: "tests",
+      verdict: "fail",
+      required: true,
+      findings: [finding],
+    };
+    expect(bootstrapProblem({ ...base(), layers: [layerReport] })).toBe(
+      "tests is fail (probe-gap)",
+    );
+  });
   it("counts findings whose rule and file are prototype names as own entries", () => {
     const layer = base().layers[0];
     if (layer === undefined) throw new Error("no layers");
