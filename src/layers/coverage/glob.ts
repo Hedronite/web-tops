@@ -22,11 +22,13 @@ function weight(char: string, open: string, close: string): number {
 /** The index of the bracket that closes the one at `at`, or -1 when it is never closed. */
 function closing(glob: string, at: number, open: string, close: string): number {
   let depth = 0;
-  for (let index = at; index < glob.length; index += 1) {
-    depth += weight(glob.charAt(index), open, close);
+  let index = at;
+  for (const char of glob.slice(at)) {
+    depth += weight(char, open, close);
     if (depth === 0) {
       return index;
     }
+    index += char.length;
   }
   return -1;
 }
@@ -36,13 +38,14 @@ function splitTop(text: string): string[] {
   const parts: string[] = [];
   let depth = 0;
   let start = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text.charAt(index);
+  let index = 0;
+  for (const char of text) {
     depth += weight(char, "{", "}") + weight(char, "(", ")");
     if (char === "," && depth === 0) {
       parts.push(text.slice(start, index));
       start = index + 1;
     }
+    index += char.length;
   }
   parts.push(text.slice(start));
   return parts;
@@ -117,7 +120,7 @@ function firstPiece(glob: string, at: number): Piece {
 function translate(glob: string): string {
   let text = "";
   let at = 0;
-  while (at < glob.length) {
+  while (glob.charAt(at) !== "") {
     const piece = firstPiece(glob, at);
     text += piece.text;
     at = piece.next;
