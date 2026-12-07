@@ -16,4 +16,10 @@ describe("a lock whose tools are prototype names", () => {
     if (!again.ok) throw new Error("round trip refused");
     expect(again.lock).toEqual(parsed.lock);
   });
+  it("takes a prerelease of more than one character, and refuses one with no name", () => {
+    const ok = parseLock("tool: 1.0.0-alpha.1\n");
+    expect(ok.ok && ok.lock.tool).toBe("1.0.0-alpha.1");
+    expect(parseLock("tool: 1.0.0-!").ok).toBe(false);
+    expect(parseLock("tool: 1.0.0-").ok).toBe(false);
+  });
 });

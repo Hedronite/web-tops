@@ -1,4 +1,3 @@
-import { ownValue } from "../config/own.ts";
 import { parse, stringify } from "yaml";
 import { isNodeRange } from "./node.ts";
 
@@ -71,9 +70,7 @@ export function parseLock(text: string): LockParse {
 /** Writes a lock file: header comment, keys sorted, one final newline, same bytes for the same map. */
 export function serializeLock(lock: Lock): string {
   const sorted = Object.fromEntries(
-    Object.keys(lock)
-      .sort()
-      .map((tool) => [tool, ownValue(lock, tool) ?? ""]),
+    Object.entries(lock).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
   );
   return HEADER + stringify(sorted, { defaultStringType: "PLAIN", lineWidth: 0 });
 }
