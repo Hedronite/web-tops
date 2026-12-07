@@ -253,9 +253,20 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
     expect(at(on, ["push", "branches"])).toEqual(["main"]);
   });
 
-  it("has gate-shard followed by gate (needs: [gate-shard])", () => {
-    expect(keys(get(workflow(), "jobs"))).toEqual(["gate-shard", "gate"]);
+  it("has two shard jobs and a join per platform, each join needing its shards", () => {
+    expect(keys(get(workflow(), "jobs"))).toEqual([
+      "gate-shard",
+      "gate-macos-shard",
+      "gate",
+      "gate-macos",
+    ]);
     expect(at(workflow(), ["jobs", "gate", "needs"])).toEqual(["gate-shard"]);
+    expect(at(workflow(), ["jobs", "gate-macos", "needs"])).toEqual([
+      "gate-shard",
+      "gate-macos-shard",
+    ]);
+    expect(at(workflow(), ["jobs", "gate", "name"])).toBe("gate (ubuntu-latest)");
+    expect(at(workflow(), ["jobs", "gate-macos", "name"])).toBe("gate (macos-latest)");
   });
 
   it("runs frozen installs, sharded gate at tier 1, and join + example gate", () => {
@@ -322,10 +333,13 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
       ".web-tops/out/mutation/mutation.json",
     ]);
     expect(at(timing, ["with", "name"])).toBe(
-      "gate-timing-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}",
+      "gate-timing-ubuntu-latest-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}",
     );
     // A failed shard may have written only some of the files, and that is not a second failure.
     expect(at(timing, ["with", "if-no-files-found"])).toBe("warn");
+    expect(at(uploads[0], ["with", "name"])).toBe(
+      "mutation-partial-ubuntu-latest-${{ matrix.shard }}-${{ github.run_id }}",
+    );
     expect(get(at(uploads[0], ["with"]), "if-no-files-found")).toBeUndefined();
     // The join downloads the partials by name, and no other artifact.
     const downloads = stepsOf("gate").flatMap((step) =>
@@ -334,12 +348,12 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
         : [],
     );
     expect(downloads).toEqual([
-      "mutation-partial-${{ matrix.os }}-*-${{ github.run_id }}",
-      "tests-partial-${{ matrix.os }}-*-${{ github.run_id }}",
+      "mutation-partial-ubuntu-latest-*-${{ github.run_id }}",
+      "tests-partial-ubuntu-latest-*-${{ github.run_id }}",
     ]);
     // The tests partial is a folder of its own, uploaded only by a shard whose steps all passed.
     expect(at(uploads[2], ["with"])).toEqual({
-      name: "tests-partial-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}",
+      name: "tests-partial-ubuntu-latest-${{ matrix.shard }}-${{ github.run_id }}",
       path: ".web-tops/out/tests/shard",
       "if-no-files-found": "error",
     });
@@ -519,26 +533,27 @@ describe("G5a: the gate jobs run as a matrix over ubuntu and macOS", () => {
     return keys(list).map((index) => get(list, index));
   };
 
-  it("takes its runner from a matrix of ubuntu-latest and macos-latest, and lets both legs finish", () => {
-    for (const name of ["gate-shard", "gate"]) {
-      expect(at(job(name), ["strategy", "matrix", "os"])).toEqual([
-        "ubuntu-latest",
-        "macos-latest",
-      ]);
-      expect(get(job(name), "runs-on")).toBe("${{ matrix.os }}");
-      expect(at(job(name), ["strategy", "fail-fast"])).toBe(false);
+  it("runs mutation shards on ubuntu and test shards on macOS, and lets every leg finish", () => {
+    expect(at(job("gate-shard"), ["strategy", "matrix"])).toEqual({ shard: [1, 2, 3, 4, 5, 6] });
+    expect(at(job("gate-macos-shard"), ["strategy", "matrix"])).toEqual({ shard: [1, 2] });
+    expect(get(job("gate-shard"), "runs-on")).toBe("ubuntu-latest");
+    expect(get(job("gate-macos-shard"), "runs-on")).toBe("macos-latest");
+    for (const name of ["gate-shard", "gate-macos-shard"]) {
+      expect(at(job(name), ["strategy", "fail-fast"]), name).toBe(false);
     }
-    expect(at(job("gate-shard"), ["strategy", "matrix", "shard"])).toEqual([1, 2, 3, 4, 5, 6]);
+    for (const name of ["gate", "gate-macos"]) {
+      expect(at(job(name), ["strategy"]), name).toBeUndefined();
+    }
   });
 
-  it("keeps the join gate matrix purely over os, and its conditions are the ruled ones", () => {
-    expect(keys(at(job("gate"), ["strategy", "matrix"]))).toEqual(["os"]);
+  it("joins each platform's shards in its own job, and its conditions are the ruled ones", () => {
+    expect(at(job("gate"), ["strategy", "matrix"])).toBeUndefined();
+    expect(at(job("gate-macos"), ["strategy", "matrix"])).toBeUndefined();
     const text = readFileSync(join(root, ".github/workflows/web-tops.yml"), "utf8");
     expect(conditionFaults(workflowOf(text))).toEqual([]);
-    expect(text).toContain(
-      "mutation-partial-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}",
-    );
-    expect(text).toContain("mutation-partial-${{ matrix.os }}-*-${{ github.run_id }}");
+    expect(text).toContain("tests-partial-ubuntu-latest-${{ matrix.shard }}-${{ github.run_id }}");
+    expect(text).toContain("mutation-partial-ubuntu-latest-*-${{ github.run_id }}");
+    expect(text).toContain("tests-partial-macos-latest-*-${{ github.run_id }}");
   });
 
   it("sets Node up at the one exact version on both legs, inside the engines range", () => {
