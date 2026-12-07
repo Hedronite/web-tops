@@ -201,7 +201,7 @@ describe.skipIf(insideStryker)("the motion window leaves the page alone", () => 
   it("adopts the caret sheet once for the whole window, not around each screenshot", async () => {
     const plants: readonly Plant[] = [["sheet-writes", SHEET_WRITES, "pass"]];
     const { cells, beacons } = await drive(plants);
-    expect(wrong(plants, cells)).toEqual([]);
+    expect(wrong(plants, cells).join("\n")).toBe("");
     // One answer from each of the two renders, every one of them "no more writes after the first".
     expect(beacons).toEqual(["later=0", "later=0"]);
   }, 300_000);
@@ -373,7 +373,7 @@ const CARET_PLANTS: readonly Plant[] = [
 describe.skipIf(insideStryker)("the caret is read as the page styles it", () => {
   it("is not-evaluated when the cascade brings one by a way no write names, and a hidden one stays a pass", async () => {
     const { cells } = await drive(CARET_PLANTS);
-    expect(wrong(CARET_PLANTS, cells)).toEqual([]);
+    expect(wrong(CARET_PLANTS, cells).join("\n")).toBe("");
   }, 300_000);
 
   it("moves no pixel: a field whose caret transitions, read at every sample, leaves the window still", async () => {
@@ -395,7 +395,7 @@ describe.skipIf(insideStryker)("the caret is read as the page styles it", () => 
       ],
     ];
     const { cells } = await drive(plants);
-    expect(wrong(plants, cells)).toEqual([]);
+    expect(wrong(plants, cells).join("\n")).toBe("");
     expect(cells.map((cell) => cell.motion?.pageChanged)).toEqual([false, false, false]);
   }, 300_000);
 });

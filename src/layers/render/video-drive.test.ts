@@ -157,20 +157,6 @@ function misread([route, , expected]: Plant, cell: MotionCell | undefined): read
 const wrong = (plants: readonly Plant[], cells: readonly MotionCell[]): readonly string[] =>
   plants.flatMap((plant, at) => misread(plant, cells[at]));
 
-/** Two batches are rendered at once: each spawns its own driver, so the steps of one never wait on the other. */
-async function driven(plants: readonly Plant[]): Promise<readonly string[]> {
-  const halves = [
-    plants.slice(0, Math.ceil(plants.length / 2)),
-    plants.slice(Math.ceil(plants.length / 2)),
-  ];
-  try {
-    const runs = await Promise.all(halves.map((half) => drive(half)));
-    return halves.flatMap((half, at) => wrong(half, runs[at] ?? []));
-  } finally {
-    for (const cleanup of written.splice(0)) cleanup();
-  }
-}
-
 // A 2 s clip of moving test bars (64 x 48, VP8 in WebM, 7.7 KB, made with ffmpeg's `testsrc2`) and a grey 64 x 48 poster.
 // Chromium's headless build plays open formats only, so the clip is VP8.
 const CLIP =
@@ -202,6 +188,7 @@ const VIDEO_PLANTS: readonly Plant[] = [
 
 describe.skipIf(insideStryker)("a video is judged as a canvas is", () => {
   it("refuses one that plays and one whose poster gives way late, and passes a poster giving way once, early", async () => {
-    expect(await driven(VIDEO_PLANTS)).toEqual([]);
+    const cells = await drive(VIDEO_PLANTS);
+    expect(wrong(VIDEO_PLANTS, cells).join("\n")).toBe("");
   }, 300_000);
 });

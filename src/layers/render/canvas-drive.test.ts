@@ -169,15 +169,13 @@ function misread([route, , expected]: Plant, cell: MotionCell | undefined): read
 const wrong = (plants: readonly Plant[], cells: readonly MotionCell[]): readonly string[] =>
   plants.flatMap((plant, at) => misread(plant, cells[at]));
 
-/** Two batches are rendered at once: each spawns its own driver, so the steps of one never wait on the other. */
-async function driven(plants: readonly Plant[]): Promise<readonly string[]> {
-  const halves = [
-    plants.slice(0, Math.ceil(plants.length / 2)),
-    plants.slice(Math.ceil(plants.length / 2)),
-  ];
+/**
+ * One batch of plants, rendered by one browser: no plant's steps wait on another render, which matters on a runner
+ * whose software WebGL leaves one CPU per browser. A failure names the plant, its verdict and its reason.
+ */
+async function check(plants: readonly Plant[]): Promise<readonly string[]> {
   try {
-    const runs = await Promise.all(halves.map((half) => drive(half)));
-    return halves.flatMap((half, at) => wrong(half, runs[at] ?? []));
+    return wrong(plants, await drive(plants));
   } finally {
     for (const cleanup of written.splice(0)) cleanup();
   }
@@ -326,8 +324,14 @@ const CANVAS_PLANTS: readonly Plant[] = [
   ["c2d-far-continues", page(FAR + script(D2) + atStep(1, `paint(0); ${CONTINUES}`)), "refuse"],
 ];
 
+/** The plants whose page draws with WebGL, and the rest: a 2D canvas, or a change over a canvas. */
+const GL_PLANTS = CANVAS_PLANTS.filter(([, html]) => html.includes(GL));
+const C2D_PLANTS = CANVAS_PLANTS.filter(([, html]) => !html.includes(GL));
 describe.skipIf(insideStryker)("a canvas is judged as a page region is", () => {
   it("passes one early change of its own, and refuses a late one, a second change, or a change in the last steps", async () => {
-    expect(await driven(CANVAS_PLANTS)).toEqual([]);
+    expect((await check(GL_PLANTS)).join("\n")).toBe("");
+  }, 300_000);
+  it("judges a 2D canvas, and a change over one that is not its own, as a page region is", async () => {
+    expect((await check(C2D_PLANTS)).join("\n")).toBe("");
   }, 300_000);
 });
