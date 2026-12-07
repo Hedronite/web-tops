@@ -62,7 +62,7 @@ const drawUntil = (call: string, step: number): string =>
   };
   globalThis.__webtopsCanvasState = (node) => {
     reads += 1;
-    if (reads === ${String(step + 1)}) stop = true;
+    if (reads === ${String(step + 2)}) stop = true;
     return read(node);
   };
   go();
