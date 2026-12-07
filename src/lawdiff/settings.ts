@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { profileFor } from "../config/profiles.ts";
 import type { WebTopsConfig } from "../config/types.ts";
 import type { Ranked, Settings } from "./types.ts";
@@ -8,7 +9,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /** The value at a dotted path of the config, or undefined where the path leaves it. */
 export const at = (config: unknown, path: string): unknown =>
-  path.split(".").reduce<unknown>((node, key) => (isRecord(node) ? node[key] : undefined), config);
+  path
+    .split(".")
+    .reduce<unknown>((node, key) => (isRecord(node) ? ownValue(node, key) : undefined), config);
 
 type Entry = readonly [string, Ranked];
 

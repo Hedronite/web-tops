@@ -3,6 +3,9 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Mutation runs on Ubuntu alone, and joined tests serve one layer
+- The kit's own CI judges mutation on 6 Ubuntu shards and runs 2 macOS test shards with `--only tests`, with no second Stryker run on macOS, so a full gate finishes in a fraction of the wall clock. Both required joins keep `if: ${{ always() }}` and fail closed when any shard failed or was cancelled: `gate (ubuntu-latest)` joins mutation and tests, and `gate (macos-latest)` joins the macOS test partials for coverage and CRAP, then judges the laws.
+- `--join-tests <dir>` is accepted beside `--only <layer>` without `--join`; a lone `--join-tests` and `--join-tests` with `--shard` stay refused. The tests layer takes the joined path whenever a joined tests directory is given, and the write root is cleared only for the directory the run joins.
 
 ### W-43 no longer refuses a canvas for painting once, or a still page for being measured
 

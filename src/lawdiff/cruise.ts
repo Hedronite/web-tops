@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Runner } from "../census/eslint.ts";
@@ -83,7 +84,9 @@ function patternsOf(option: unknown): string[] {
 
 function optionsOf(config: Record<string, unknown>, name: string): string[] {
   const options = config["options"];
-  return isRecord(options) ? patternsOf(options[name]).map((path) => `${name}: ${path}`) : [];
+  return isRecord(options)
+    ? patternsOf(ownValue(options, name)).map((path) => `${name}: ${path}`)
+    : [];
 }
 
 /** What a dependency-cruiser config holds: each named rule's severity and definition, the allowed set, and what it leaves out. */
