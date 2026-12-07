@@ -12,6 +12,8 @@ export interface StrykerPlan {
   readonly concurrency: number;
   /** The project's tsconfig for the TypeScript checker, when it has one. */
   readonly tsconfig?: string;
+  /** False only for the one retry of a dry run that found no related tests: the Vitest runner then runs every test. */
+  readonly related?: false;
 }
 
 /**
@@ -38,7 +40,10 @@ const NOT_TESTS = "!**/*.{test,spec}.?(c|m)[jt]s?(x)";
 export function strykerConfig(plan: StrykerPlan): Record<string, unknown> {
   return {
     testRunner: "vitest",
-    vitest: { configFile: plan.vitestConfig },
+    vitest: {
+      configFile: plan.vitestConfig,
+      ...(plan.related === false ? { related: false } : {}),
+    },
     checkers: ["typescript"],
     ...(plan.tsconfig === undefined ? {} : { tsconfigFile: plan.tsconfig }),
     coverageAnalysis: "perTest",

@@ -20,7 +20,7 @@ import { failFinding, parseJson, readOutput, relativeTo, runTool } from "../hygi
 import { strykerConfig } from "./config.ts";
 import { splitOf } from "./costs.ts";
 import { usableWorkers } from "./cpus.ts";
-import { strykerTrouble, VACUOUS } from "./failed.ts";
+import { noRelatedTests, strykerTrouble, VACUOUS } from "./failed.ts";
 import { loadJoined, type JoinedMutation } from "./join.ts";
 import {
   readPartial,
@@ -47,8 +47,7 @@ function typescriptOf(cwd: string): { readonly ts: Ts } | { readonly finding: Ra
   try {
     return { ts: loadTypeScript(cwd) };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "typescript could not be loaded";
-    return { finding: failFinding("webtops", "typescript-missing", message) };
+    return { finding: failFinding("webtops", "typescript-missing", String(error)) };
   }
 }
 
@@ -118,6 +117,7 @@ function writeConfig(
   ctx: LayerContext,
   wrapper: string,
   entries: readonly string[],
+  related?: false,
 ): { readonly config: string; readonly report: string } {
   const directory = join(ctx.outDir, "mutation");
   mkdirSync(directory, { recursive: true });
@@ -131,6 +131,7 @@ function writeConfig(
     tempDir: relativeTo(ctx.cwd, join(directory, ".stryker-tmp")),
     concurrency: usableWorkers(),
     ...tsconfig,
+    ...(related === undefined ? {} : { related }),
   };
   writeFileSync(config, JSON.stringify(strykerConfig(plan), null, 2));
   return { config: relativeTo(ctx.cwd, config), report };
@@ -381,12 +382,21 @@ function strykerOutcome(
   return trouble === undefined ? readReport(ctx, ts, report, meta) : failed(trouble);
 }
 
+/**
+ * What is left of the run's budget for the one retry, and never less than 1 ms: a first run that used the budget
+ * leaves no wait to give a second, and a retry cut short is never a pass.
+ */
+export function budgetLeft(time: StrykerTime): number {
+  return Math.max(1, time.budget_ms - time.stryker_ms);
+}
+
 /** One Stryker run under the budget, with how long the process itself took. */
 export async function timedStryker(
   ctx: LayerContext,
   config: string,
+  left?: number,
 ): Promise<{ readonly result: ExecResult; readonly time: StrykerTime }> {
-  const budget = ctx.config.mutation.timeBudgetMinutes * MINUTE;
+  const budget = left ?? ctx.config.mutation.timeBudgetMinutes * MINUTE;
   const started = performance.now();
   const result = await runTool(ctx, "stryker", ["run", config], budget);
   return {
@@ -395,6 +405,11 @@ export async function timedStryker(
   };
 }
 
+/**
+ * One Stryker run on the slice, and the one retry a vacuous slice may earn: a dry run that found no test related to
+ * the slice, where the same run also instrumented its files and made no mutant at all, has nothing to cover and is a
+ * false red. A slice that holds mutants and no related tests is a real red and is never retried into Survived.
+ */
 async function runStryker(
   ctx: LayerContext,
   ts: Ts,
@@ -403,9 +418,78 @@ async function runStryker(
   meta?: ShardMeta,
 ): Promise<LayerResult> {
   const written = writeConfig(ctx, wrapper, entries);
-  const { result, time } = await timedStryker(ctx, written.config);
-  const judged = strykerOutcome(ctx, ts, result, written.report, meta && { ...meta, time });
-  return { ...judged, times: time };
+  const first = await timedStryker(ctx, written.config);
+  const untested = noRelatedTests(first.result);
+  if (untested === undefined || untested.mutants > 0) {
+    const judged = strykerOutcome(
+      ctx,
+      ts,
+      first.result,
+      written.report,
+      meta && { ...meta, time: first.time },
+    );
+    return { ...judged, times: first.time };
+  }
+  return retriedWithoutRelated(ctx, ts, { wrapper, entries, meta }, first.time);
+}
+
+/**
+ * The one retry: the first dry run found no test related to the slice's files, and the same run made no mutant, so
+ * there is nothing to cover. Stryker runs again with the Vitest runner's `related` off, everything else identical, and
+ * its report is judged as any is (0 mutants is a vacuous slice). It is never run a third time: a second failure, of
+ * any kind, is `stryker-failed`. The time of both runs is one time, under the one budget.
+ */
+async function retriedWithoutRelated(
+  ctx: LayerContext,
+  ts: Ts,
+  run: {
+    readonly wrapper: string;
+    readonly entries: readonly string[];
+    readonly meta: ShardMeta | undefined;
+  },
+  firstTime: StrykerTime,
+): Promise<LayerResult> {
+  const written = writeConfig(ctx, run.wrapper, run.entries, false);
+  const second = await timedStryker(ctx, written.config, budgetLeft(firstTime));
+  const time = {
+    stryker_ms: firstTime.stryker_ms + second.time.stryker_ms,
+    budget_ms: firstTime.budget_ms,
+  };
+  const judged = strykerOutcome(
+    ctx,
+    ts,
+    second.result,
+    written.report,
+    run.meta && { ...run.meta, time, dryRunRetry: RETRY },
+  );
+  return {
+    ...judged,
+    findings: [retryFinding(run.entries.length), ...judged.findings],
+    times: time,
+  };
+}
+
+const RETRY = "related-false";
+
+/** A shard of a join whose dry run was run again, as its own run says so. */
+function retriedShard(shard: string): RawFinding {
+  return {
+    tool: "stryker",
+    rule: "dry-run-retry",
+    verdict: "pass",
+    message: `shard ${shard}: no test was related to its entries and they hold 0 mutants, so its dry run ran once more with vitest.related=false`,
+  };
+}
+
+function retryFinding(entries: number): RawFinding {
+  return {
+    tool: "stryker",
+    rule: "dry-run-retry",
+    verdict: "pass",
+    message:
+      `no test is related to the ${String(entries)} entries and they hold 0 mutants: ` +
+      "Stryker's dry run ran once more with vitest.related=false",
+  };
 }
 
 type Inputs = { readonly wrapper: string; readonly ts: Ts } | { readonly stop: LayerResult };
@@ -501,7 +585,12 @@ function judgedJoin(
   if ("timedOutReason" in joined) {
     return joinedTimeout(joined.timedOutReason, joined.unknown, joined.counts);
   }
-  return applyShardStarvation(judge(ctx, joined.read), joined.shardStarved, joined.starvedReason);
+  const judged = applyShardStarvation(
+    judge(ctx, joined.read),
+    joined.shardStarved,
+    joined.starvedReason,
+  );
+  return { ...judged, findings: [...joined.retried.map(retriedShard), ...judged.findings] };
 }
 
 export function judgeJoined(ctx: LayerContext, joined: JoinedMutation): LayerResult {

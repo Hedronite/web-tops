@@ -21,6 +21,8 @@ export type JoinedMutation =
       readonly shardStarved: boolean;
       readonly starvedReason: string;
       readonly times: readonly ShardTime[];
+      /** The shards (`i/n`) whose dry run was run again without related tests. */
+      readonly retried: readonly string[];
     };
 
 export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -114,6 +116,8 @@ const isTime = (value: unknown): boolean =>
 
 const noTimeOrOne = (value: unknown): boolean => value === undefined || isTime(value);
 
+const noRetryOrOne = (value: unknown): boolean => value === undefined || value === "related-false";
+
 function validShardPair(shard: unknown, shards: unknown): boolean {
   return isPosInt(shard) && isPosInt(shards) && shard <= shards;
 }
@@ -144,6 +148,7 @@ function hasValidBody(raw: Readonly<Record<string, unknown>>): boolean {
     hasBooleans(raw, ["timedOut", "starved", "vacuous"]),
     isStringArray(raw["shardEntries"]),
     noTimeOrOne(raw["time"]),
+    noRetryOrOne(raw["dryRunRetry"]),
   ].every(Boolean);
 }
 
@@ -401,6 +406,9 @@ function aggregate(partials: readonly PartialMutation[]): JoinedMutation {
     shardStarved,
     starvedReason: shardStarved ? `shard ${starvedNames} timed out too many mutants (starved)` : "",
     times,
+    retried: sorted
+      .filter((item) => item.dryRunRetry !== undefined)
+      .map((item) => `${String(item.shard)}/${String(item.shards)}`),
   };
 }
 
