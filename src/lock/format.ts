@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { parse, stringify } from "yaml";
 import { isNodeRange } from "./node.ts";
 
@@ -50,12 +51,12 @@ function notAMap(value: unknown): LockParse {
 }
 
 function collect(entries: readonly [string, unknown][]): LockParse {
-  const lock: Record<string, string> = {};
+  const lock = new Map<string, string>();
   for (const [tool, version] of entries) {
     if (typeof version !== "string" || !accepts(tool, version)) return rejection(tool, version);
-    lock[tool] = version;
+    lock.set(tool, version);
   }
-  return { ok: true, lock };
+  return { ok: true, lock: Object.fromEntries(lock) };
 }
 
 /** Reads a lock file; every tool value must be an exact version, and `node` a range. */
@@ -72,7 +73,7 @@ export function serializeLock(lock: Lock): string {
   const sorted = Object.fromEntries(
     Object.keys(lock)
       .sort()
-      .map((tool) => [tool, lock[tool]]),
+      .map((tool) => [tool, ownValue(lock, tool) ?? ""]),
   );
   return HEADER + stringify(sorted, { defaultStringType: "PLAIN", lineWidth: 0 });
 }
