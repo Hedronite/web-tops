@@ -98,3 +98,27 @@ describe("G7a strykerConfig", () => {
     expect(JSON.parse(JSON.stringify(config))).toEqual(config);
   });
 });
+
+describe("RW16 the one retry's Vitest runner setting", () => {
+  it("turns the runner's related tests off for the retry, and changes nothing else", () => {
+    const first = strykerConfig(PLAN);
+    const retry = strykerConfig({ ...PLAN, related: false });
+    expect(first["vitest"]).toEqual({ configFile: ".web-tops/out/tests/vitest.config.mjs" });
+    expect(retry["vitest"]).toEqual({
+      configFile: ".web-tops/out/tests/vitest.config.mjs",
+      related: false,
+    });
+    const withoutRunner = (config: Record<string, unknown>): Record<string, unknown> => ({
+      ...config,
+      vitest: undefined,
+    });
+    expect(withoutRunner(retry)).toEqual(withoutRunner(first));
+  });
+
+  it("never sets allowEmpty, in either run: a dry run that found nothing must not report a clean empty result", () => {
+    for (const config of [strykerConfig(PLAN), strykerConfig({ ...PLAN, related: false })]) {
+      expect(config).not.toHaveProperty("allowEmpty");
+      expect(JSON.stringify(config)).not.toContain("allowEmpty");
+    }
+  });
+});

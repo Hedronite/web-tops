@@ -548,3 +548,45 @@ describe("fromDiff, shardPlan, vacuousDiff, vacuousResult, overBudget, readShard
     expect(Reflect.get(Object(readJson(partialPath)), "vacuous")).toBe(true);
   });
 });
+
+describe("RW16 the retry is in the partial", () => {
+  it("carries dryRunRetry beside the summed Stryker time, and writes both", () => {
+    const dir = mkdtempSync(join(tmpdir(), "wt-retry-partial-"));
+    dirs.push(dir);
+    const read: MutationRead = {
+      killed: 0,
+      survivors: [],
+      excluded: 0,
+      unknown: [],
+      counts: zeroCounts(),
+    };
+    const meta: ShardMeta = {
+      ...META,
+      time: { stryker_ms: 9, budget_ms: 30_000 },
+      dryRunRetry: "related-false",
+    };
+    const partial = readPartial(meta, read, false, true);
+    expect(partial).toMatchObject({
+      dryRunRetry: "related-false",
+      vacuous: true,
+      timedOut: false,
+      time: { stryker_ms: 9, budget_ms: 30_000 },
+      shard: 1,
+      shards: 2,
+    });
+    const file = writePartial(join(dir, ".web-tops", "out"), partial);
+    expect(readJson(file)).toEqual(JSON.parse(JSON.stringify(partial)));
+  });
+
+  it("says nothing about a retry in a partial from a run that did not make one", () => {
+    const read: MutationRead = {
+      killed: 0,
+      survivors: [],
+      excluded: 0,
+      unknown: [],
+      counts: zeroCounts(),
+    };
+    expect(vacuousPartial(META)).not.toHaveProperty("dryRunRetry");
+    expect(readPartial(META, read, false, true)).not.toHaveProperty("dryRunRetry");
+  });
+});
