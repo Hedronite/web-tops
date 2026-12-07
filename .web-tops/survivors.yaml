@@ -287,3 +287,14 @@ survivors:
       carries a numeric kind, and a plain object that is not a node never reaches
       this guard, so the kind test can never turn a node away.
     owner: web-platform
+  - file: src/layers/coverage/glob.ts
+    function: src/layers/coverage/glob.ts::splitTop
+    mutator: AssignmentOperator
+    original: 'depth += weight(char, "{", "}") + weight(char, "(", ")")'
+    replacement: 'depth -= weight(char, "{", "}") + weight(char, "(", ")")'
+    occurrence: 1
+    reason: depth starts at 0, every step adds one of -2, -1, 0, 1 or 2, and the
+      only read is depth === 0 to split a comma. Negating every step gives -depth
+      at every index, so -depth is 0 at exactly the indices where depth is 0; the
+      same commas split and the same parts come out, for every text splitTop reads.
+    owner: web-platform

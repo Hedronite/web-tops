@@ -191,6 +191,13 @@ describe("the innermost containing record", () => {
     );
   });
 });
+describe("a type literal on a const", () => {
+  it("skips its computed name, so the conditional inside it is no branch", () => {
+    expect(
+      analyze("a.ts", 'const x: { [a ? "x" : "y"]: number } = { x: 1 };').records[0]?.own,
+    ).toBe(1);
+  });
+});
 describe("a branch inside a skipped node", () => {
   it("is still skipped: a computed property name in an interface is no function body", () => {
     expect(analyze("a.ts", 'interface I { [a ? "x" : "y"]: number }').records[0]?.own).toBe(1);
