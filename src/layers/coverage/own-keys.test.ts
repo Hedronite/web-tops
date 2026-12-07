@@ -60,3 +60,20 @@ describe("functions on one line, reported out of column order", () => {
     expect(functionCoverage({ "b.ts": entry }).map((row) => row.column)).toEqual([2, 20]);
   });
 });
+describe("a statement inside one of two disjoint functions", () => {
+  it("is outside the module's own share, as the reader defines it", () => {
+    const entry = {
+      fnMap: {
+        0: { loc: { start: { line: 1, column: 0 }, end: { line: 1, column: 20 } } },
+        1: { loc: { start: { line: 5, column: 0 }, end: { line: 5, column: 20 } } },
+      },
+      f: { 0: 1, 1: 1 },
+      statementMap: {
+        0: { start: { line: 1, column: 2 }, end: { line: 1, column: 6 } },
+        1: { start: { line: 3, column: 2 }, end: { line: 3, column: 6 } },
+      },
+      s: { 0: 1, 1: 0 },
+    };
+    expect(moduleCoverage(entry)).toBe(0);
+  });
+});
