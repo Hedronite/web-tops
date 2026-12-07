@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -53,7 +54,7 @@ function firstArrayTarget(items: readonly unknown[]): string | undefined {
 
 function pickCondition(record: Record<string, unknown>): string | undefined {
   for (const condition of RUNTIME_CONDITIONS) {
-    const picked = pickRuntimeTarget(record[condition]);
+    const picked = pickRuntimeTarget(ownValue(record, condition));
     if (picked !== undefined) return picked;
   }
   return undefined;
@@ -74,7 +75,7 @@ function collectMapTargets(exportsRaw: Record<string, unknown>): readonly [strin
   if (!keys.some((key) => key.startsWith("."))) return [[".", exportsRaw]];
   return keys
     .filter((key) => key !== "./package.json" && !key.includes("*"))
-    .map((key) => [key, exportsRaw[key]]);
+    .map((key) => [key, ownValue(exportsRaw, key)]);
 }
 
 function rawTargetPairs(exportsRaw: unknown): readonly [string, unknown][] {

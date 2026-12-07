@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { MutationMetric, ShardTime } from "../../config/report.ts";
@@ -38,10 +39,10 @@ const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value !== "";
 
 const hasStrings = (raw: Readonly<Record<string, unknown>>, keys: readonly string[]): boolean =>
-  keys.every((key) => typeof raw[key] === "string");
+  keys.every((key) => typeof ownValue(raw, key) === "string");
 
 const hasBooleans = (raw: Readonly<Record<string, unknown>>, keys: readonly string[]): boolean =>
-  keys.every((key) => typeof raw[key] === "boolean");
+  keys.every((key) => typeof ownValue(raw, key) === "boolean");
 
 function joinFail(rule: string, message: string, file?: string): RawFinding {
   return failFinding("webtops", rule, message, file === undefined ? {} : { file });
