@@ -121,6 +121,25 @@ describe("RW16 a slice whose files no test is related to", () => {
     );
   });
 
+  it("takes a line whose end has trailing spaces, and no line with anything else around the exact text", () => {
+    const exact = failedDryRun(0);
+    const errorLine = exact.stdout.split("\n").find((line) => line.includes("ERROR Stryker")) ?? "";
+    const spaced = exact.stdout.replace(errorLine, `${errorLine}   `);
+    expect(noRelatedTests({ ...exact, stdout: spaced })).toEqual({ mutants: 0 });
+    for (const around of [`x${errorLine}`, `${errorLine} boom`]) {
+      expect(
+        noRelatedTests({ ...exact, stdout: exact.stdout.replace(errorLine, around) }),
+      ).toBeUndefined();
+    }
+    const said = exact.stderr.split("\n")[0] ?? "";
+    expect(noRelatedTests({ ...exact, stderr: `x${said}` })).toBeUndefined();
+    expect(noRelatedTests({ ...exact, stderr: `${said} boom` })).toBeUndefined();
+  });
+
+  it("is undefined for a run that exited 1 after a signal", () => {
+    expect(noRelatedTests({ ...failedDryRun(0), code: 1, signal: "SIGTERM" })).toBeUndefined();
+  });
+
   it("reads the same lines through Stryker's logger colours", () => {
     const exact = failedDryRun(0);
     const painted = exact.stdout

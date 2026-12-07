@@ -706,7 +706,10 @@ async function judgedOn(stdout: string): Promise<{
 function expectRetryFinding(result: LayerResult): void {
   const retry = result.findings.find((item) => item.rule === "dry-run-retry");
   expect(retry).toMatchObject({ tool: "stryker", verdict: "pass" });
-  expect(retry?.message).toContain("vitest.related=false");
+  expect(retry?.message).toBe(
+    "no test is related to the 1 entries and they hold 0 mutants: " +
+      "Stryker's dry run ran once more with vitest.related=false",
+  );
 }
 
 /** The first run takes the budget; the retry only what the first left of it. */
@@ -823,6 +826,38 @@ describe("RW16 a shard whose slice no test is related to", () => {
     expect(result.findings.some((item) => item.rule === "stryker-failed")).toBe(true);
     expect(strykerCalls(run)).toHaveLength(2);
     expect(existsSync(partialPath(dir))).toBe(false);
+  });
+});
+
+describe("RW16 what the layer writes around the run", () => {
+  it("writes its config under the mutation folder, with the project's tsconfig, and its scratch beside it", async () => {
+    const dir = project(NO_COVERAGE, PRICE);
+    put(dir, "tsconfig.json", JSON.stringify({ compilerOptions: {}, include: ["src"] }));
+    const run = stagedExec(PRICE, [{ result: dryRunFailure(5) }]);
+    await mutationLayer.run(contextFor(dir, run.exec, SHARD_ONE));
+    const started = run.calls.find((call) => call.command === "node");
+    expect(started?.args.at(-1)).toBe(".web-tops/out/mutation/stryker.config.json");
+    expect(Reflect.get(Object(run.configs[0]), "tsconfigFile")).toBe("tsconfig.json");
+    expect(Reflect.get(Object(run.configs[0]), "tempDirName")).toBe(
+      ".web-tops/out/mutation/.stryker-tmp",
+    );
+  });
+
+  it("keeps every file in scope without asking the diff when the mutation scope is all", async () => {
+    const dir = project(NO_COVERAGE, PRICE);
+    const run = stagedExec(PRICE, [{ result: dryRunFailure(5) }]);
+    const asked: string[] = [];
+    const result = await mutationLayer.run(
+      contextFor(dir, run.exec, {
+        ...SHARD_ONE,
+        diff: () => {
+          asked.push("diff");
+          return Promise.reject(new Error("the diff must not be asked when the scope is all"));
+        },
+      }),
+    );
+    expect(asked).toEqual([]);
+    expect(result.verdict).toBe("fail");
   });
 });
 
