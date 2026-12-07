@@ -63,6 +63,8 @@ describe("G4c glob: commas inside groups, and characters beside a class", () => 
     ["{a,{b,c},d}", "b", true],
     ["{a,{b,c},d}", "c", true],
     ["{a,{b,c},d}", "bc", false],
+    ["{a,?(b,c),d}", "b,c", true],
+    ["{a,?(b,c),d}", "b", false],
     ["foo?(bar|baz).ts", "foo.ts", true],
     ["foo?(bar|baz).ts", "foobar.ts", true],
     ["foo?(bar|baz).ts", "foobaz.ts", true],

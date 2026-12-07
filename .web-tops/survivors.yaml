@@ -275,3 +275,15 @@ survivors:
       ever named from it; the probe shows a template's records are its module
       alone for every template tried, seeded or not.
     owner: web-platform
+  - file: src/complexity/names.ts
+    function: src/complexity/names.ts::isNode
+    mutator: ConditionalExpression
+    original: 'typeof Reflect.get(value, "kind") === "number"'
+    replacement: "true"
+    occurrence: 1
+    reason: isNode narrows the unknown a Reflect.get returns to a syntax node
+      without a cast. Every parent the walk gives it is either undefined (caught
+      by value !== null? no, by typeof value === "object") — a syntax node always
+      carries a numeric kind, and a plain object that is not a node never reaches
+      this guard, so the kind test can never turn a node away.
+    owner: web-platform

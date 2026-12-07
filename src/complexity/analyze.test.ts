@@ -191,6 +191,33 @@ describe("the innermost containing record", () => {
     );
   });
 });
+describe("a branch inside a skipped node", () => {
+  it("is still skipped: a computed property name in an interface is no function body", () => {
+    expect(analyze("a.ts", 'interface I { [a ? "x" : "y"]: number }').records[0]?.own).toBe(1);
+  });
+});
+describe("two parents that meet without a dot", () => {
+  it("keeps their keys apart, and their anonymous children apart", () => {
+    const keys = analyze(
+      "a.ts",
+      "class a { bc() { return () => 1; } }\nclass ab { c() { return () => 1; } }",
+    ).records.map((found) => found.key);
+    expect(keys).toContain("a.ts::a.bc");
+    expect(keys).toContain("a.ts::ab.c");
+    expect(keys).toContain("a.ts::a.bc~1");
+    expect(keys).toContain("a.ts::ab.c~1");
+    expect(keys.some((key) => key.endsWith("~2"))).toBe(false);
+  });
+});
+describe("a class member, and a method of an object literal", () => {
+  it("scores a function expression in a class property, and not an object literal's method", () => {
+    const records = analyze(
+      "a.ts",
+      "function outer() { class C { f = function () { return 1; }; } }",
+    ).records;
+    expect(records.find((found) => found.key === "a.ts::outer.C.f")?.scored).toBe(true);
+  });
+});
 describe("what a walk names and skips", () => {
   const keys = (source: string): string[] =>
     analyze("a.ts", source).records.map((found) => found.key);
