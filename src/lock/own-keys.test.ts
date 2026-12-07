@@ -22,4 +22,12 @@ describe("a lock whose tools are prototype names", () => {
     expect(parseLock("tool: 1.0.0-!").ok).toBe(false);
     expect(parseLock("tool: 1.0.0-").ok).toBe(false);
   });
+  it("words a bad node range and a bad tool version apart", () => {
+    const wrongNode = parseLock("node: 1.0.0\n");
+    expect(wrongNode.ok ? "" : wrongNode.error).toBe('node: "1.0.0" is not a Node range');
+    const wrongTool = parseLock("tool: ^1.0.0\n");
+    expect(wrongTool.ok ? "" : wrongTool.error).toBe('tool: "^1.0.0" is not an exact version');
+    const emptyNode = parseLock('node: ""\n');
+    expect(emptyNode.ok).toBe(false);
+  });
 });
