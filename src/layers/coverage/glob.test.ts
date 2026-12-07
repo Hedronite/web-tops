@@ -58,6 +58,21 @@ describe("G4c glob: the subset the coverage scope reads", () => {
   });
 });
 
+describe("G4c glob: commas inside groups, and characters beside a class", () => {
+  it.each([
+    ["{a,{b,c},d}", "b", true],
+    ["{a,{b,c},d}", "c", true],
+    ["{a,{b,c},d}", "bc", false],
+    ["foo?(bar|baz).ts", "foo.ts", true],
+    ["foo?(bar|baz).ts", "foobar.ts", true],
+    ["foo?(bar|baz).ts", "foobaz.ts", true],
+    ["foo?(bar|baz).ts", "foo|bar.ts", false],
+    ["a][b]", "a]b", true],
+    ["a][b]", "a]c", false],
+  ])("%s on %s is %s", (glob, path, expected) => {
+    expect(matchesGlob(path, glob)).toBe(expected);
+  });
+});
 describe("G4c glob: nesting, and a path it does not name", () => {
   it.each([
     ["{a,b{c,d}}", "a", true],
