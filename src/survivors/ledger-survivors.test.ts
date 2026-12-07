@@ -124,6 +124,27 @@ describe("the ledger's own words", () => {
     expect(problemsOf(parsed)).toEqual(["/<<: << is not a ledger key (version, survivors)"]);
   });
 
+  it("refuses a field a prototype also answers, and still names the missing reason", () => {
+    const text = [
+      "version: 1",
+      "survivors:",
+      "  - file: src/a.ts",
+      '    function: "src/a.ts::f"',
+      "    mutator: M",
+      '    original: "a"',
+      '    replacement: "b"',
+      "    occurrence: 1",
+      "    owner: qa",
+      "    __proto__: 1",
+      "    constructor: 1",
+      "    toString: 1",
+    ].join("\n");
+    const said = problemsOf(parseLedger(text));
+    expect(said).toContain("/survivors/0/__proto__: __proto__ is not a ledger field");
+    expect(said).toContain("/survivors/0/constructor: constructor is not a ledger field");
+    expect(said).toContain("/survivors/0/toString: toString is not a ledger field");
+    expect(said).toContain("/survivors/0/reason: reason is missing");
+  });
   it("keeps an entry's expiry when it states one", () => {
     const parsed = parseLedger(ledger([ENTRY, "    expires: 2027-01-31"]));
     expect(parsed.ok && parsed.entries[0]?.expires).toBe("2027-01-31");
