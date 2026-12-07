@@ -243,3 +243,29 @@ describe("what a baseline counts", () => {
     expect(isCountable({ tool: "eslint", file: null })).toBe(false);
   });
 });
+
+describe("a ratchet against an empty baseline", () => {
+  const names = ["toString", "constructor", "__proto__"] as const;
+  it("takes a CRAP row named for a prototype member as new, not as a rise", () => {
+    const crap = Object.fromEntries(
+      names.map((name) => [name, { complexity: 10, coverage: 1, crap: 40 }]),
+    );
+    const breaches = ratchetBreaches(EMPTY, { ...EMPTY, crap }, 4);
+    expect(breaches.map((breach) => breach.rule)).toEqual([
+      "ratchet-crap-new",
+      "ratchet-crap-new",
+      "ratchet-crap-new",
+    ]);
+  });
+  it("counts a findings file named for a prototype member as new findings", () => {
+    const findings = { "no-console": Object.fromEntries(names.map((name) => [name, 3])) };
+    const breaches = ratchetBreaches(
+      { ...EMPTY, findings: { "no-console": {} } },
+      { ...EMPTY, findings },
+      4,
+    );
+    expect(breaches.map((breach) => breach.message)).toEqual(
+      names.map((name) => `no-console in ${name}: 3 findings, above its baseline 0`),
+    );
+  });
+});

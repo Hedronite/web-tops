@@ -125,11 +125,11 @@ const keyOf = (fields: Fields): SurvivorKey => ({
 });
 
 /** A validated field as the text it was checked to be. */
-const textOf = (fields: Fields, key: string): string => String(fields[key]);
+const textOf = (fields: Fields, key: string): string => String(ownValue(fields, key));
 
 /** A field that may be absent, when it is text: the value the reader kept, or nothing. */
 function textOrNone(fields: Fields, key: string): string | undefined {
-  const value = fields[key];
+  const value = ownValue(fields, key);
   return typeof value === "string" ? value : undefined;
 }
 
