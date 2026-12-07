@@ -4,6 +4,40 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+### W-43 no longer refuses a canvas for painting once, or a still page for being measured
+
+- A canvas may change once: one transition from its first sampled picture to a final picture that then holds for every
+  later step, and that change must be first seen at the first or second step of the window. Two or more changes refuse, and so does any
+  change in the last four steps, so a canvas that runs for a while and stops is still refused. Before, any change across
+  the window refused, so a 3D scene whose first frame landed just after the window opened was refused, and the same page
+  passed or was refused from one run to the next. A canvas that keeps drawing is still not-evaluated whether or not its
+  pixels change (`WEB_TOPS.md` section 7). **A first paint first seen at the third step or later is still refused**: there
+  is no ready signal or wait setting, so paint before the window opens or put the canvas under `motion_allow`.
+- The one change is allowed only when the element's own activity made it: a draw counted on the canvas, or for a video
+  its `loadeddata`, `seeked`, `timeupdate`, `playing` or `play` event, in the step it was first seen or the one before. A
+  change with none, such as an overlay appearing over a canvas, is judged as a page region is. A canvas that draws after
+  the second step is not-evaluated, whether or not its pixels differ.
+- A focused text field now counts as blinking a caret while a caret-color transition or animation of the page's own
+  runs on it or on an ancestor and passes through a colour that can be seen (a page fading a red caret to transparent
+  counts for as long as it runs, and such a transition outranks the rig's sheet, so its pixels move as well), and
+  otherwise when its computed caret colour can be seen, read at each sample with the rig's own caret sheet switched
+  off for that one synchronous read. The rig finishes and cancels only a transition its own switching started, never
+  one the page had running. A caret that appeared during the
+  window by any CSS route (an inline style, a class, a sibling's class, `:has`, `:checked`, `:placeholder-shown`, a
+  Web Animations caret-color, a focus or a style sheet) used to pass and is now not-evaluated.
+- A canvas or video whose change nothing of its own accounts for now refuses when it spans more than one step: it
+  was judged as a page region, which let a 400 ms opacity fade pass across the first two steps, where before the
+  one-change rule it refused.
+- A caret that was seen and is then hidden while the page declares a caret-color transition counts as blinking for
+  that transition's duration and delay. The rig's sheet hides the computed change, so a page hiding a visible caret
+  with a transition — a class added after the window opened, say — started none under it and passed. A caret never
+  seen before, or one hidden with no transition declared, behaves as it did.
+- A named limit of the canvas rule: any draw counted on the canvas in the step is its own activity, so a one-time CSS
+  change over a canvas that redraws its unchanged picture in the first or second step passes.
+- "Painted" now asks whether any frame of the window holds more than one colour, not only the first.
+- The window hides the text caret with one style sheet adopted before the first step and kept to the end. It was adopted
+  and removed around every screenshot, which made some still pages change by a pixel or two in every step and be
+  refused.
 ### A mutation shard whose slice holds no related tests
 
 - A shard whose slice holds no test related to its files failed with `stryker-failed` and wrote no partial, so the

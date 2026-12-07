@@ -192,13 +192,13 @@ const unseenOf = (cells: readonly MotionCell[]): readonly string[] =>
       .filter((one) => !acked(one.allow))
       .map(
         (one) =>
-          `${where(cell)}, ${one.selector}: ${one.source} went on into the last four steps, and no sample showed a change`,
+          `${where(cell)}, ${one.selector}: ${one.source} went on after the early steps, and no sample showed a change`,
       ),
   );
 
 /**
- * W-43 over the rig's report: with reduce emulated and no input, nothing may visibly change. A region, canvas or
- * video whose frames differ across the window is a refusal. A canvas that never painted or that holds a webgpu context
+ * W-43 over the rig's report: with reduce emulated and no input, nothing may visibly change. A region or canvas whose
+ * change is not a one-off early repaint (a canvas may change once, early) and a video that plays, is a refusal. A canvas that never painted or that holds a webgpu context
  * with no adapter, and anything that can change a pixel and went on to the end unseen, are not evaluated, never a pass.
  */
 export function judgeMotion(report: MotionReport): MotionReading {
