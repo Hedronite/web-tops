@@ -79,7 +79,8 @@ function hitCount(counts: unknown, id: string): number {
 
 function statementsOf(entry: Record<string, unknown>): Statement[] {
   const map = entry["statementMap"];
-  const found = isRecord(map) ? Object.keys(map) : [];
+  if (!isRecord(map)) return [];
+  const found = Object.keys(map);
   return found.flatMap((id): Statement[] => {
     const span = spanOf(isRecord(map) ? ownValue(map, id) : undefined);
     return span === undefined ? [] : [{ start: span.start, hits: hitCount(entry["s"], id) }];
@@ -135,7 +136,8 @@ function fileFunctions(file: string, entry: unknown): FunctionCoverage[] {
 /** The span of every function in a file's coverage entry. */
 function functionSpans(entry: Record<string, unknown>): Span[] {
   const map = entry["fnMap"];
-  const found = isRecord(map) ? Object.values(map) : [];
+  if (!isRecord(map)) return [];
+  const found = Object.values(map);
   return found.flatMap((fn): Span[] => {
     const span = isRecord(fn) ? spanOf(fn["loc"]) : undefined;
     return span === undefined ? [] : [span];
