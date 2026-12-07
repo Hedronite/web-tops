@@ -30,7 +30,7 @@ describe("webtops gate --join <dir> parsing and conflict checks", () => {
     expect(without.ok && "joinTests" in without.options).toBe(false);
     expect(parseGateArgs(["--join-tests", "partials"])).toEqual({
       ok: false,
-      error: "--join-tests needs --join",
+      error: "--join-tests needs --join or --only",
     });
     expect(parseGateArgs(["--join", "s", "--join-tests"])).toEqual({
       ok: false,
