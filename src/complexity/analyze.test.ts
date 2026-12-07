@@ -191,6 +191,16 @@ describe("the innermost containing record", () => {
     );
   });
 });
+describe("a record given inner first", () => {
+  it("is the innermost for an offset it holds, though it is not a scored unit", () => {
+    const records = analyze("a.ts", "function outer() { const inner = () => 1; }").records;
+    const outer = records.find((found) => found.key === "a.ts::outer");
+    const inner = records.find((found) => found.key === "a.ts::outer.inner");
+    if (outer === undefined || inner === undefined) throw new Error("no records");
+    const inside = { file: "a.ts", diagnostics: [], records: [inner, outer] };
+    expect(functionAt(inside, inner.span.start).innermost).toBe("a.ts::outer.inner");
+  });
+});
 describe("the nullish discount", () => {
   it("is on by default, and off when the options say so", () => {
     const source = "function f(a: number | null) { return a ?? 1; }";

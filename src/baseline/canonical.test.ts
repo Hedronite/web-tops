@@ -34,6 +34,22 @@ describe("G9a: baseline.schema.json refuses a file that is not what webtops base
     return result.ok ? [] : result.problems.map((problem) => problem.pointer);
   };
 
+  const messages = (value: unknown): string[] => {
+    const result = validateBaseline(value);
+    return result.ok ? [] : result.problems.map((problem) => problem.message);
+  };
+
+  it("words the two rules its schema cannot state", () => {
+    expect(messages(edit({ coverage: { p: { lines_found: 1, lines_hit: 2 } } }))).toEqual([
+      "lines_hit is above lines_found",
+    ]);
+    expect(
+      messages(
+        edit({ census: { "v8-ignore": { count: 2, fingerprints: ["fp1:0123456789abcdef"] } } }),
+      ),
+    ).toEqual(["count is not the number of fingerprints"]);
+  });
+
   it("accepts the good example, and an empty one", () => {
     expect(validateBaseline(GOOD).ok).toBe(true);
     expect(

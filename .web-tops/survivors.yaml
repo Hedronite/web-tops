@@ -264,3 +264,14 @@ survivors:
       comparisons take the same branch for every record set the function is
       given by analyzeFile.
     owner: web-platform
+  - file: src/complexity/analyze.ts
+    function: src/complexity/analyze.ts::walkTemplate
+    mutator: ArrayDeclaration
+    original: "[]"
+    replacement: '["Stryker was here"]'
+    occurrence: 1
+    reason: The seed chain is read only when a function opens a unit, and walk.ts
+      returns at once for a template scope (its template branch), so no unit is
+      ever named from it; the probe shows a template's records are its module
+      alone for every template tried, seeded or not.
+    owner: web-platform
