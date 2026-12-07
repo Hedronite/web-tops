@@ -81,7 +81,8 @@ function writeLock(cwd: string, next: Lock): string | undefined {
     writeFileSync(join(cwd, "web-tops.lock"), serializeLock(next));
     return undefined;
   } catch (error) {
-    return `could not write web-tops.lock: ${error instanceof Error ? error.message : "unknown error"}`;
+    if (!(error instanceof Error)) throw error;
+    return `could not write web-tops.lock: ${error.message}`;
   }
 }
 
