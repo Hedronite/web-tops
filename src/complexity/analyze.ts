@@ -82,7 +82,7 @@ function moduleBuilder(text: string): Builder {
       start: 0,
       end: text.length,
       startLine: 1,
-      endLine: linesIn(text.replace(LAST_BREAK, "")),
+      endLine: linesIn(text) - (LAST_BREAK.test(text) ? 1 : 0),
     },
     parent: undefined,
     own: 1,

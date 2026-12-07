@@ -13,18 +13,29 @@ function cpusOf(quota: string | undefined, period: string | undefined): number |
 }
 
 /** The whitespace-separated fields of a file, none when it cannot be read. */
-const fieldsOf = (read: (path: string) => string | undefined, path: string): string[] =>
-  read(path)?.trim().split(/\s+/u) ?? [];
+function fieldsOf(
+  read: (path: string) => string | undefined,
+  path: string,
+): readonly string[] | undefined {
+  const text = read(path);
+  return text === undefined ? undefined : text.trim().split(/\s+/u);
+}
 
 /**
  * The CPU limit of the process's control group, in CPUs, or undefined when none is set. A container with a quota of
  * one CPU on a host of ten still reports ten from `os.cpus()`, and a worker for each of them starves the run.
  */
+function v2Cpus(read: (path: string) => string | undefined): number | undefined {
+  const v2 = fieldsOf(read, V2);
+  return v2 === undefined ? undefined : cpusOf(v2[0], v2[1]);
+}
+function v1Cpus(read: (path: string) => string | undefined): number | undefined {
+  const quota = fieldsOf(read, V1_QUOTA);
+  const period = fieldsOf(read, V1_PERIOD);
+  return cpusOf(quota?.[0], period?.[0]);
+}
 export function cgroupCpus(read: (path: string) => string | undefined): number | undefined {
-  const [quota, period] = fieldsOf(read, V2);
-  const [v1Quota] = fieldsOf(read, V1_QUOTA);
-  const [v1Period] = fieldsOf(read, V1_PERIOD);
-  return cpusOf(quota, period) ?? cpusOf(v1Quota, v1Period);
+  return v2Cpus(read) ?? v1Cpus(read);
 }
 
 /** The CPUs the process can use, less one for the coordinating process, and at least one worker. */
