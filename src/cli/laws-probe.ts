@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -85,7 +86,8 @@ function projectDoc(cwd: string): unknown {
   }
 }
 
-const step = (node: unknown, key: string): unknown => (isRecord(node) ? node[key] : undefined);
+const step = (node: unknown, key: string): unknown =>
+  isRecord(node) ? ownValue(node, key) : undefined;
 
 /** A string `web-tops.yaml` holds at a key path, when the project has one. */
 function projectString(cwd: string, ...path: readonly string[]): string | undefined {
