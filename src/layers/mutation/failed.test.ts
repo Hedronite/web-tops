@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExecResult } from "../../gate/types.ts";
-import { OUT_LINES, strykerFailed, strykerTrouble, VACUOUS } from "./failed.ts";
+import { noRelatedTests, OUT_LINES, strykerFailed, strykerTrouble, VACUOUS } from "./failed.ts";
 
 /** What a failed Stryker run shows: its exit code or signal, and the tail of stdout, where its reason is. */
 
@@ -80,5 +80,94 @@ describe("what stops a Stryker run from having a report", () => {
 describe("what a vacuous run says", () => {
   it("is that no source file or function is in scope to mutate", () => {
     expect(VACUOUS).toBe("no source file or function is in scope to mutate");
+  });
+});
+
+const NO_TESTS =
+  "No tests were executed. Stryker will exit prematurely. Please check your configuration.";
+
+/** What the instrumenter logs, as the real Stryker 10.1.1 logs it. */
+const instrumenter = (mutants: number, files = 1): string =>
+  `00:16:19 (91063) INFO Instrumenter Instrumented ${String(files)} source file(s) with ${String(mutants)} mutant(s)`;
+
+/** A real no-related-tests failure: exit 1, the error in both streams, the instrumenter line beside it. */
+const failedDryRun = (mutants: number, over: Partial<ExecResult> = {}): ExecResult => ({
+  code: 1,
+  stdout: [
+    "00:16:02 (91000) INFO ProjectReader Found 1 of 6 file(s) to be mutated.",
+    instrumenter(mutants),
+    "00:16:03 (91008) WARN VitestTestRunner Vitest failed to find test files related to mutated files.",
+    "00:16:03 (91000) INFO DryRunExecutor No tests were found",
+    `00:16:03 (91000) ERROR Stryker ${NO_TESTS}`,
+  ].join("\n"),
+  stderr: [
+    `ConfigError: ${NO_TESTS}`,
+    "    at DryRunExecutor.execute (file:///3-dry-run-executor.js:47:19)",
+  ].join("\n"),
+  ...over,
+});
+
+describe("RW16 a slice whose files no test is related to", () => {
+  it("reads the instrumenter's count in the same run: 0 mutants may be run again, N mutants may not", () => {
+    expect(noRelatedTests(failedDryRun(0))).toEqual({ mutants: 0 });
+    expect(noRelatedTests(failedDryRun(7))).toEqual({ mutants: 7 });
+  });
+
+  it("names the mutants a red slice holds, and names nothing for a 0-mutant slice or another failure", () => {
+    expect(strykerFailed(failedDryRun(7)).message).toContain("no related tests for 7 mutants; ");
+    expect(strykerFailed(failedDryRun(0)).message).not.toContain("no related tests");
+    expect(strykerFailed(ran({ code: 1, stderr: "boom" })).message).not.toContain(
+      "no related tests",
+    );
+  });
+
+  it("reads the same lines through Stryker's logger colours", () => {
+    const exact = failedDryRun(0);
+    const painted = exact.stdout
+      .replace("INFO Instrumenter", "\u001B[32mINFO\u001B[39m \u001B[32mInstrumenter\u001B[39m")
+      .replace("ERROR Stryker", "\u001B[31mERROR\u001B[39m \u001B[31mStryker\u001B[39m");
+    expect(noRelatedTests({ ...exact, stdout: painted })).toEqual({ mutants: 0 });
+  });
+
+  it("is undefined when anything about the failure or the instrumenter's line is not exact", () => {
+    const exact = failedDryRun(0);
+    const cases: ExecResult[] = [
+      { ...exact, code: 0 },
+      { ...exact, code: 2 },
+      { ...exact, code: null, signal: "SIGKILL" },
+      { ...exact, failure: "tool-timeout" },
+      {
+        ...exact,
+        stdout: exact.stdout.replace("ERROR Stryker No tests", "ERROR Stryker Some other"),
+      },
+      { ...exact, stderr: "ConfigError: something else" },
+      { ...exact, stderr: "boom" },
+      { ...exact, stdout: exact.stdout.replace(instrumenter(0), "") },
+      {
+        ...exact,
+        stdout: exact.stdout.replace(
+          /Instrumented 1 source file\(s\) with 0 mutant\(s\)/u,
+          "Instrumented 1 source file(s) with nope",
+        ),
+      },
+      {
+        ...exact,
+        stdout: exact.stdout.replace(instrumenter(0), `${instrumenter(0)}\n${instrumenter(0)}`),
+      },
+      { ...exact, stdout: exact.stdout.replace("Instrumented 1 source", "Instrumented 0 source") },
+      {
+        ...exact,
+        stdout: exact.stdout.replace(
+          exact.stdout.split("\n").find((line) => line.includes("ERROR Stryker")) ?? "",
+          (line) => `${line}\n${line}`,
+        ),
+      },
+    ];
+    for (const [index, result] of cases.entries()) {
+      expect(
+        noRelatedTests(result),
+        `case ${String(index)}: ${JSON.stringify(result).slice(0, 120)}`,
+      ).toBeUndefined();
+    }
   });
 });
