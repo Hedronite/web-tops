@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import { join } from "node:path";
 import { ComplexityError, loadTypeScript } from "../../complexity/index.ts";
 import type { Ts } from "../../complexity/index.ts";
@@ -94,7 +95,13 @@ function scoreOne(ctx: LayerContext, inputs: Inputs, file: string): Scored {
   const options = { nullishDiscount: ctx.config.crap.nullishDiscount };
   try {
     return {
-      rows: scoreFile({ ts: inputs.ts, file, text, coverage: inputs.coverage[file], options }),
+      rows: scoreFile({
+        ts: inputs.ts,
+        file,
+        text,
+        coverage: ownValue(inputs.coverage, file),
+        options,
+      }),
     };
   } catch (error) {
     if (error instanceof ComplexityError) {

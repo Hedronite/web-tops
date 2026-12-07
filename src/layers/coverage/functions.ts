@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import { isRecord } from "../hygiene/tooling.ts";
 
 /** What `cov(f)` needs from a function: its place, its own hit count and the statements in its body (WEB_TOPS.md section 6.2). */
@@ -72,7 +73,7 @@ interface Statement {
 }
 
 function hitCount(counts: unknown, id: string): number {
-  const value = isRecord(counts) ? counts[id] : undefined;
+  const value = isRecord(counts) ? ownValue(counts, id) : undefined;
   return typeof value === "number" ? value : 0;
 }
 
@@ -80,7 +81,7 @@ function statementsOf(entry: Record<string, unknown>): Statement[] {
   const map = entry["statementMap"];
   const found = isRecord(map) ? Object.keys(map) : [];
   return found.flatMap((id): Statement[] => {
-    const span = spanOf(isRecord(map) ? map[id] : undefined);
+    const span = spanOf(isRecord(map) ? ownValue(map, id) : undefined);
     return span === undefined ? [] : [{ start: span.start, hits: hitCount(entry["s"], id) }];
   });
 }
@@ -171,5 +172,5 @@ export function functionCoverage(coverage: unknown): FunctionCoverage[] {
   }
   return Object.keys(coverage)
     .sort()
-    .flatMap((file) => fileFunctions(file, coverage[file]).sort(bySource));
+    .flatMap((file) => fileFunctions(file, ownValue(coverage, file)).sort(bySource));
 }
