@@ -362,6 +362,10 @@ describe("RW16 what the layer writes and asks around the run", () => {
     expect(Reflect.get(Object(run.configs[0]), "tempDirName")).toBe(
       ".web-tops/out/mutation/.stryker-tmp",
     );
+    const bare = project();
+    const plain = stagedExec(["src/price.ts"], [{ result: dryRunFailure(5) }]);
+    await mutationLayer.run(contextFor(bare, plain.exec, SHARD_ONE));
+    expect(plain.configs[0]).not.toHaveProperty("tsconfigFile");
   });
 
   it("keeps every file in scope without asking the diff when the mutation scope is all", async () => {

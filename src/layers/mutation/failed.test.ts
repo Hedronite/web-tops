@@ -140,6 +140,59 @@ describe("RW16 a slice whose files no test is related to", () => {
     expect(noRelatedTests({ ...failedDryRun(0), code: 1, signal: "SIGTERM" })).toBeUndefined();
   });
 
+  it("takes a one-digit process id, and refuses a stamp whose separators or clock are not theirs", () => {
+    const exact = failedDryRun(0);
+    const oneDigit = exact.stdout.replace("(91063)", "(9)");
+    expect(noRelatedTests({ ...exact, stdout: oneDigit })).toEqual({ mutants: 0 });
+    const errorLine = exact.stdout.split("\n").find((line) => line.includes("ERROR Stryker")) ?? "";
+    const at = (index: number): string =>
+      exact.stdout.replace(errorLine, `${errorLine.slice(0, index)}x${errorLine.slice(index + 1)}`);
+    for (const index of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      expect(
+        noRelatedTests({ ...exact, stdout: at(index) }),
+        `column ${String(index)}`,
+      ).toBeUndefined();
+    }
+  });
+
+  it("refuses a stamp whose process id is not digits, or is empty", () => {
+    const exact = failedDryRun(0);
+    expect(
+      noRelatedTests({ ...exact, stdout: exact.stdout.replace("(91063)", "(9a63)") }),
+    ).toBeUndefined();
+    expect(
+      noRelatedTests({ ...exact, stdout: exact.stdout.replace("(91063)", "()") }),
+    ).toBeUndefined();
+    expect(
+      noRelatedTests({ ...exact, stdout: exact.stdout.replace("(91063)", "(99999999999)") }),
+    ).toEqual({
+      mutants: 0,
+    });
+  });
+
+  it("refuses an instrumenter line with any of its words or ends changed, or with no count", () => {
+    const exact = failedDryRun(0);
+    const line = instrumenter(0);
+    const said = (text: string): string => exact.stdout.replace(line, text);
+    for (const text of [
+      line.replace("INFO Instrumenter ", ""),
+      line.replace("Instrumented ", ""),
+      line.replace(" source file(s) with ", " "),
+      line.replace(" mutant(s)", ""),
+      `${line} extra`,
+      line.replace("Instrumented 1 source", "Instrumented  source"),
+      line.replace("with 0 mutant(s)", "with 0"),
+      line.replace("with 0 mutant(s)", "with 1! mutant(s)"),
+      line.replace("with 0 mutant(s)", "with 1A mutant(s)"),
+    ]) {
+      expect(noRelatedTests({ ...exact, stdout: said(text) }), text).toBeUndefined();
+    }
+    const tens = exact.stdout.replace(line, line.replace("with 0 mutant(s)", "with 10 mutant(s)"));
+    expect(strykerFailed({ ...exact, stdout: tens }).message).toContain(
+      "no related tests for 10 mutants; ",
+    );
+  });
+
   it("reads the same lines through Stryker's logger colours", () => {
     const exact = failedDryRun(0);
     const painted = exact.stdout
