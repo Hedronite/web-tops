@@ -84,6 +84,30 @@ describe("a report whose layer names and verdicts are unusual", () => {
       scopeProblem(withLayer("crap", { verdict: "pass" }, { crap_scope: "all" })),
     ).toBeUndefined();
   });
+  it("treats refuse as a failure, keeps a finding with no required flag, and shows a layer with no rule", () => {
+    const layer = base().layers[0];
+    if (layer === undefined) throw new Error("no layers");
+    const finding: Finding = {
+      tool: "eslint",
+      rule: "no-console",
+      law: null,
+      verdict: "fail",
+      message: "no-console",
+      file: "src/a.ts",
+      line: 1,
+      fingerprint: "fp1:0123456789abcdef",
+    };
+    const refused: LayerReport = {
+      ...layer,
+      id: "tests",
+      verdict: "refuse",
+      required: true,
+      findings: [],
+    };
+    expect(bootstrapProblem({ ...base(), layers: [refused] })).toBe("tests is refuse");
+    const held: LayerReport = { ...layer, id: "tests", verdict: "fail", findings: [finding] };
+    expect(bootstrapProblem({ ...base(), layers: [held] })).toContain("no-console");
+  });
   it("counts findings whose rule and file are prototype names as own entries", () => {
     const layer = base().layers[0];
     if (layer === undefined) throw new Error("no layers");
