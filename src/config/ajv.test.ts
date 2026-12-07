@@ -8,6 +8,21 @@ function error(parts: Partial<ErrorObject> & Pick<ErrorObject, "keyword">): Erro
 }
 
 describe("toProblems", () => {
+  it("keeps a prototype-named keyword out of the pointer", () => {
+    const leaked: Record<string, unknown> = {
+      "function toString() { [native code] }": "leaked",
+      "function Object() { [native code] }": "leaked",
+      "[object Object]": "leaked",
+    };
+    for (const keyword of ["toString", "constructor", "__proto__"]) {
+      expect(
+        toProblems([error({ keyword, instancePath: "/x", params: leaked })]).map(
+          (problem) => problem.pointer,
+        ),
+        keyword,
+      ).toEqual(["/x"]);
+    }
+  });
   it("is empty for no errors, null and undefined", () => {
     expect(toProblems([])).toEqual([]);
     expect(toProblems(null)).toEqual([]);

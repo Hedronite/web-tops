@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { parseDocument, visit } from "yaml";
 import type { Document } from "yaml";
 import type { Problem } from "../config/types.ts";
@@ -68,7 +69,7 @@ const isBlank = (value: string, exact: boolean): boolean => !exact && value.trim
 
 /** A string field: present, a string, and (unless `exact`) not blank. */
 function text(fields: Fields, index: number, key: string, exact: boolean): Got<string> {
-  const value = fields[key];
+  const value = ownValue(fields, key);
   if (value === undefined) return bad(at(index, key), `${key} is missing`);
   if (typeof value !== "string") return bad(at(index, key), `${key} must be text`);
   return isBlank(value, exact) ? bad(at(index, key), `${key} is blank`) : got(value);
@@ -124,11 +125,11 @@ const keyOf = (fields: Fields): SurvivorKey => ({
 });
 
 /** A validated field as the text it was checked to be. */
-const textOf = (fields: Fields, key: string): string => String(fields[key]);
+const textOf = (fields: Fields, key: string): string => String(ownValue(fields, key));
 
 /** A field that may be absent, when it is text: the value the reader kept, or nothing. */
 function textOrNone(fields: Fields, key: string): string | undefined {
-  const value = fields[key];
+  const value = ownValue(fields, key);
   return typeof value === "string" ? value : undefined;
 }
 

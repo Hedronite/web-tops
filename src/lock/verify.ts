@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import pkg from "../../package.json" with { type: "json" };
 import { candidateTools } from "./candidates.ts";
 import { NO_NODE_RANGE } from "./config.ts";
@@ -17,7 +18,7 @@ export const toolNames = (lock: Lock): string[] =>
 
 function toolProblems(lock: Lock, cwd: string): string[] {
   return toolNames(lock).flatMap((tool) => {
-    const locked = String(lock[tool]);
+    const locked = String(ownValue(lock, tool));
     const now = installed(cwd, tool);
     if (now === undefined) return [`${tool}: locked ${locked}, not installed`];
     return now === locked ? [] : [`${tool}: locked ${locked}, installed ${now}`];
@@ -29,7 +30,7 @@ function missingFromLock(lock: Lock, cwd: string): string[] {
   const found = candidateTools(cwd);
   if (!found.ok) return [found.error];
   return found.names.flatMap((tool) => {
-    const now = lock[tool] === undefined ? installedVersion(cwd, tool) : undefined;
+    const now = ownValue(lock, tool) === undefined ? installedVersion(cwd, tool) : undefined;
     return now === undefined
       ? []
       : [`${tool}: installed ${now}, pinned in section 2, missing from web-tops.lock`];
