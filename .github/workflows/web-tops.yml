@@ -1,23 +1,21 @@
-# The kit gates itself in six shards (WEB_TOPS.md sections 6.4 and 11), preserving the
-# required `gate (ubuntu-latest)` and `gate (macos-latest)` check contexts via the join job.
+# The kit gates itself in six Ubuntu shards, which judge every layer including the mutation run, and two macOS
+# shards, which judge the tests only (WEB_TOPS.md sections 6.4 and 11). The two join jobs preserve the required
+# `gate (ubuntu-latest)` and `gate (macos-latest)` check contexts, and each fails closed when a shard failed or was
+# cancelled.
 name: web-tops
-
 on:
   push:
     branches: [main]
   pull_request:
-
 permissions:
   contents: read
-
 jobs:
   gate-shard:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
         shard: [1, 2, 3, 4, 5, 6]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,17 +40,18 @@ jobs:
       # Browser tests need the Chromium of the pinned Playwright. `--with-deps` adds its system libraries on Linux.
       - run: bunx playwright install --with-deps chromium
       - run: bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/6
+      # The shard's mutation partial: the join unifies the six before it judges the mutation layer.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mutation-partial-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}
+          name: mutation-partial-ubuntu-latest-${{ matrix.shard }}-${{ github.run_id }}
           path: .web-tops/out/mutation/partial.json
-      # Where the shard's time went: per-layer durations, per-test timings and Stryker's report. Kept apart from the partial, because
-      # the join reads every JSON file it downloads. A failed shard is the one whose timings are wanted, so this step
-      # alone also runs after a failure, and warns rather than fails when a file was never written.
+      # Where the shard's time went: per-layer durations, per-test timings and Stryker's report. Kept apart from the
+      # partials the join reads. A failed shard is the one whose timings are wanted, so this step alone also runs
+      # after a failure, and warns rather than fails when a file was never written.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gate-timing-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: gate-timing-ubuntu-latest-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             .web-tops/report.json
             .web-tops/out/tests/vitest.json
@@ -61,22 +60,61 @@ jobs:
       # The shard's test results: which files it was given and ran, its findings, and Vitest's blob report.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: tests-partial-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}
+          name: tests-partial-ubuntu-latest-${{ matrix.shard }}-${{ github.run_id }}
           path: .web-tops/out/tests/shard
           if-no-files-found: error
-
-  gate:
-    needs: [gate-shard]
-    # Preserves `gate (ubuntu-latest)` and `gate (macos-latest)` check contexts for branch protection.
-    # The join always runs, and its first step fails unless every job it needs succeeded, so it is red after a failure
-    # and after a cancel. Skipped, a matrix join never reports its check names, so a pull request is blocked with
-    # nothing red; a join without a matrix would report a skip, which a required check takes as passed.
-    if: ${{ always() }}
+  gate-macos-shard:
+    # The same tests on the platform users run them on, without a second Stryker run: the Ubuntu shards judge
+    # mutation, and these two judge the tests alone.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        shard: [1, 2]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      # The example project is reached by the root tsconfig references and gates itself with the kit's source.
+      - run: bun install --frozen-lockfile
+        working-directory: examples/node-service
+      # The kit's lint reads each browser example with that example's own config, which needs its install.
+      - run: bun install --frozen-lockfile
+        working-directory: examples/astro-site
+      - run: bun install --frozen-lockfile
+        working-directory: examples/web-app
+      - run: bunx playwright install --with-deps chromium
+      - run: bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/2 --only tests
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-timing-macos-latest-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .web-tops/report.json
+            .web-tops/out/tests/vitest.json
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-partial-macos-latest-${{ matrix.shard }}-${{ github.run_id }}
+          path: .web-tops/out/tests/shard
+          if-no-files-found: error
+  gate:
+    name: gate (ubuntu-latest)
+    needs: [gate-shard]
+    # The join always runs, and its first step fails unless every job it needs succeeded, so it is red after a
+    # failure and after a cancel. Skipped, a matrix join never reports its check name, so a pull request is blocked
+    # with nothing red; a join without a matrix would report a skip, which a required check takes as passed.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - run: test "${{ needs.gate-shard.result }}" = success
@@ -101,12 +139,51 @@ jobs:
         working-directory: examples/web-app
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: mutation-partial-${{ matrix.os }}-*-${{ github.run_id }}
+          pattern: mutation-partial-ubuntu-latest-*-${{ github.run_id }}
           path: .web-tops/out/shards
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: tests-partial-${{ matrix.os }}-*-${{ github.run_id }}
+          pattern: tests-partial-ubuntu-latest-*-${{ github.run_id }}
           path: .web-tops/out/shard-tests
       - run: bun src/cli/main.ts gate --join .web-tops/out/shards --join-tests .web-tops/out/shard-tests
+      - run: bun ../../src/cli/main.ts gate --max-tier 1
+        working-directory: examples/node-service
+  gate-macos:
+    name: gate (macos-latest)
+    needs: [gate-shard, gate-macos-shard]
+    if: ${{ always() }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - run: test "${{ needs.gate-shard.result }}" = success
+      - run: test "${{ needs.gate-macos-shard.result }}" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      # The example project is reached by the root tsconfig references and gates itself with the kit's source.
+      - run: bun install --frozen-lockfile
+        working-directory: examples/node-service
+      # The kit's lint reads each browser example with that example's own config, which needs its install.
+      - run: bun install --frozen-lockfile
+        working-directory: examples/astro-site
+      - run: bun install --frozen-lockfile
+        working-directory: examples/web-app
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: tests-partial-macos-latest-*-${{ github.run_id }}
+          path: .web-tops/out/shard-tests
+      # The macOS join judges the tests' own layers from the two shards' results: coverage and CRAP are read from
+      # their report on this platform, and the laws layer judges what gate 1 wrote.
+      - run: bun src/cli/main.ts gate --max-tier 1 --join-tests .web-tops/out/shard-tests --only coverage
+      - run: bun src/cli/main.ts gate --max-tier 1 --join-tests .web-tops/out/shard-tests --only crap
+      - run: bun src/cli/main.ts gate --max-tier 1 --only laws
       - run: bun ../../src/cli/main.ts gate --max-tier 1
         working-directory: examples/node-service
