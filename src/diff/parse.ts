@@ -136,7 +136,7 @@ const HANDLERS: Readonly<Record<string, (state: State, hunk: Hunk) => void>> = {
 };
 
 const handlerFor = (line: string): ((state: State, hunk: Hunk) => void) =>
-  HANDLERS[line.charAt(0)] ?? contextLine;
+  ownValue(HANDLERS, line.charAt(0)) ?? contextLine;
 
 const hunkDone = (hunk: Hunk): boolean => hunk.oldLeft <= 0 && hunk.newLeft <= 0;
 

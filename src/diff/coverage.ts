@@ -15,7 +15,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const defined = <T>(value: T | undefined): value is T => value !== undefined;
 
 function lineAt(loc: unknown, side: string): number | undefined {
-  const position = isRecord(loc) ? loc[side] : undefined;
+  const position = isRecord(loc) ? ownValue(loc, side) : undefined;
   const line = isRecord(position) ? position["line"] : undefined;
   return typeof line === "number" ? line : undefined;
 }
