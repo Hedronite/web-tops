@@ -58,7 +58,7 @@ function startsAfter(position: Position, start: Position): boolean {
 
 function endsBefore(position: Position, end: Position): boolean {
   if (position.line !== end.line) {
-    return position.line < end.line;
+    return Math.sign(position.line - end.line) === -1;
   }
   return end.column === null || columnOf(position) <= end.column;
 }
