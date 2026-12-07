@@ -85,6 +85,10 @@ type Plant = readonly [file: string, name: string, edit: Edit, fault: string];
 
 const FORGIVING = 'shell: bash -c "source {0} || true"';
 const INSTALL = "      - run: bunx playwright install --with-deps chromium\n";
+/** The kit's workflow says why it installs the browser above its first install, which makes that line unique. */
+const INSTALL_KIT =
+  "      # Browser tests need the Chromium of the pinned Playwright. `--with-deps` adds its system libraries on Linux.\n" +
+  INSTALL;
 const atWorkflow = (block: string): Edit => ["jobs:\n", `${block}jobs:\n`];
 const atJob = (job: string, block: string): Edit => [`  ${job}:\n`, `  ${job}:\n${block}`];
 const defaultsAt = (line: string): string => `defaults:\n  run:\n    ${line}\n`;
@@ -93,7 +97,7 @@ const shellOn = (run: string): Edit => [
   `      - run: ${run}`,
   `      - shell: bash {0}\n        run: ${run}`,
 ];
-const before = (step: string): Edit => [INSTALL, `${step}${INSTALL}`];
+const before = (step: string, install = INSTALL): Edit => [install, `${step}${install}`];
 
 /** The same plants in a workflow, given its two jobs and the step that does its work. */
 const plants = (
@@ -101,19 +105,28 @@ const plants = (
   shard: string,
   last: string,
   [work, workRun]: readonly [string, string],
+  install = INSTALL,
 ): readonly Plant[] => [
   [file, "a default shell", atWorkflow(defaultsAt(FORGIVING)), WORKFLOW],
   [file, "one on the shard job", atJob(shard, jobDefaultsAt(FORGIVING)), jobDefault(shard)],
   [file, "one on the join", atJob(last, jobDefaultsAt(FORGIVING)), jobDefault(last)],
   [file, "a default directory", atWorkflow(defaultsAt("working-directory: src")), WORKFLOW],
   [file, `a shell on the ${work} step`, shellOn(workRun), ownShell(shard)],
-  [file, "a shell on an install step", shellOn("bunx playwright install"), ownShell(shard)],
+  [
+    file,
+    "a shell on an install step",
+    [install, `      - shell: bash {0}\n${install}`],
+    ownShell(shard),
+  ],
   [file, "BASH_ENV for the workflow", atWorkflow("env:\n  BASH_ENV: trap.sh\n"), STARTUP],
   [file, "BASH_ENV for a job", atJob(last, "    env:\n      BASH_ENV: trap.sh\n"), STARTUP],
   [
     file,
     "BASH_ENV for a step",
-    [INSTALL, `      - env:\n          BASH_ENV: trap.sh\n        ${INSTALL.slice(8)}`],
+    [
+      install,
+      install.replace("      - run: ", "      - env:\n          BASH_ENV: trap.sh\n        run: "),
+    ],
     STARTUP,
   ],
   [file, "ENV for a job", atJob(shard, "    env:\n      ENV: trap.sh\n"), STARTUP],
@@ -121,13 +134,13 @@ const plants = (
   [
     file,
     "a run that names the env file",
-    before('      - run: echo "BASH_ENV=trap.sh" >> "$GITHUB_ENV"\n'),
+    before('      - run: echo "BASH_ENV=trap.sh" >> "$GITHUB_ENV"\n', install),
     named(shard),
   ],
   [
     file,
     "a run that names the path file",
-    before('      - run: echo "$PWD/bin" >> "$GITHUB_PATH"\n'),
+    before('      - run: echo "$PWD/bin" >> "$GITHUB_PATH"\n', install),
     named(shard),
   ],
   [file, "PATH for the workflow", atWorkflow("env:\n  PATH: fakebin\n"), STARTUP],
@@ -141,13 +154,13 @@ const plants = (
   [
     file,
     "a run that adds to the path by printing",
-    before('      - run: echo "::add-path::$PWD/bin"\n'),
+    before('      - run: echo "::add-path::$PWD/bin"\n', install),
     named(shard),
   ],
   [
     file,
     "a run that sets env by printing",
-    before('      - run: echo "::set-env name=CI::false"\n'),
+    before('      - run: echo "::set-env name=CI::false"\n', install),
     named(shard),
   ],
   [file, "defaults no one can read", atWorkflow("defaults: ${{ fromJSON(vars.D) }}\n"), WORKFLOW],
@@ -160,7 +173,13 @@ const plants = (
 ];
 
 const PLANTS: readonly Plant[] = [
-  ...plants("web-tops.yml", "gate-shard", "gate", ["gate", "bun src/cli/main.ts gate --max-tier"]),
+  ...plants(
+    "web-tops.yml",
+    "gate-shard",
+    "gate-macos",
+    ["gate-shard", "bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/6"],
+    INSTALL_KIT,
+  ),
   ...plants("web-tops-examples.yml", "examples-shard", "examples", [
     "plants",
     "bash fixtures/plants/run.sh",

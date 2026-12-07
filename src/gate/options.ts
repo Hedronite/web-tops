@@ -185,14 +185,24 @@ function optionsOf(draft: Draft): GateOptions {
 
 /** Parses `webtops gate` arguments (WEB_TOPS.md section 12). A usage error is exit 2. */
 const loneJoinTests = (draft: Draft): string | undefined =>
-  draft.joinTests === undefined ? undefined : "--join-tests needs --join";
+  draft.joinTests === undefined || draft.only !== undefined
+    ? undefined
+    : "--join-tests needs --join or --only";
 
+const shardJoinTests = (draft: Draft): string | undefined =>
+  draft.joinTests !== undefined && draft.shard !== undefined
+    ? "--join-tests and --shard cannot be used together"
+    : undefined;
+const joinOnly = (draft: Draft): string | undefined =>
+  draft.only === undefined ? undefined : "--join and --only cannot be used together";
 function joinConflict(draft: Draft): string | undefined {
+  const both = shardJoinTests(draft);
+  if (both !== undefined) return both;
   if (draft.join === undefined) {
     return loneJoinTests(draft);
   }
   if (draft.shard !== undefined) return "--join and --shard cannot be used together";
-  return draft.only === undefined ? undefined : "--join and --only cannot be used together";
+  return joinOnly(draft);
 }
 
 export function parseGateArgs(argv: readonly string[]): ParsedOptions {

@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { prepareOutDir } from "./command.ts";
+import { joinedDir, prepareOutDir } from "./command.ts";
+import { parseGateArgs } from "./options.ts";
 import { planGate } from "./plan.ts";
 import { contextOf, inputProblem } from "./runner.ts";
 import type { Exec, GateConfig, GateOptions, Layer } from "./types.ts";
@@ -117,6 +118,14 @@ describe("planGate, runner, and outDir wiring for --join", () => {
     expect(inputProblem(crap, emptyState, "shards")).toContain("coverage-json");
   });
 
+  it("hands the joined tests directory along when no shards are joined", () => {
+    const tests = parseGateArgs(["--join-tests", "partials", "--only", "coverage"]);
+    if (!tests.ok) throw new Error(tests.error);
+    expect(joinedDir(tests.options)).toBe("partials");
+    const both = parseGateArgs(["--join", "shards", "--join-tests", "partials"]);
+    if (!both.ok) throw new Error(both.error);
+    expect(joinedDir(both.options)).toBe("shards");
+  });
   it("preserves .web-tops/out when --join is set and wipes it otherwise", () => {
     const dir = mkdtempSync(join(tmpdir(), "wt-join-outdir-"));
     dirs.push(dir);

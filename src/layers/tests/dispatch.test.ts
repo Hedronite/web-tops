@@ -63,6 +63,10 @@ describe("gate 2 under --shard and --join", () => {
     expect(seen.asked).toEqual(["list"]);
   });
 
+  it("takes the joined path when only the shards' tests are given", async () => {
+    const seen = await layer({ testsJoinDir: "partials" });
+    expect(seen.asked).toEqual(["list"]);
+  });
   it("runs the whole suite otherwise", async () => {
     const seen = await layer({});
     expect(seen.asked).toEqual(["run"]);

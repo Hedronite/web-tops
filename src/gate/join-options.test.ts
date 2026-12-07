@@ -30,7 +30,7 @@ describe("webtops gate --join <dir> parsing and conflict checks", () => {
     expect(without.ok && "joinTests" in without.options).toBe(false);
     expect(parseGateArgs(["--join-tests", "partials"])).toEqual({
       ok: false,
-      error: "--join-tests needs --join",
+      error: "--join-tests needs --join or --only",
     });
     expect(parseGateArgs(["--join", "s", "--join-tests"])).toEqual({
       ok: false,
@@ -40,5 +40,19 @@ describe("webtops gate --join <dir> parsing and conflict checks", () => {
       ok: false,
       error: "--join-tests is given once",
     });
+  });
+});
+
+describe("webtops gate --join-tests with one layer", () => {
+  it("accepts --join-tests beside --only, with no joined shards", () => {
+    const parsed = parseGateArgs(["--join-tests", "dir", "--only", "coverage"]);
+    expect(parsed).toMatchObject({ ok: true, options: { joinTests: "dir", only: "coverage" } });
+  });
+  it.each([
+    [["--join-tests", "dir", "--shard", "1/2"], "--join-tests and --shard cannot be used together"],
+    [["--join-tests", "dir"], "--join-tests needs --join or --only"],
+    [["--join", "dir", "--only", "tests"], "--join and --only cannot be used together"],
+  ])("refuses %j: %s", (argv, error) => {
+    expect(parseGateArgs(argv)).toEqual({ ok: false, error });
   });
 });

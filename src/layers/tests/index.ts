@@ -402,7 +402,9 @@ async function run(ctx: LayerContext): Promise<LayerResult> {
   if (ctx.shard !== undefined) {
     return runShard(ctx, kitOf(ctx), ctx.shard);
   }
-  return ctx.joinDir === undefined ? runWhole(ctx) : runJoin(ctx, kitOf(ctx), ctx.testsJoinDir);
+  return ctx.joinDir === undefined && ctx.testsJoinDir === undefined
+    ? runWhole(ctx)
+    : runJoin(ctx, kitOf(ctx), ctx.testsJoinDir);
 }
 
 export const testsLayer: Layer = {
