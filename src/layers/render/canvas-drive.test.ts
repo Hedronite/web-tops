@@ -270,14 +270,32 @@ const CANVAS_PLANTS: readonly Plant[] = [
     "refuse",
   ],
   // A fade on the canvas box, with no draw of its own, changes in two steps: refused, as before the one-change rule.
+  // Slow enough that a 2-vCPU runner still samples it mid-fade at step 1, and short enough to finish before step 7.
   [
-    "canvas-opacity-fade-400",
+    "canvas-opacity-fade-700",
     page(
       CANVAS +
         script(D2 + "; paint(0);") +
         atStep(
           1,
-          'const c = document.getElementById("loop"); c.style.transition = "opacity 400ms"; c.style.opacity = "0.2";',
+          'const c = document.getElementById("loop"); c.style.transition = "opacity 700ms"; c.style.opacity = "0.2";',
+        ),
+    ),
+    "refuse",
+  ],
+  // The same two steps without a clock: a second opacity change is planted at step 2.
+  [
+    "canvas-opacity-two-steps",
+    page(
+      CANVAS +
+        script(D2 + "; paint(0);") +
+        atStep(
+          1,
+          'const c = document.getElementById("loop"); c.style.transition = "opacity 700ms"; c.style.opacity = "0.6";',
+        ) +
+        atStep(
+          2,
+          'const c = document.getElementById("loop"); c.style.transition = "opacity 0ms"; c.style.opacity = "0.2";',
         ),
     ),
     "refuse",
