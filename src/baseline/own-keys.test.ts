@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { validateReport, type GateReport, type LayerReport } from "../config/report.ts";
 import { bootstrapProblem, scopeProblem } from "./bootstrap.ts";
 import { projectBaseline } from "./project.ts";
+import { isCountable } from "./state.ts";
 import type { Finding } from "../config/report.ts";
 import { describe, expect, it } from "vitest";
 import type { Baseline } from "./types.ts";
@@ -231,5 +232,14 @@ describe("a lock whose tools are prototype names", () => {
     }
     const again = parseLock(serializeLock(parsed.lock));
     expect(again.ok).toBe(true);
+  });
+});
+
+describe("what a baseline counts", () => {
+  it("counts a tool finding with a file, and never a webtops note", () => {
+    expect(isCountable({ tool: "eslint", file: "src/a.ts" })).toBe(true);
+    expect(isCountable({ tool: "webtops", file: "src/a.ts" })).toBe(false);
+    expect(isCountable({ tool: "webtops", file: null })).toBe(false);
+    expect(isCountable({ tool: "eslint", file: null })).toBe(false);
   });
 });
