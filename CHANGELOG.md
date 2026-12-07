@@ -38,6 +38,15 @@ All notable changes to this project are listed here. The protocol version and th
 - The window hides the text caret with one style sheet adopted before the first step and kept to the end. It was adopted
   and removed around every screenshot, which made some still pages change by a pixel or two in every step and be
   refused.
+### A mutation shard whose slice holds no related tests
+
+- A shard whose slice holds no test related to its files failed with `stryker-failed` and wrote no partial, so the
+  join called the shard missing while the unsharded run judged the same slice. When that same run also instrumented its
+  files and made 0 mutants, the shard now runs its dry run once more with `vitest.related=false`, judges the slice as any
+  run (0 mutants is vacuous), and records the retry in its partial and the report; both runs' time is one `stryker_ms`,
+  under the one budget.
+- A slice that holds mutants and no related tests stays red, saying `no related tests for N mutants`. `allowEmpty` is
+  never used, and any other dry-run failure is red as before.
 
 ### W-43 no longer passes what it did not see
 
