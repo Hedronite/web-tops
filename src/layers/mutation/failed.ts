@@ -130,14 +130,17 @@ const exactFailure = (result: ExecResult): boolean =>
   countIn(linesOf(result.stdout), (line) => saidAfterStamp(line) === NO_TESTS_SAID) === 1 &&
   countIn(linesOf(result.stderr), (line) => line === NO_TESTS_ERROR) >= 1;
 
+/** One line's counts, as a list of at most one: what a line that is not the instrumenter's adds to a flatMap. */
+const foundOn = (line: string): readonly { readonly files: number; readonly mutants: number }[] => {
+  const found = instrumented(line);
+  return found === undefined ? [] : [found];
+};
+
 /** The one instrumenter line, when it is the only one and it read at least one file: what a retry may rest on. */
 function soleInstrumented(
   text: string,
 ): { readonly files: number; readonly mutants: number } | undefined {
-  const made = linesOf(text).flatMap((line) => {
-    const found = instrumented(line);
-    return found === undefined ? [] : [found];
-  });
+  const made = linesOf(text).flatMap(foundOn);
   if (made.length !== 1) {
     return undefined;
   }
