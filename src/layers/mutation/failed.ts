@@ -69,7 +69,7 @@ function countedOn(said: string): { readonly files: string; readonly mutants: st
   }
   const rest = said.slice(INSTRUMENTED_START.length);
   const middle = rest.indexOf(INSTRUMENTED_MIDDLE);
-  if (middle < 1 || !rest.endsWith(INSTRUMENTED_END)) {
+  if (!rest.endsWith(INSTRUMENTED_END)) {
     return undefined;
   }
   return {

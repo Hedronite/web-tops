@@ -186,7 +186,10 @@ describe("RW16 a slice whose files no test is related to", () => {
       line.replace("with 0 mutant(s)", "with 1A mutant(s)"),
       "INFO Instrumenter Instrumented 1 source file(s) with 0 mutant(s)",
       `00:16:19 (91063) INFO Instrumenter Instrumented 1 source file(s) with 55abcdefghijk`,
-      "00:16:19 (91063) 0 source file(s) with 00 mutant(s)",
+      "00:16:19 (91063) 1 source file(s) with 00 mutant(s)",
+      `00:16:19 (91063) ${"x".repeat(31)}1 source file(s) with 0 mutant(s)`,
+      `00:16:19 (91063) INFO Instrumenter Instrumented ${"9".repeat(40)}`,
+      `00:16:19 (91063) INFO Instrumenter Instrumented 1 source file(s) with 5501234567890`,
     ]) {
       expect(noRelatedTests({ ...exact, stdout: said(text) }), text).toBeUndefined();
     }
