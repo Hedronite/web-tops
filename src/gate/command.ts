@@ -169,7 +169,7 @@ async function execute(prepared: Prepared, io: Io, deps: GateDeps): Promise<numb
   if (refusal !== undefined) {
     return fail(io, 3, [refusal]);
   }
-  const outDir = prepareOutDir(deps.cwd, prepared.options.join);
+  const outDir = prepareOutDir(deps.cwd, prepared.options.join ?? prepared.options.joinTests);
   rmSync(prepared.reportPath, { force: true });
   const tools = recordTools(markedExec(deps.exec, deps.cwd, deps.env));
   const report = await runGate({
