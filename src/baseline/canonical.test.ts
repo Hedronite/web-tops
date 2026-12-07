@@ -86,3 +86,11 @@ describe("G9a: baseline.schema.json refuses a file that is not what webtops base
     expect(pointers(value)).toContain(pointer);
   });
 });
+
+describe("canonical: values that are not records", () => {
+  it("writes null, a number and a string as they are, and an array element by element", () => {
+    expect(canonicalJson(null)).toBe("null\n");
+    expect(canonicalJson(3)).toBe("3\n");
+    expect(canonicalJson([2, "a"])).toBe('[\n  2,\n  "a"\n]\n');
+  });
+});

@@ -108,6 +108,30 @@ describe("a TypeScript that does not know a kind the spec counts", () => {
   });
 });
 
+describe("a kind the counter cannot weigh", () => {
+  it("is refused with the tool's own words, under its own file name", () => {
+    const lacking = new Proxy(ts, {
+      get(target, prop, receiver): unknown {
+        if (prop !== "SyntaxKind") return Reflect.get(target, prop, receiver);
+        return Object.fromEntries(
+          Object.entries(ts.SyntaxKind).filter(([name]) => name !== "WhileStatement"),
+        );
+      },
+    });
+    const error = (() => {
+      try {
+        analyzeFile(lacking, "a.ts", "while (a) {}", { nullishDiscount: true });
+      } catch (caught) {
+        return caught;
+      }
+      return undefined;
+    })();
+    expect(error instanceof ComplexityError && error.file).toBe("<typescript>");
+    expect(error instanceof Error && error.message).toContain(
+      `the TypeScript passed in (${ts.version}) has no SyntaxKind WhileStatement`,
+    );
+  });
+});
 describe("a TypeScript that hides what it parsed", () => {
   const diagnosed = (entries: readonly unknown[]): typeof ts =>
     new Proxy(ts, {

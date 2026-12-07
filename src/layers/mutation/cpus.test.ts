@@ -21,6 +21,7 @@ describe("R78 cgroupCpus reads the CPU limit of a control group, in CPUs", () =>
     ["150000 100000", 2],
     ["400000 100000", 4],
     ["200000  100000\n", 2],
+    [" 200000 100000", 2],
     ["200000\t100000", 2],
   ])("v2 cpu.max %j is %d CPUs", (text, cpus) => {
     expect(cgroupCpus(files({ [V2]: text }))).toBe(cpus);
