@@ -184,6 +184,25 @@ describe("a TypeScript that hides what it parsed", () => {
     noDiagnostics([3]);
   });
 });
+describe("the innermost containing record", () => {
+  it("places the first byte of a function that starts the file inside the function", () => {
+    expect(functionAt(analyzeFile(ts, "a.ts", "function f() { return 1; }"), 0).scored).toBe(
+      "a.ts::f",
+    );
+  });
+});
+describe("a template's diagnostics", () => {
+  it("reads the column of a first-line diagnostic two characters in from the wrapper", () => {
+    const found = analyze("a.astro", "<div class=card>\n</div>");
+    expect(found.diagnostics).toEqual([
+      { line: 1, column: 12, message: "'{' or JSX element expected." },
+    ]);
+  });
+  it("leaves a diagnostic on a later line at its own column", () => {
+    const found = analyze("a.astro", "<div>\n<br>\n</div>");
+    expect(found.diagnostics[0]).toMatchObject({ line: 2, column: 2 });
+  });
+});
 describe("a heritage clause", () => {
   it("counts its expression, which is a type node that holds code", () => {
     const own = (source: string): number | undefined => analyze("a.ts", source).records[0]?.own;
