@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,7 +37,7 @@ function hitsOf(file: Record<string, unknown>): readonly FunctionHit[] | undefin
   const counts = file["f"];
   if (!isRecord(map) || !isRecord(counts)) return undefined;
   const found = Object.entries(map)
-    .map(([id, entry]) => hitOf(entry, counts[id]))
+    .map(([id, entry]) => hitOf(entry, ownValue(counts, id)))
     .filter(defined);
   return found.length === Object.keys(map).length ? found : undefined;
 }
