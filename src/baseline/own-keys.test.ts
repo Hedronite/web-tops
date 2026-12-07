@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { validateReport, type GateReport, type LayerReport } from "../config/report.ts";
+import { bootstrapProblem, scopeProblem } from "./bootstrap.ts";
 import { describe, expect, it } from "vitest";
 import type { Baseline } from "./types.ts";
 import { ratchetBreaches } from "./compare.ts";
@@ -46,6 +50,65 @@ describe("a baseline whose entries are prototype names", () => {
       expect.stringContaining("toString in __proto__: 9 findings"),
     ]);
   });
+});
+describe("a report whose layer names and verdicts are unusual", () => {
+  const source: unknown = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, "../../fixtures/report/shape/with-metrics.json"),
+      "utf8",
+    ),
+  );
+  const base = (): GateReport => {
+    const result = validateReport(source);
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    return result.value;
+  };
+  const withLayer = (id: string, patch: Partial<LayerReport>, top: Partial<GateReport> = {}) => ({
+    ...base(),
+    ...top,
+    layers: base().layers.map((layer) => (layer.id === id ? { ...layer, ...patch } : layer)),
+  });
+  it.each(["pass", "fail", "refuse", "vacuous", "not-evaluated", "ack-missing"] as const)(
+    "reads a %s crap layer under a diff as a scope the baseline cannot hold",
+    (verdict) => {
+      expect(scopeProblem(withLayer("crap", { verdict }, { crap_scope: "diff" }))).toBeDefined();
+    },
+  );
+  it("takes a skip, or a full run, as no scope problem", () => {
+    expect(
+      scopeProblem(withLayer("crap", { verdict: "skip" }, { crap_scope: "diff" })),
+    ).toBeUndefined();
+    expect(
+      scopeProblem(withLayer("crap", { verdict: "pass" }, { crap_scope: "all" })),
+    ).toBeUndefined();
+  });
+  it.each(["toString", "constructor", "__proto__"])(
+    "refuses a failing layer named %s, which the prototype must not answer for",
+    (id) => {
+      const layer = base().layers[0];
+      if (layer === undefined) throw new Error("no layers");
+      const failing: LayerReport = {
+        ...layer,
+        id,
+        verdict: "fail",
+        required: true,
+        findings: [
+          {
+            tool: "webtops",
+            rule: "unknown",
+            law: null,
+            verdict: "fail",
+            message: "unknown",
+            file: null,
+            line: null,
+            fingerprint: "fp1:0123456789abcdef",
+          },
+        ],
+      };
+      const report: GateReport = { ...base(), layers: [failing] };
+      expect(bootstrapProblem(report)).toBeDefined();
+    },
+  );
 });
 describe("a lock whose tools are prototype names", () => {
   it("names them, and reports each as not installed with its locked version", () => {
