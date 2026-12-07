@@ -239,3 +239,28 @@ survivors:
     reason: The branch runs only when b !== y, so b > y and b >= y give the same
       answer.
     owner: web-platform
+  - file: src/layers/coverage/glob.ts
+    function: src/layers/coverage/glob.ts::closing
+    mutator: AssignmentOperator
+    original: "depth += weight(char, open, close)"
+    replacement: "depth -= weight(char, open, close)"
+    occurrence: 1
+    reason: depth starts at 0, every step adds one of -1, 0 or 1, and the only
+      read is depth === 0 to return the closing index. Negating each step gives
+      -depth at every index, so -depth is 0 at exactly the indices where depth
+      is 0; the returned index, and the -1 for an unclosed bracket, are the same
+      for every input.
+    owner: web-platform
+  - file: src/complexity/analyze.ts
+    function: src/complexity/analyze.ts::innermostOf
+    mutator: EqualityOperator
+    original: "lengthOf(found) < lengthOf(best)"
+    replacement: "lengthOf(found) <= lengthOf(best)"
+    occurrence: 1
+    reason: A tie needs two different records of equal length that both contain
+      one offset. Containing spans from analyzeFile are strictly nested, so they
+      have different starts and different ends and different lengths; identical
+      spans are the same record. The equality arm is unreachable, and the two
+      comparisons take the same branch for every record set the function is
+      given by analyzeFile.
+    owner: web-platform
