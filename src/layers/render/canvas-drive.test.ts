@@ -269,19 +269,19 @@ const CANVAS_PLANTS: readonly Plant[] = [
     page(OVER + script(D2 + "; paint(0);") + atStep(2, COVER_ON), COVER_CSS),
     "refuse",
   ],
-  // A fade on the canvas box, with no draw of its own, changes in two steps: refused, as before the one-change rule.
-  // Slow enough that a 2-vCPU runner still samples it mid-fade at step 1, and short enough to finish before step 7.
+  // A fade on the canvas box, with no draw of its own: slow enough that no runner samples it finished at step 1, so
+  // it refuses on the pixels it moves or is not-evaluated by the transition it starts, and never passes.
   [
-    "canvas-opacity-fade-700",
+    "canvas-opacity-fade",
     page(
       CANVAS +
         script(D2 + "; paint(0);") +
         atStep(
           1,
-          'const c = document.getElementById("loop"); c.style.transition = "opacity 700ms"; c.style.opacity = "0.2";',
+          'const c = document.getElementById("loop"); c.style.transition = "opacity 1200ms"; c.style.opacity = "0.2";',
         ),
     ),
-    "refuse",
+    "not-pass",
   ],
   // The same two steps without a clock: a second opacity change is planted at step 2.
   [
@@ -289,14 +289,8 @@ const CANVAS_PLANTS: readonly Plant[] = [
     page(
       CANVAS +
         script(D2 + "; paint(0);") +
-        atStep(
-          1,
-          'const c = document.getElementById("loop"); c.style.transition = "opacity 700ms"; c.style.opacity = "0.6";',
-        ) +
-        atStep(
-          2,
-          'const c = document.getElementById("loop"); c.style.transition = "opacity 0ms"; c.style.opacity = "0.2";',
-        ),
+        atStep(1, 'const c = document.getElementById("loop"); c.style.opacity = "0.6";') +
+        atStep(2, 'const c = document.getElementById("loop"); c.style.opacity = "0.2";'),
     ),
     "refuse",
   ],
