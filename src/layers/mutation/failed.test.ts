@@ -169,6 +169,7 @@ describe("RW16 a slice whose files no test is related to", () => {
           "Instrumented 1 source file(s) with nope",
         ),
       },
+      { ...exact, stdout: exact.stdout.replace("with 0 mutant(s)", "with  mutant(s)") },
       {
         ...exact,
         stdout: exact.stdout.replace(instrumenter(0), `${instrumenter(0)}\n${instrumenter(0)}`),

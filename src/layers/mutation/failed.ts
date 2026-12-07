@@ -138,7 +138,10 @@ function soleInstrumented(
     const found = instrumented(line);
     return found === undefined ? [] : [found];
   });
-  const one = made.length === 1 ? made[0] : undefined;
+  if (made.length !== 1) {
+    return undefined;
+  }
+  const one = made[0];
   return one !== undefined && one.files > 0 ? one : undefined;
 }
 
