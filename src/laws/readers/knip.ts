@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import { withinSource } from "../../census/files.ts";
 import { isRecord, parseJson, records, runTool, str } from "../../layers/hygiene/tooling.ts";
 import type { LawReader, ReadInput } from "./types.ts";
@@ -20,7 +21,7 @@ function itemFindings(
   label: string,
   issue: Record<string, unknown>,
 ): RawFinding[] {
-  return records(issue[category]).map((item) => {
+  return records(ownValue(issue, category)).map((item) => {
     const line = item["line"];
     return {
       tool: "knip",
