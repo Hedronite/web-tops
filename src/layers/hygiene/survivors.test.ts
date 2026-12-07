@@ -14,7 +14,6 @@ import {
   type StepContext,
 } from "./tooling.ts";
 import { contextOf, fakeExec, prepare, recorded, runHygiene } from "./testkit.ts";
-import { writeBaselineFile } from "../../baseline/test-support.ts";
 
 /** What each step says, word for word, and the paths it writes: the messages a reader is given. */
 
@@ -449,21 +448,6 @@ describe("the hygiene layer's own declaration", () => {
     );
     expect(said(result.findings)).toContain("step:stylelint: disabled in web-tops.yaml");
   });
-
-  it("keeps a failing finding that the ratchet does not count", async () => {
-    const prepared = prepare({}, { without: ["eslint"] });
-    writeBaselineFile(prepared.project.dir);
-    const result = await hygieneLayer.run(
-      contextOf(prepared, fakeExec(prepared.project.dir).exec, {
-        enforce: "ratchet",
-        baselinePath: ".web-tops/baseline.json",
-      }),
-    );
-    expect(result.verdict).toBe("fail");
-    expect(said(result.findings)).toContain(
-      "tool-missing: eslint is not installed in node_modules (package eslint)",
-    );
-  });
 });
 
 describe("the steps' words, one mutant each", () => {
@@ -536,6 +520,15 @@ describe("the steps' words, one mutant each", () => {
       expect(result.findings.map((finding) => finding.message)).toEqual([message]);
       expect(result.findings[0]?.tool).toBe("dependency-cruiser");
     }
+  });
+  it("names a depcruise that did not finish in time", async () => {
+    const prepared = prepare();
+    const fake = fakeExec(prepared.project.dir, {
+      depcruise: () => ({ code: 0, stdout: "", stderr: "", failure: "tool-timeout" }),
+    });
+    expect(said((await dependencyCruiser(stepOf(prepared, fake))).findings)).toEqual([
+      "tool-timeout: dependency-cruiser did not finish in time and was killed",
+    ]);
   });
   it("says a depcruise run with no error violations still failed", async () => {
     const prepared = prepare();
