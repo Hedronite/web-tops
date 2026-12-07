@@ -204,7 +204,6 @@ function fromMap(value: Fields): LedgerParse {
 
 function fromValue(value: unknown): LedgerParse {
   if (value === null) return { ok: true, entries: [] };
-  if (value === undefined) return { ok: true, entries: [] };
   if (!isMap(value))
     return {
       ok: false,
