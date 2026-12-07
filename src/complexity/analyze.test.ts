@@ -191,6 +191,18 @@ describe("the innermost containing record", () => {
     );
   });
 });
+describe("the nullish discount", () => {
+  it("is on by default, and off when the options say so", () => {
+    const source = "function f(a: number | null) { return a ?? 1; }";
+    const own = (options?: { nullishDiscount: boolean }): number | undefined =>
+      (options === undefined
+        ? analyzeFile(ts, "a.ts", source)
+        : analyzeFile(ts, "a.ts", source, options)
+      ).records.find((found) => found.key === "a.ts::f")?.own;
+    expect(own()).toBe(own({ nullishDiscount: true }));
+    expect(own()).not.toBe(own({ nullishDiscount: false }));
+  });
+});
 describe("a template's diagnostics", () => {
   it("reads the column of a first-line diagnostic two characters in from the wrapper", () => {
     const found = analyze("a.astro", "<div class=card>\n</div>");
