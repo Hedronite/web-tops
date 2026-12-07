@@ -11,6 +11,9 @@ describe("a settings path named for a prototype member", () => {
     const own = Object.fromEntries([["__proto__", 42]]);
     expect(at(own, "__proto__")).toBe(42);
     expect(at({ a: Object.fromEntries([["constructor", 7]]) }, "a.constructor")).toBe(7);
+    // A string has own keys (its indices and length), and is still no record.
+    expect(at("abc", "length")).toBeUndefined();
+    expect(at("abc", "0")).toBeUndefined();
   });
 });
 describe("a knip rule named for a prototype member", () => {
