@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { validateReport, type GateReport, type LayerReport } from "../config/report.ts";
 import { bootstrapProblem, scopeProblem } from "./bootstrap.ts";
+import { projectBaseline } from "./project.ts";
+import type { Finding } from "../config/report.ts";
 import { describe, expect, it } from "vitest";
 import type { Baseline } from "./types.ts";
 import { ratchetBreaches } from "./compare.ts";
@@ -81,6 +83,41 @@ describe("a report whose layer names and verdicts are unusual", () => {
     expect(
       scopeProblem(withLayer("crap", { verdict: "pass" }, { crap_scope: "all" })),
     ).toBeUndefined();
+  });
+  it("counts findings whose rule and file are prototype names as own entries", () => {
+    const layer = base().layers[0];
+    if (layer === undefined) throw new Error("no layers");
+    const finding = (rule: string, file: string): Finding => ({
+      tool: "eslint",
+      rule,
+      law: null,
+      verdict: "fail",
+      message: rule,
+      file,
+      line: 1,
+      fingerprint: "fp1:0123456789abcdef",
+    });
+    const report: GateReport = {
+      ...base(),
+      layers: [
+        {
+          ...layer,
+          id: "hygiene",
+          verdict: "fail",
+          required: true,
+          findings: [
+            finding("__proto__", "toString"),
+            finding("__proto__", "toString"),
+            finding("constructor", "__proto__"),
+          ],
+        },
+      ],
+    };
+    const out = projectBaseline(report);
+    expect(Object.hasOwn(out.findings, "__proto__")).toBe(true);
+    expect(ownValue(ownValue(out.findings, "__proto__"), "toString")).toBe(2);
+    expect(ownValue(ownValue(out.findings, "constructor"), "__proto__")).toBe(1);
+    expect(Object.getPrototypeOf(out.findings)).toBe(Object.prototype);
   });
   it.each(["toString", "constructor", "__proto__"])(
     "refuses a failing layer named %s, which the prototype must not answer for",
