@@ -525,19 +525,23 @@ const adoptCaretSheet = (page) =>
       root.adoptedStyleSheets.includes(sheet)
         ? undefined
         : (root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet]);
+    const caretTransitions = () =>
+      roots.flatMap((root) =>
+        root.getAnimations().filter((one) => one.transitionProperty === "caret-color"),
+      );
+    const existing = new Set(caretTransitions());
+    const unstart = () => {
+      for (const one of caretTransitions()) {
+        if (!existing.has(one)) one.cancel();
+      }
+    };
     roots.forEach((root) => {
       remember(root);
       ensure(root);
     });
-    // The sheet changes every caret colour at once, which a page's own caret-color transition would show fading over
-    // the window: style is flushed now, and any transition that starts is cancelled before a frame can show it.
-    const unstart = () => {
-      for (const root of roots) {
-        for (const one of root.getAnimations()) {
-          if (one.transitionProperty === "caret-color") one.cancel();
-        }
-      }
-    };
+    // The sheet changes every caret colour at once, which a caret-color transition would show fading over the window:
+    // style is flushed now, and any transition the switching started (none that was running before it) is cancelled
+    // before a frame can show it. The page's own transitions are never touched.
     globalThis.getComputedStyle(document.documentElement).getPropertyValue("caret-color");
     unstart();
   }, CARET_RULE);

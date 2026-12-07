@@ -823,12 +823,19 @@ it did, when any of these goes on into the last four steps and no entry covers i
 - a `marquee`, an indeterminate `progress`, a video that plays or seeks, an `iframe`, `object` or
   `embed` on screen, a change of focus, and a focused text field whose caret is not transparent.
 
-A focused text field counts as blinking a caret when its computed caret colour is not transparent.
-The rig hides every caret with a style sheet of its own, so at each sample it switches that sheet
-off, reads the computed caret colour, and switches it on again, in one synchronous run in which no frame
-renders and no pixel moves; the colour holds whatever the cascade, animations, `:has`, `:checked` and the
-rest give, so nothing is inferred from what changed. A caret-color transition that the switching starts is
-finished for the read and cancelled before the run ends. A `requestAnimationFrame` callback changes no pixel by itself and is not counted. The list is what the
+A focused text field counts as blinking a caret while a caret-color transition or animation of the
+page's own runs on it or on an ancestor and passes through a colour that can be seen: every colour counts,
+from, to and each keyframe, read from the animation, and one with fewer than two keyframes counts. Without
+one it counts when its computed caret colour can be seen, which is any colour that is not transparent and
+not of alpha 0. The rig hides the caret with a style sheet of its own, except while a caret-color transition
+of the page's is running, which outranks the sheet. At each sample the rig switches that sheet off, reads
+the computed caret colour, and switches it on again, in one synchronous run in which no frame renders and
+the read moves no pixel; the colour holds whatever the cascade, `:has`, `:checked` and the rest give, so
+nothing is inferred from what changed. The switching can start a caret-color transition of its own, and only
+such a transition, one that was not running before the switch, is finished for the read and cancelled before
+the run ends. The rig never finishes or cancels a transition that was already running.
+A change the page makes after the window opens is under the rig's sheet until the next sample reads it.
+A `requestAnimationFrame` callback changes no pixel by itself and is not counted. The list is what the
 rig knows can change a pixel in Chromium; it is not proof that nothing else can. Its named limits: a CSS
 paint worklet or animation worklet that changes what it paints with nothing above changing is not seen;
 a canvas a worker draws is counted by its transfer and never by what is drawn; a SMIL `set` with no `dur`

@@ -91,6 +91,8 @@ export const ACTIVITY_RECORDER = () => {
     // A webgpu canvas changes only through the texture it hands out, whether or not that is ever presented.
     wrap(globalThis.GPUCanvasContext, "getCurrentTexture", "draws (webgpu)");
   };
+  // Taken before `finish` is wrapped to count starts: the rig finishing a transition of its own is no start of the page's.
+  const finishQuietly = globalThis.Animation.prototype.finish;
   const installAnimations = () => {
     const proto = globalThis.Animation.prototype;
     const targetOf = (animation) => (animation.effect === null ? null : animation.effect.target);
@@ -187,47 +189,98 @@ export const ACTIVITY_RECORDER = () => {
   const textInput = (one) => one.localName === "input" && TEXT.has(one.type);
   const takesText = (one) =>
     one.isContentEditable || one.localName === "textarea" || textInput(one);
-  const CLEAR = new Set(["transparent", "rgba(0, 0, 0, 0)"]);
-  const shows = (one) => takesText(one) && !CLEAR.has(globalThis.getComputedStyle(one).caretColor);
-  /** Every caret-color transition running, in every root: what the switching of the rig's sheet starts. */
+  /**
+   * A colour no caret can be seen in: `transparent`, or any colour whose alpha is 0, however it is written — a computed
+   * `rgba(204, 0, 0, 0)`, a keyframe's `rgb(0 0 0 / 0)`, a `color()` with a slash. No alpha stated means opaque.
+   */
+  const alphaToken = (body) => {
+    const slash = body.split("/");
+    if (slash.length > 1) return slash.at(-1).trim();
+    const parts = body.split(",");
+    return parts.length < 4 ? "1" : parts.at(-1).trim();
+  };
+  const alphaOf = (colour) => {
+    const text = String(colour).trim().toLowerCase();
+    if (text === "transparent") return 0;
+    const body = /\(([^()]*)\)$/u.exec(text);
+    const last = body === null ? "1" : alphaToken(body[1]);
+    return last.endsWith("%") ? Number.parseFloat(last) / 100 : Number.parseFloat(last);
+  };
+  const invisible = (colour) => alphaOf(colour) === 0;
+  const shows = (one) => takesText(one) && !invisible(globalThis.getComputedStyle(one).caretColor);
+  /** Every caret-color transition running, in every root: what the switching of the rig's sheet may start. */
   const caretTransitions = () =>
     [...roots].flatMap((root) =>
       root.getAnimations().filter((one) => one.transitionProperty === "caret-color"),
     );
+  /** The colours a transition or animation of the caret passes through, or null when it is not about the caret. */
+  const colours = (animation) => {
+    try {
+      const frames = animation.effect.getKeyframes();
+      return frames.some((one) => "caretColor" in one) ? frames.map((one) => one.caretColor) : null;
+    } catch {
+      return null;
+    }
+  };
+  const parentOf = (node) => node.parentElement ?? node.getRootNode().host ?? null;
+  /** The animations, the page's own, that act on the field's caret colour: its, or an ancestor's it inherits. */
+  const caretAnimations = (element) => {
+    const found = [];
+    for (let node = element; node !== null; node = parentOf(node)) {
+      found.push(...node.getAnimations().filter((one) => colours(one) !== null));
+    }
+    return found;
+  };
+  /**
+   * Whether the page itself has a caret-color transition or animation on the field that passes through a colour that
+   * can be seen. Every colour counts: from, to and each keyframe, read from the animation; one with fewer than two
+   * keyframes has an end the page does not state, and counts. It is read, never finished or cancelled.
+   */
+  const fades = (element) =>
+    caretAnimations(element).some((one) => {
+      const seen = colours(one);
+      return seen.length < 2 || !seen.every(invisible);
+    });
   const textual = (element) => Boolean(element) && takesText(element);
   /**
    * The caret colour read with the rig's sheet off, which is put back, with a flush, before the run ends. Style is
-   * flushed with it off so the transition that switching starts exists, and it is finished so the colour read is the
-   * one the page's style ends on and not the transition's start; every such transition is cancelled before the run ends.
+   * flushed with it off so the transition that switching starts exists, and that transition (only a transition that was
+   * not running before the switch; the page's own are not touched) is finished so the colour read is the one the
+   * page's style ends on and not the transition's start. Every such transition is cancelled before the run ends.
    */
   const readWithoutSheet = (sheet, element) => {
+    const before = new Set(caretTransitions());
+    const started = () => caretTransitions().filter((one) => !before.has(one));
     sheet.disabled = true;
     try {
       globalThis.getComputedStyle(element).getPropertyValue("caret-color");
-      for (const one of caretTransitions()) one.finish();
+      for (const one of started()) finishQuietly.call(one);
       return shows(element);
     } finally {
-      for (const one of caretTransitions()) one.cancel();
+      for (const one of started()) one.cancel();
       sheet.disabled = false;
       // Style is flushed with the sheet on again, so a transition back to transparent starts and is cancelled now.
       globalThis.getComputedStyle(element).getPropertyValue("caret-color");
-      for (const one of caretTransitions()) one.cancel();
+      for (const one of started()) one.cancel();
     }
   };
+  const readOf = (element) => {
+    const sheet = globalThis.__wtCaret?.sheet;
+    return sheet === undefined ? shows(element) : readWithoutSheet(sheet, element);
+  };
   /**
-   * Whether the focused field blinks a caret as the page itself styles it. The rig's own sheet hides every caret, so
-   * the read switches it off, reads the computed caret colour, and switches it on again, all in one synchronous run:
-   * no frame renders in between, so no pixel moves. Computed style holds what the cascade, animations, `:has`,
-   * `:checked` and the rest give, so nothing is inferred from what changed since.
+   * Whether the focused field blinks a caret as the page itself styles it. A caret-color transition or animation of the
+   * page's own that passes through a visible colour counts, all the while it runs. Otherwise the rig's own sheet, which
+   * hides the caret except where a running page transition outranks it, is switched off, the computed caret colour
+   * is read, and the sheet is switched on again, all in
+   * one synchronous run: no frame renders in between, so no pixel moves. Computed style holds what the cascade,
+   * `:has`, `:checked` and the rest give, so nothing is inferred from what changed since.
    */
   const caret = () => {
     const element = deepest(globalThis.document.activeElement);
-    const sheet = globalThis.__wtCaret?.sheet;
     if (!textual(element)) return { element, blinks: false };
-    return {
-      element,
-      blinks: sheet === undefined ? shows(element) : readWithoutSheet(sheet, element),
-    };
+    if (fades(element)) return { element, blinks: true };
+    return { element, blinks: readOf(element) };
   };
   installDraws();
   installAnimations();

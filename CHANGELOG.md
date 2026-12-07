@@ -17,8 +17,12 @@ All notable changes to this project are listed here. The protocol version and th
   its `loadeddata`, `seeked`, `timeupdate`, `playing` or `play` event, in the step it was first seen or the one before. A
   change with none, such as an overlay appearing over a canvas, is judged as a page region is. A canvas that draws after
   the second step is not-evaluated, whether or not its pixels differ.
-- A focused text field now counts as blinking a caret when its computed caret colour is not transparent, read at each
-  sample with the rig's own caret sheet switched off for that one synchronous read. A caret that appeared during the
+- A focused text field now counts as blinking a caret while a caret-color transition or animation of the page's own
+  runs on it or on an ancestor and passes through a colour that can be seen (a page fading a red caret to transparent
+  counts for as long as it runs, and such a transition outranks the rig's sheet, so its pixels move as well), and
+  otherwise when its computed caret colour can be seen, read at each sample with the rig's own caret sheet switched
+  off for that one synchronous read. The rig finishes and cancels only a transition its own switching started, never
+  one the page had running. A caret that appeared during the
   window by any CSS route (an inline style, a class, a sibling's class, `:has`, `:checked`, `:placeholder-shown`, a
   Web Animations caret-color, a focus or a style sheet) used to pass and is now not-evaluated.
 - A named limit of the canvas rule: any draw counted on the canvas in the step is its own activity, so a one-time CSS
