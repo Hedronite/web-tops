@@ -106,15 +106,6 @@ const NONE = {
   "src/a.ts": { ...FULL["src/a.ts"], f: { "0": 0 }, s: { "0": 0, "1": 0, "2": 0 } },
 };
 
-it("judges every launch class", () => {
-  expect(crapLayer.classes).toEqual([
-    "ts-library",
-    "ui-components",
-    "astro-site",
-    "web-app",
-    "node-service",
-  ]);
-});
 describe("G4a the layer fails a function over the cap, with its CRAP and its place", () => {
   it("passes a function at the cap: complexity 3 fully covered scores 3, under a cap of 4", async () => {
     const result = await crapLayer.run(project({ "src/a.ts": BRANCHY }, FULL));

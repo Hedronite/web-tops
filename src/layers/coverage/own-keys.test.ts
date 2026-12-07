@@ -46,3 +46,17 @@ describe("functions reported out of source order", () => {
     expect(functionCoverage({ "a.ts": entry }).map((row) => row.line)).toEqual([1, 5]);
   });
 });
+describe("functions on one line, reported out of column order", () => {
+  it("come back in column order", () => {
+    const entry = {
+      fnMap: {
+        0: { name: "right", loc: { start: { line: 4, column: 20 }, end: { line: 4, column: 30 } } },
+        1: { name: "left", loc: { start: { line: 4, column: 2 }, end: { line: 4, column: 10 } } },
+      },
+      f: { 0: 1, 1: 1 },
+      statementMap: {},
+      s: {},
+    };
+    expect(functionCoverage({ "b.ts": entry }).map((row) => row.column)).toEqual([2, 20]);
+  });
+});
