@@ -77,6 +77,10 @@ describe("G7a snapEntries widens a range to its scored unit", () => {
     expect(snap(["src/a.ts:3-3"], last)).toEqual(["src/a.ts:2-4"]);
   });
 
+  it("keeps out a range past the last line when the file ends on a function", () => {
+    const last = "const x = 1;\nexport function f() {\n  return x;\n}";
+    expect(snap(["src/a.ts:1-1"], last)).toEqual(["src/a.ts:1-1"]);
+  });
   it("leaves a file with no module line to its units", () => {
     const only = "export function a(): number {\n  return 1;\n}";
     expect(snap(["src/a.ts:2-2"], only)).toEqual(["src/a.ts:1-3"]);
@@ -95,6 +99,8 @@ describe("G7a snapEntries widens a range to its scored unit", () => {
     expect(snap(["src/a.ts:2-2"], "export function (\n")).toEqual(["src/a.ts:2-2"]);
     expect(snap(["src/a.ts"])).toEqual(["src/a.ts"]);
     expect(snap(["not an entry"])).toEqual(["not an entry"]);
+    expect(snap(["src/a.ts:2-2x"])).toEqual(["src/a.ts:2-2x"]);
+    expect(snap(["\nsrc/a.ts:2-2"])).toEqual(["\nsrc/a.ts:2-2"]);
   });
 
   it("gives nothing for no entries", () => {

@@ -239,3 +239,62 @@ survivors:
     reason: The branch runs only when b !== y, so b > y and b >= y give the same
       answer.
     owner: web-platform
+  - file: src/layers/coverage/glob.ts
+    function: src/layers/coverage/glob.ts::closing
+    mutator: AssignmentOperator
+    original: "depth += weight(char, open, close)"
+    replacement: "depth -= weight(char, open, close)"
+    occurrence: 1
+    reason: depth starts at 0, every step adds one of -1, 0 or 1, and the only
+      read is depth === 0 to return the closing index. Negating each step gives
+      -depth at every index, so -depth is 0 at exactly the indices where depth
+      is 0; the returned index, and the -1 for an unclosed bracket, are the same
+      for every input.
+    owner: web-platform
+  - file: src/complexity/analyze.ts
+    function: src/complexity/analyze.ts::innermostOf
+    mutator: EqualityOperator
+    original: "lengthOf(found) < lengthOf(best)"
+    replacement: "lengthOf(found) <= lengthOf(best)"
+    occurrence: 1
+    reason: A tie needs two different records of equal length that both contain
+      one offset. Containing spans from analyzeFile are strictly nested, so they
+      have different starts and different ends and different lengths; identical
+      spans are the same record. The equality arm is unreachable, and the two
+      comparisons take the same branch for every record set the function is
+      given by analyzeFile.
+    owner: web-platform
+  - file: src/complexity/analyze.ts
+    function: src/complexity/analyze.ts::walkTemplate
+    mutator: ArrayDeclaration
+    original: "[]"
+    replacement: '["Stryker was here"]'
+    occurrence: 1
+    reason: The seed chain is read only when a function opens a unit, and walk.ts
+      returns at once for a template scope (its template branch), so no unit is
+      ever named from it; the probe shows a template's records are its module
+      alone for every template tried, seeded or not.
+    owner: web-platform
+  - file: src/complexity/names.ts
+    function: src/complexity/names.ts::isNode
+    mutator: ConditionalExpression
+    original: 'typeof Reflect.get(value, "kind") === "number"'
+    replacement: "true"
+    occurrence: 1
+    reason: isNode narrows the unknown a Reflect.get returns to a syntax node
+      without a cast. Every parent the walk gives it is either undefined (caught
+      by value !== null? no, by typeof value === "object") — a syntax node always
+      carries a numeric kind, and a plain object that is not a node never reaches
+      this guard, so the kind test can never turn a node away.
+    owner: web-platform
+  - file: src/layers/coverage/glob.ts
+    function: src/layers/coverage/glob.ts::splitTop
+    mutator: AssignmentOperator
+    original: 'depth += weight(char, "{", "}") + weight(char, "(", ")")'
+    replacement: 'depth -= weight(char, "{", "}") + weight(char, "(", ")")'
+    occurrence: 1
+    reason: depth starts at 0, every step adds one of -2, -1, 0, 1 or 2, and the
+      only read is depth === 0 to split a comma. Negating every step gives -depth
+      at every index, so -depth is 0 at exactly the indices where depth is 0; the
+      same commas split and the same parts come out, for every text splitTop reads.
+    owner: web-platform

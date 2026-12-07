@@ -296,6 +296,42 @@ describe("a location that is not in the file is refused", () => {
     expect(() => keys("src/clamp.ts", CLAMP, [at(start, end)])).toThrow("src/clamp.ts");
   });
 
+  const failed = (mutants: readonly Mutant[]): SurvivorKeyError | undefined => {
+    try {
+      keys("src/clamp.ts", CLAMP, mutants);
+      return undefined;
+    } catch (error) {
+      if (error instanceof SurvivorKeyError) return error;
+      throw error;
+    }
+  };
+  it("words each refusal, and names the class of the error", () => {
+    const outside = failed([at({ line: 1, column: 500 }, { line: 1, column: 501 })]);
+    expect(outside?.name).toBe("SurvivorKeyError");
+    expect(outside?.message).toBe("src/clamp.ts: a mutant location 1:500 is not in the file");
+    const backwards = failed([at({ line: 2, column: 5 }, { line: 2, column: 3 })]);
+    expect(backwards?.message).toBe("src/clamp.ts: mutant 0 ends before it starts");
+  });
+  it("takes an empty range at the very start, and a column at the line's end", () => {
+    const found = keys("src/clamp.ts", CLAMP, [at({ line: 1, column: 1 }, { line: 1, column: 1 })]);
+    expect(found[0]?.original).toBe("");
+    const text = "a";
+    expect(
+      keys("x.ts", text, [at({ line: 1, column: 2 }, { line: 1, column: 2 })])[0]?.original,
+    ).toBe("");
+    expect(() => keys("x.ts", text, [at({ line: 1, column: 3 }, { line: 1, column: 3 })])).toThrow(
+      SurvivorKeyError,
+    );
+  });
+  it("counts occurrences in source order whatever order the mutants arrive in", () => {
+    const text = ["export function f(a: number) {", "  return a < 1 && a < 1;", "}", ""].join("\n");
+    const first = mutant(text, "a < 1", "EqualityOperator", "a <= 1", 0);
+    const second = mutant(text, "a < 1", "EqualityOperator", "a <= 1", 1);
+    const reversed = keys("x.ts", text, [second, first]);
+    expect(reversed.map((key) => key.occurrence)).toEqual([2, 1]);
+    const same = keys("x.ts", text, [first, first]);
+    expect(same.map((key) => key.occurrence)).toEqual([1, 2]);
+  });
   it("keeps the original exactly as written, spaces at its edges included", () => {
     const text = "export const a = (1 < 2);";
     const found = keys("src/a.ts", text, [mutant(text, " < ", "EqualityOperator", " <= ")]);

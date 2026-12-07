@@ -34,7 +34,8 @@ function outside(units: readonly Range[], lines: number): Range[] {
     }
     next = unit.end + 1;
   }
-  return next <= lines ? [...gaps, { start: next, end: lines }] : gaps;
+  if (next > lines) return gaps;
+  return [...gaps, { start: next, end: lines }];
 }
 
 /** The scored units of a file (never `<module>`) and its module-level lines, or undefined when it cannot be read as code. */
@@ -70,7 +71,7 @@ function widen(range: Range, found: Found): Range[] {
 
 /** The ranges in line order, with those that overlap or touch joined. */
 function joined(ranges: readonly Range[]): Range[] {
-  const sorted = [...ranges].sort((a, b) => a.start - b.start || a.end - b.end);
+  const sorted = [...ranges].sort((a, b) => a.start - b.start);
   return sorted.reduce<Range[]>((done, next) => {
     const last = done.at(-1);
     return last !== undefined && next.start <= last.end + 1

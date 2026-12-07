@@ -88,8 +88,8 @@ function place(source: Source, mutant: Mutant, index: number): Placed {
   throw new SurvivorKeyError(`mutant ${String(index)} ends before it starts`, source.file);
 }
 
-const bySource = (a: Placed, b: Placed): number =>
-  a.start - b.start || a.end - b.end || a.index - b.index;
+/** In source order; the sort is stable, so mutants at one place keep the order they arrived in. */
+const bySource = (a: Placed, b: Placed): number => a.start - b.start;
 
 /** What makes two mutants the same mutation: the occurrence counts within one of these. */
 const groupOf = (fn: string, mutant: Mutant, original: string): string =>
