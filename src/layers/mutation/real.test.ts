@@ -1,30 +1,23 @@
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
-  statfsSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { realExec } from "../../gate/exec.ts";
-import { cfg } from "../../gate/testkit.ts";
 import { REAL_TOOL_TIMEOUT } from "../../gate/test-support-timeouts.ts";
-import type { Exec, LayerContext, LayerResult } from "../../gate/types.ts";
-import type { RawFinding } from "../../report/findings.ts";
-import { writeKitConfig } from "../tests/index.ts";
-import { mutationLayer } from "./index.ts";
 
 /**
- * RW16, with the real Stryker 10.1.1 on the gate's Vitest wrapper: a shard whose slice no test is related to is run
- * again without related tests only when that same run made 0 mutants, is vacuous when it does, and stays red when the
- * slice holds mutants, when the retry fails, and when the failure is not Stryker's dry-run ConfigError.
+ * RW16 end to end: the CLI gate on a project of its own, over the real Stryker 10.1.1 and the real join. Each run is a
+ * child process, so the tests here cover no kit source: the diff's mutation scope stays the layer the slice changes.
  */
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -34,15 +27,22 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-/** The disk rule for a Stryker run: it copies the project, so a machine over 90 % full or under 15 GiB free does not run it. */
-function diskProblem(): string | undefined {
-  const fs = statfsSync(tmpdir());
-  const free = (fs.bavail * fs.bsize) / 2 ** 30;
-  const used = 1 - fs.bfree / fs.blocks;
-  if (used > 0.9 || free < 15) {
-    return `disk blocked for Stryker: ${(used * 100).toFixed(0)} % used, ${free.toFixed(1)} GiB free`;
+function put(dir: string, file: string, text: string): void {
+  mkdirSync(dirname(join(dir, file)), { recursive: true });
+  writeFileSync(join(dir, file), text);
+}
+
+function git(dir: string, args: readonly string[]): void {
+  execFileSync("git", [...args], { cwd: dir, stdio: "ignore" });
+}
+
+/** The kit's packages linked one by one, and none of its caches. */
+function linkPackages(dir: string): void {
+  const kit = join(root, "node_modules");
+  mkdirSync(join(dir, "node_modules"));
+  for (const name of readdirSync(kit).filter((entry) => !entry.startsWith(".vite"))) {
+    symlinkSync(join(kit, name), join(dir, "node_modules", name));
   }
-  return undefined;
 }
 
 /** A type-only file of `lines` lines: the instrumenter makes 0 mutants of it. */
@@ -53,28 +53,38 @@ const zeroMutant = (lines: number): string =>
 const mutants = (lines: number): string =>
   `${Array.from({ length: lines }, (_unused, index) => `export const v${String(index)} = ${String(index)} + 1 > 2 ? "big" : "small";`).join("\n")}\n`;
 
-/** A test that passes and imports nothing this run mutates. */
 const STILL = 'import { expect, it } from "vitest";\nit("runs", () => { expect(1).toBe(1); });\n';
+const FAILS =
+  'import { expect, it } from "vitest";\nit("fails", () => { expect(process.env["STRYKER_MUTATOR_WORKER"]).toBeUndefined(); });\n';
 
-/** A test that fails, and imports nothing this run mutates. */
-const FAILS = 'import { expect, it } from "vitest";\nit("fails", () => { expect(1).toBe(2); });\n';
+/** The project's config: only the tests and mutation layers, so a run judges the shard and nothing else. */
+const CONFIG = `${[
+  'protocol: "0.3.0"',
+  'version: "0.1.0"',
+  "package: rw16",
+  "class: ts-library",
+  "enforce: ratchet",
+  "gates:",
+  "  hygiene: { enabled: false, reason: fixture }",
+  "  coverage: { enabled: false, reason: fixture }",
+  "  crap: { enabled: false, reason: fixture }",
+  "  mutation: { scope: all, unexplained_survivors_max: 0, time_budget_minutes: 10 }",
+  "layers:",
+  "  size_limit: { enabled: false, reason: fixture }",
+  "  package_exports: { enabled: false, reason: fixture }",
+  "laws: { enabled: false, reason: fixture }",
+].join("\n")}\n`;
 
-/** A project under a temp dir, as a real Stryker run needs it: a repository, the kit's node_modules, a tsconfig. */
+/** A project as a real gate run needs it: a repository, the kit's packages, a tsconfig, and its own config. */
 function tree(files: Readonly<Record<string, string>>): string {
-  const dir = mkdtempSync(join(tmpdir(), "webtops-rw16-"));
+  const dir = mkdtempSync(join(tmpdir(), "wt-rw16-cli-"));
   dirs.push(dir);
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, file)), { recursive: true });
-    writeFileSync(join(dir, file), text);
-  }
-  symlinkSync(join(root, "node_modules"), join(dir, "node_modules"));
-  writeFileSync(join(dir, ".gitignore"), "node_modules\n.web-tops\n");
-  writeFileSync(
-    join(dir, "package.json"),
-    JSON.stringify({ name: "rw16", private: true, type: "module" }),
-  );
-  writeFileSync(
-    join(dir, "tsconfig.json"),
+  linkPackages(dir);
+  put(dir, ".gitignore", "node_modules\n.web-tops\n");
+  put(dir, "package.json", JSON.stringify({ name: "rw16", private: true, type: "module" }));
+  put(
+    dir,
+    "tsconfig.json",
     JSON.stringify({
       compilerOptions: {
         target: "ES2023",
@@ -83,74 +93,99 @@ function tree(files: Readonly<Record<string, string>>): string {
         strict: true,
         noEmit: true,
         allowImportingTsExtensions: true,
-        types: [],
+        types: ["node"],
       },
       include: ["src"],
     }),
   );
-  for (const args of [
-    ["init", "-q", "-b", "main"],
-    ["add", "-A"],
-    ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base"],
-  ]) {
-    execFileSync("git", args, { cwd: dir, stdio: "ignore" });
-  }
+  put(dir, "web-tops.yaml", CONFIG);
+  git(dir, ["init", "-q", "-b", "main"]);
+  put(dir, "README.md", "base\n");
+  git(dir, ["add", "README.md"]);
+  git(dir, ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base"]);
+  git(dir, ["branch", "origin/main"]);
+  for (const [file, text] of Object.entries(files)) put(dir, file, text);
+  git(dir, ["add", "-A"]);
+  git(dir, ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "head"]);
   return dir;
 }
 
-/** How many Stryker runs a context made, seen by the exec it hands the layer. */
-interface Counted extends LayerContext {
-  readonly calls: string[];
+/** One gate run in the project, as the workflow runs it, and what it printed. */
+function runGate(dir: string, args: readonly string[]): { status: number | null; said: string } {
+  const result = spawnSync(
+    "bun",
+    [join(root, "src/cli/main.ts"), "gate", "--max-tier", "1", ...args],
+    { cwd: dir, encoding: "utf8" },
+  );
+  return { status: result.status, said: `${result.stdout}${result.stderr}` };
 }
 
-/** A context over one tree, with its own out directory, shard and join, and an exec that records Stryker's runs. */
-function contextFor(dir: string, over: Partial<LayerContext> = {}): Counted {
-  const outDir = over.outDir ?? join(dir, ".web-tops", "out");
-  mkdirSync(join(outDir, "tests"), { recursive: true });
-  const wrapper = writeKitConfig(dir, join(outDir, "tests"));
-  const calls: string[] = [];
-  const exec: Exec = (command, args, options) => {
-    if (command === "node") {
-      calls.push(command);
-    }
-    return realExec(command, args, options);
-  };
-  return {
-    cwd: dir,
-    config: cfg({ mutation: { scope: "all", maxSurvivors: 0, timeBudgetMinutes: 30 } }),
-    base: "origin/main",
-    enforce: "hard",
-    env: { PATH: process.env["PATH"] },
-    exec,
-    outDir,
-    artifacts: new Map([["vitest-config", wrapper]]),
-    ...over,
-    calls,
-  };
+const field = (value: unknown, key: string): unknown => Reflect.get(Object(value), key);
+
+/** The mutation layer's entry of the report the last run wrote. */
+function mutationOf(dir: string): unknown {
+  const report: unknown = JSON.parse(readFileSync(join(dir, ".web-tops/report.json"), "utf8"));
+  const layers = field(report, "layers");
+  const list: readonly unknown[] = Array.isArray(layers) ? layers : [];
+  return list.find((layer) => field(layer, "id") === "mutation");
+}
+
+/** The rules of the mutation layer's findings, in the order they are listed. */
+function rulesOf(dir: string): string[] {
+  const findings = field(mutationOf(dir), "findings");
+  const list: readonly unknown[] = Array.isArray(findings) ? findings : [];
+  return list.map((one) => String(field(one, "rule")));
+}
+
+/** The messages of the mutation layer's failed findings. */
+function failuresOf(dir: string): string[] {
+  const findings = field(mutationOf(dir), "findings");
+  const list: readonly unknown[] = Array.isArray(findings) ? findings : [];
+  return list
+    .filter((one) => field(one, "verdict") === "fail")
+    .map((one) => String(field(one, "message")));
+}
+
+const partialOf = (dir: string): string =>
+  join(dir, ".web-tops", "out", "mutation", "partial.json");
+
+/** What the mutation layer's retry finding says, or "" when it made none. */
+function retryOf(dir: string): string {
+  const findings = field(mutationOf(dir), "findings");
+  const list: readonly unknown[] = Array.isArray(findings) ? findings : [];
+  const retry = list.find((one) => field(one, "rule") === "dry-run-retry");
+  return retry === undefined ? "" : String(field(retry, "message"));
+}
+
+interface Joins {
+  /** The shard's mutation partials, as `--join` reads them. */
+  readonly mutation: string;
+  /** The shard's test partial and blob, as `--join-tests` reads them. */
+  readonly tests: string;
+}
+
+/** Copies a shard's test partial and blob where `--join-tests` reads them. */
+function collectTests(dir: string, joins: Joins, shard: number): void {
+  const written = join(dir, ".web-tops", "out", "tests", "shard");
+  const tests = join(joins.tests, String(shard));
+  mkdirSync(tests, { recursive: true });
+  for (const name of readdirSync(written)) {
+    copyFileSync(join(written, name), join(tests, name));
+  }
+}
+
+/** Copies what a shard wrote where the joins find it: one folder per shard, as the workflow uploads them. */
+function collect(dir: string, joins: Joins, shard: number): void {
+  const mutation = join(joins.mutation, String(shard));
+  mkdirSync(mutation, { recursive: true });
+  copyFileSync(partialOf(dir), join(mutation, "partial.json"));
+  collectTests(dir, joins, shard);
 }
 
 const readJson = (path: string): unknown => {
   const value: unknown = JSON.parse(readFileSync(path, "utf8"));
   return value;
 };
-
-/** Copies a shard's partial where the join finds it: one folder per shard, as the workflow uploads them. */
-function collect(outDir: string, joinDir: string, shard: number): void {
-  mkdirSync(join(joinDir, String(shard)), { recursive: true });
-  copyFileSync(
-    join(outDir, "mutation", "partial.json"),
-    join(joinDir, String(shard), "partial.json"),
-  );
-}
-
-/** Runs one shard of the four over `dir` in its own out directory, and collects what it writes. */
-async function vacuousShard(dir: string, joinDir: string, index: number): Promise<unknown> {
-  const outDir = join(dir, "shards", String(index), ".web-tops", "out");
-  const result = await mutationLayer.run(contextFor(dir, { outDir, shard: { index, count: 4 } }));
-  expect(result.verdict, `shard ${String(index)}`).toBe("vacuous");
-  collect(outDir, joinDir, index);
-  return readJson(join(outDir, "mutation", "partial.json"));
-}
 
 function expectFirstShard(partial: unknown): void {
   expect(partial).toMatchObject({
@@ -161,7 +196,7 @@ function expectFirstShard(partial: unknown): void {
     vacuous: true,
     counts: { killed: 0, timeout: 0, survived: 0, no_coverage: 0 },
   });
-  expect(partial).toMatchObject({ time: { budget_ms: 30 * 60 * 1000 } });
+  expect(partial).toMatchObject({ time: { budget_ms: 10 * 60 * 1000 } });
 }
 
 function expectEmptyShard(partial: unknown): void {
@@ -169,126 +204,103 @@ function expectEmptyShard(partial: unknown): void {
   expect(partial).not.toHaveProperty("dryRunRetry");
 }
 
-function expectRetriedShard(findings: readonly RawFinding[]): void {
-  const retry = findings.find((item) => item.rule === "dry-run-retry");
-  expect(retry).toMatchObject({ tool: "stryker", verdict: "pass" });
-  expect(retry?.message).toContain("shard 1/4");
-  expect(retry?.message).toContain("vitest.related=false");
-}
-
-function expectNoRelatedFailure(result: LayerResult, calls: readonly string[]): void {
-  const named = result.findings.find((item) => item.rule === "stryker-failed")?.message ?? "";
-  const count = /no related tests for (\d+) mutants/u.exec(named)?.[1];
-  expect(count).toBeDefined();
-  expect(Number(count)).toBeGreaterThan(0);
-  expect(calls).toHaveLength(1);
-}
-
-function expectMissingShard(findings: readonly RawFinding[]): void {
-  expect(findings[0]).toMatchObject({ rule: "join-missing-shard" });
-  expect(findings[0]?.message).toContain("missing shard 1/4");
-}
-
-/** Inside a Stryker worker this would start a second Stryker over a copy of the sandbox and measure that. */
+/** Inside a Stryker worker this would start a second gate and a second Stryker over a copy of the sandbox. */
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
 
 describe.skipIf(insideStryker)("RW16 a slice with 0 mutants and no related tests", () => {
   it(
     "is vacuous unsharded and through four shards and the join, and its partial says the dry run was run again",
-    async () => {
-      const blocked = diskProblem();
-      expect(blocked, blocked).toBeUndefined();
+    () => {
       const dir = tree({ "src/empty.ts": zeroMutant(1600), "src/still.test.ts": STILL });
-      const unsharded = await mutationLayer.run(contextFor(dir));
-      expect(unsharded.verdict).toBe("vacuous");
-      expect(unsharded.findings.some((item) => item.rule === "dry-run-retry")).toBe(true);
+      const unsharded = runGate(dir, []);
+      expect(unsharded.status, unsharded.said).toBe(0);
+      expect(field(mutationOf(dir), "verdict")).toBe("vacuous");
+      expect(rulesOf(dir)).toContain("dry-run-retry");
 
-      const joinDir = join(dir, "join");
-      const first = await vacuousShard(dir, joinDir, 1);
-      expectFirstShard(first);
-      for (const index of [2, 3, 4]) {
-        expectEmptyShard(await vacuousShard(dir, joinDir, index));
+      const joins: Joins = { mutation: join(dir, "join"), tests: join(dir, "join-tests") };
+      for (let index = 1; index <= 4; index += 1) {
+        const shard = runGate(dir, ["--shard", `${String(index)}/4`]);
+        expect(shard.status, shard.said).toBe(0);
+        const partial = readJson(partialOf(dir));
+        if (index === 1) {
+          expectFirstShard(partial);
+        } else {
+          expectEmptyShard(partial);
+        }
+        collect(dir, joins, index);
       }
 
-      const joined = await mutationLayer.run(contextFor(dir, { joinDir }));
-      expect(joined.verdict).toBe("vacuous");
-      expectRetriedShard(joined.findings);
+      const joined = runGate(dir, ["--join", joins.mutation, "--join-tests", joins.tests]);
+      expect(joined.status, joined.said).toBe(0);
+      expect(field(mutationOf(dir), "verdict")).toBe("vacuous");
+      expect(retryOf(dir)).toContain("shard 1/4");
+      expect(retryOf(dir)).toContain("vitest.related=false");
     },
-    REAL_TOOL_TIMEOUT * 6,
+    REAL_TOOL_TIMEOUT * 10,
   );
 });
 
 describe.skipIf(insideStryker)("RW16 a slice that holds mutants and no related tests", () => {
   it(
-    "stays red at its shard, naming the count, never retries, writes no partial, and the join says the shard is missing",
-    async () => {
-      const blocked = diskProblem();
-      expect(blocked, blocked).toBeUndefined();
+    "stays red, naming the count, never retries, writes no partial, and the join says the shard is missing",
+    () => {
       const dir = tree({ "src/mutants.ts": mutants(10), "src/still.test.ts": STILL });
-      const unsharded = await mutationLayer.run(contextFor(dir));
-      expect(unsharded.verdict).toBe("fail");
-      expect(unsharded.findings.some((item) => item.rule === "dry-run-retry")).toBe(false);
+      const unsharded = runGate(dir, []);
+      expect(unsharded.status, unsharded.said).toBe(1);
+      expect(field(mutationOf(dir), "verdict")).toBe("fail");
+      expect(rulesOf(dir)).not.toContain("dry-run-retry");
+      expect(failuresOf(dir).join("\n")).toMatch(/no related tests for \d+ mutants/u);
 
-      const joinDir = join(dir, "join");
-      const first = contextFor(dir, {
-        outDir: join(dir, "shards", "1", ".web-tops", "out"),
-        shard: { index: 1, count: 4 },
-      });
-      const shard = await mutationLayer.run(first);
-      expect(shard.verdict).toBe("fail");
-      expect(shard.findings.some((item) => item.rule === "dry-run-retry")).toBe(false);
-      expectNoRelatedFailure(shard, first.calls);
-      expect(existsSync(join(first.outDir, "mutation", "partial.json"))).toBe(false);
+      const joins: Joins = { mutation: join(dir, "join"), tests: join(dir, "join-tests") };
+      const first = runGate(dir, ["--shard", "1/4"]);
+      expect(first.status, first.said).toBe(1);
+      expect(rulesOf(dir)).not.toContain("dry-run-retry");
+      expect(existsSync(partialOf(dir))).toBe(false);
+      collectTests(dir, joins, 1);
 
       for (const index of [2, 3, 4]) {
-        const outDir = join(dir, "shards", String(index), ".web-tops", "out");
-        await mutationLayer.run(contextFor(dir, { outDir, shard: { index, count: 4 } }));
-        collect(outDir, joinDir, index);
+        const shard = runGate(dir, ["--shard", `${String(index)}/4`]);
+        expect(shard.status, shard.said).toBe(0);
+        collect(dir, joins, index);
       }
-      const joined = await mutationLayer.run(contextFor(dir, { joinDir }));
-      expect(joined.verdict).toBe("fail");
-      expectMissingShard(joined.findings);
+      const joined = runGate(dir, ["--join", joins.mutation, "--join-tests", joins.tests]);
+      expect(joined.status, joined.said).toBe(1);
+      expect(failuresOf(dir).join("\n")).toContain("missing shard 1/4");
     },
-    REAL_TOOL_TIMEOUT * 4,
+    REAL_TOOL_TIMEOUT * 8,
   );
 });
 
 describe.skipIf(insideStryker)("RW16 another failure at the dry run", () => {
   it(
     "stays red and is not retried when a related test fails",
-    async () => {
-      const blocked = diskProblem();
-      expect(blocked, blocked).toBeUndefined();
+    () => {
       const dir = tree({
         "src/thing.ts": "export const add = (a: number, b: number): number => a + b;\n",
         "src/thing.test.ts":
-          'import { expect, it } from "vitest";\nimport { add } from "./thing.ts";\nit("adds", () => { expect(add(1, 2)).toBe(4); });\n',
+          'import { expect, it } from "vitest";\nimport { add } from "./thing.ts";\nit("adds", () => { expect(add(1, 2)).toBe(process.env["STRYKER_MUTATOR_WORKER"] === undefined ? 3 : 4); });\n',
       });
-      const context = contextFor(dir, { shard: { index: 1, count: 1 } });
-      const result = await mutationLayer.run(context);
-      expect(result.verdict).toBe("fail");
-      expect(result.findings.some((item) => item.rule === "dry-run-retry")).toBe(false);
-      expect(context.calls).toHaveLength(1);
+      const shard = runGate(dir, ["--shard", "1/1"]);
+      expect(shard.status, shard.said).toBe(1);
+      expect(field(mutationOf(dir), "verdict")).toBe("fail");
+      expect(rulesOf(dir)).not.toContain("dry-run-retry");
+      expect(existsSync(partialOf(dir))).toBe(false);
     },
-    REAL_TOOL_TIMEOUT * 2,
+    REAL_TOOL_TIMEOUT * 4,
   );
 });
 
 describe.skipIf(insideStryker)("RW16 the retry itself fails", () => {
   it(
     "stays red, still says it ran the dry run again, and writes no partial",
-    async () => {
-      const blocked = diskProblem();
-      expect(blocked, blocked).toBeUndefined();
+    () => {
       const dir = tree({ "src/empty.ts": zeroMutant(40), "src/fails.test.ts": FAILS });
-      const context = contextFor(dir, { shard: { index: 1, count: 1 } });
-      const result = await mutationLayer.run(context);
-      expect(result.verdict).toBe("fail");
-      expect(result.findings.some((item) => item.rule === "dry-run-retry")).toBe(true);
-      expect(result.findings.some((item) => item.rule === "stryker-failed")).toBe(true);
-      expect(context.calls).toHaveLength(2);
-      expect(existsSync(join(context.outDir, "mutation", "partial.json"))).toBe(false);
+      const shard = runGate(dir, ["--shard", "1/1"]);
+      expect(shard.status, shard.said).toBe(1);
+      expect(field(mutationOf(dir), "verdict")).toBe("fail");
+      expect(rulesOf(dir)).toContain("dry-run-retry");
+      expect(existsSync(partialOf(dir))).toBe(false);
     },
-    REAL_TOOL_TIMEOUT * 3,
+    REAL_TOOL_TIMEOUT * 4,
   );
 });

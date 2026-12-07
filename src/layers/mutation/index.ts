@@ -47,8 +47,7 @@ function typescriptOf(cwd: string): { readonly ts: Ts } | { readonly finding: Ra
   try {
     return { ts: loadTypeScript(cwd) };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "typescript could not be loaded";
-    return { finding: failFinding("webtops", "typescript-missing", message) };
+    return { finding: failFinding("webtops", "typescript-missing", String(error)) };
   }
 }
 
