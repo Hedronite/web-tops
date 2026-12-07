@@ -120,7 +120,7 @@ const without = (
 
 function listSets(scope: string, config: Record<string, unknown>): ToolSet[] {
   return listKeys().flatMap(([key, loosens]) =>
-    key in config
+    Object.hasOwn(config, key)
       ? [{ name: `${scope}${key}`, loosens, entries: listOf(ownValue(config, key)) }]
       : [],
   );
