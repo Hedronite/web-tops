@@ -256,6 +256,28 @@ describe("G7a a mutant that is not one is an error", () => {
       readMutation({ ts, report: { files: { "src/a.ts": { mutants: 3 } } }, text: () => TEXT }),
     ).toThrow(/src\/a\.ts has no mutants/u);
   });
+
+  it("words each refusal of its reader", () => {
+    const message = (report: unknown): string => {
+      try {
+        readMutation({ ts, report, text: () => TEXT });
+        return "";
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    };
+    for (const [report, words] of [
+      [
+        mutant({ location: { start: { line: 2 }, end: at(2, 15) } }),
+        "a mutant has no line and column",
+      ],
+      [mutant({ location: 3 }), "a mutant's location is not an object"],
+      [mutant({ mutatorName: undefined }), "a mutant has no mutatorName"],
+      [{ files: { "src/a.ts": { mutants: [3] } } }, "a mutant is not an object"],
+    ] as const) {
+      expect(message(report)).toBe(`the mutation report is not Stryker's: ${words}`);
+    }
+  });
 });
 
 describe("G7a a report that cannot be read is an error, not an empty pass", () => {

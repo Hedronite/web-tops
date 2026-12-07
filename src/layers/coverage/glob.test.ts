@@ -57,3 +57,27 @@ describe("G4c glob: the subset the coverage scope reads", () => {
     expect(matchesGlob("src/x(a.ts", "src/?(a.ts")).toBe(true);
   });
 });
+
+describe("G4c glob: nesting, and a path it does not name", () => {
+  it.each([
+    ["{a,b{c,d}}", "a", true],
+    ["{a,b{c,d}}", "bc", true],
+    ["{a,b{c,d}}", "bd", true],
+    ["{a,b{c,d}}", "bx", false],
+    ["{a,(b,c)d}", "a", true],
+    ["{a,(b,c)d}", "(b,c)d", true],
+    ["{a,(b,c)d}", "bd", false],
+    ["?(a|b)", "a", true],
+    ["?(a|b)", "b", true],
+    ["?(a|b)", "ab", false],
+    ["**/*.{test,spec}.?(c|m)[jt]s?(x)", "src/a.test.cjs", true],
+  ])("%s on %s is %s", (glob, path, expected) => {
+    expect(matchesGlob(path, glob)).toBe(expected);
+  });
+  it("does not name a path the glob never wrote", () => {
+    expect(matchesGlob("Stryker was here", "{a,b}")).toBe(false);
+  });
+  it("reads one code point for `?`, not one UTF-16 unit", () => {
+    expect(matchesGlob("😀", "?")).toBe(true);
+  });
+});

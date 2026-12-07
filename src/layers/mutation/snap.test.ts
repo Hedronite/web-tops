@@ -95,6 +95,8 @@ describe("G7a snapEntries widens a range to its scored unit", () => {
     expect(snap(["src/a.ts:2-2"], "export function (\n")).toEqual(["src/a.ts:2-2"]);
     expect(snap(["src/a.ts"])).toEqual(["src/a.ts"]);
     expect(snap(["not an entry"])).toEqual(["not an entry"]);
+    expect(snap(["src/a.ts:2-2x"])).toEqual(["src/a.ts:2-2x"]);
+    expect(snap(["\nsrc/a.ts:2-2"])).toEqual(["\nsrc/a.ts:2-2"]);
   });
 
   it("gives nothing for no entries", () => {

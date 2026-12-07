@@ -21,6 +21,10 @@ describe("extensions", () => {
     expect(own("a.jsx", "export const f = (a) => <b>{a ? 1 : 2}</b>;", "f")).toBe(2);
   });
 
+  it("words the extension it cannot count", () => {
+    expect(() => analyze("a.py", "x")).toThrow("cannot count a .py file");
+    expect(() => analyze("Makefile", "x")).toThrow("cannot count a file with no extension");
+  });
   it("is case-insensitive about the extension", () => {
     expect(own("A.TS", "export function f(a) { return a ? 1 : 2; }", "f")).toBe(2);
   });
@@ -104,6 +108,80 @@ describe("a TypeScript that does not know a kind the spec counts", () => {
   });
 });
 
+describe("a TypeScript that hides what it parsed", () => {
+  const diagnosed = (entries: readonly unknown[]): typeof ts =>
+    new Proxy(ts, {
+      get(target, prop, receiver): unknown {
+        if (prop !== "createSourceFile") return Reflect.get(target, prop, receiver);
+        return (...args: Parameters<typeof ts.createSourceFile>) => {
+          const sf = ts.createSourceFile(...args);
+          Object.defineProperty(sf, "parseDiagnostics", { value: entries, configurable: true });
+          return sf;
+        };
+      },
+    });
+  const chain: Parameters<typeof ts.flattenDiagnosticMessageText>[0] = {
+    messageText: "a",
+    category: ts.DiagnosticCategory.Error,
+    code: 1,
+    next: [{ messageText: "b", category: ts.DiagnosticCategory.Error, code: 1 }],
+  };
+  it("words a TypeScript that does not report parse errors", () => {
+    const blind = new Proxy(ts, {
+      get(target, prop, receiver): unknown {
+        if (prop !== "createSourceFile") return Reflect.get(target, prop, receiver);
+        return () => ({ fileName: "a.ts", parseDiagnostics: undefined });
+      },
+    });
+    expect(() => analyzeFile(blind, "a.ts", "x", { nullishDiscount: true })).toThrow(
+      `the TypeScript passed in (${ts.version}) does not report parse errors`,
+    );
+  });
+  const refusedFor = (entries: readonly unknown[]): unknown => {
+    try {
+      analyzeFile(diagnosed(entries), "a.ts", "const a = 1;");
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  };
+  const noDiagnostics = (entries: readonly unknown[]): void => {
+    expect(analyzeFile(diagnosed(entries), "a.ts", "const a = 1;").diagnostics).toEqual([]);
+  };
+  const asRefusal = (error: unknown): ComplexityError | undefined =>
+    error instanceof ComplexityError ? error : undefined;
+  it("reads only a diagnostic with a numeric start, and flattens its chain with a space", () => {
+    const refused = asRefusal(refusedFor([{ start: 0, messageText: chain }]));
+    expect(refused?.line).toBe(1);
+    expect(refused?.column).toBe(1);
+    expect(refused?.message).toBe(`a.ts:1:1: ${ts.flattenDiagnosticMessageText(chain, " ")}`);
+    noDiagnostics([{ start: "0", messageText: "x" }]);
+    noDiagnostics([Object.assign(() => 1, { start: 0, messageText: "x" })]);
+    noDiagnostics([3]);
+  });
+});
+describe("a heritage clause", () => {
+  it("counts its expression, which is a type node that holds code", () => {
+    const own = (source: string): number | undefined => analyze("a.ts", source).records[0]?.own;
+    expect(own("class A extends (b ? C : D) {}")).toBe((own("class A extends C {}") ?? 0) + 1);
+  });
+});
+describe("the default count", () => {
+  it("discounts a nullish call, and counts it when asked to", () => {
+    const source = "export function f(a: { b?: () => number }) { return a.b?.() ?? 1; }";
+    const discounted = analyze("a.ts", source).records.find(
+      (found) => found.key === "a.ts::f",
+    )?.own;
+    const counted = analyzeFile(ts, "a.ts", source, { nullishDiscount: false }).records.find(
+      (found) => found.key === "a.ts::f",
+    )?.own;
+    expect(discounted).not.toBe(counted);
+  });
+  it("does not place an offset at a function's end inside it", () => {
+    const text = "function f() {}\nconst x = 1;";
+    expect(functionAt(analyze("a.ts", text), text.indexOf("}") + 1).scored).toBe("a.ts::<module>");
+  });
+});
 describe("functionAt", () => {
   const source = [
     "export function outer(a: number) {", // 1
