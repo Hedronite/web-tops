@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import type { ClassName } from "../config/profiles.ts";
 import type { WebTopsConfig } from "../config/types.ts";
 import {
@@ -90,7 +91,7 @@ const pageJsForClass: Partial<Record<ClassName, (budgets: BudgetsSettings) => nu
 
 function effectivePageJs(config: WebTopsConfig): number {
   const budgets = budgetsSettings(config);
-  const pick = pageJsForClass[config.class];
+  const pick = ownValue(pageJsForClass, config.class);
   return pick === undefined ? libraryPageJs(budgets) : pick(budgets);
 }
 
@@ -192,7 +193,7 @@ const classJsForClass: Partial<Record<ClassName, (config: WebTopsConfig) => numb
 };
 
 function classJsForBudgetedClass(config: WebTopsConfig): number {
-  const pick = classJsForClass[config.class];
+  const pick = ownValue(classJsForClass, config.class);
   return pick === undefined ? packageClassJs(config) : pick(config);
 }
 

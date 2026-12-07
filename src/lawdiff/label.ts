@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 /** What a GitHub API call answered: the status, and the JSON body when there was one. */
 export interface Answer {
   readonly status: number;
@@ -30,7 +31,8 @@ const mayApply = (role: string | undefined): boolean => role === "admin" || role
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const field = (value: unknown, key: string): unknown => (isRecord(value) ? value[key] : undefined);
+const field = (value: unknown, key: string): unknown =>
+  isRecord(value) ? ownValue(value, key) : undefined;
 
 const text = (value: unknown): string | undefined =>
   typeof value === "string" ? value : undefined;
