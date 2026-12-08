@@ -22,11 +22,9 @@ tools:
   - "vitest"
 disabled:
   stylelint: "not mapped for class: a TypeScript library has no CSS"
-  crap: "not turned on by `webtops init` yet; the kit has this layer"
   mutation: "not set up by `webtops init`: it installs no Stryker"
   size_limit: "not set up by `webtops init`: it installs no size-limit and sets no byte budget"
   html_validate: "not mapped for class: a TypeScript library has no HTML output"
   axe: "not mapped for class: a TypeScript library has no pages"
   rendered: "not mapped for class: a TypeScript library has no pages"
   themes: "not mapped for class: a TypeScript library has no themes"
-  laws: "not turned on by `webtops init` yet; the kit has this layer"

@@ -21,11 +21,9 @@ tools:
 disabled:
   stylelint: "not mapped for class: a service has no CSS"
   package_exports: "not mapped for class: a service publishes no package exports"
-  crap: "not turned on by `webtops init` yet; the kit has this layer"
   mutation: "not set up by `webtops init`: it installs no Stryker"
   size_limit: "not mapped for class: a service publishes no package entries"
   html_validate: "not mapped for class: a service has no HTML output"
   axe: "not mapped for class: a service has no pages"
   rendered: "not mapped for class: a service has no pages"
   themes: "not mapped for class: a service has no themes"
-  laws: "not turned on by `webtops init` yet; the kit has this layer"

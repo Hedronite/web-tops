@@ -32,8 +32,6 @@ gates:
     scope: diff
     complexity:
       nullish_discount: true
-    enabled: false
-    reason: not turned on by `webtops init` yet; the kit has this layer
   mutation:
     engine: stryker
     scope: diff
@@ -65,7 +63,5 @@ layers:
 laws:
   select: default
   ack_ledger: .web-tops/acks.yaml
-  enabled: false
-  reason: not turned on by `webtops init` yet; the kit has this layer
 report:
   path: .web-tops/report.json

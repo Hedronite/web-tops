@@ -59,27 +59,22 @@ type Why = "class" | "setup" | "held" | "deferred" | "unbuilt";
 const DISABLED: Record<Class, Record<string, Why>> = {
   "ts-library": {
     stylelint: NO_CSS,
-    crap: "held",
     mutation: "setup",
     size_limit: "setup",
     html_validate: "class",
     axe: "class",
     rendered: "class",
     themes: "class",
-    laws: "held",
   },
   "ui-components": {
-    crap: "held",
     mutation: "setup",
     size_limit: "setup",
     html_validate: "deferred",
     axe: "deferred",
     rendered: "class",
     themes: "class",
-    laws: "held",
   },
   "astro-site": {
-    crap: "held",
     mutation: "setup",
     package_exports: "class",
     size_limit: "class",
@@ -87,10 +82,8 @@ const DISABLED: Record<Class, Record<string, Why>> = {
     axe: "setup",
     rendered: "unbuilt",
     themes: "unbuilt",
-    laws: "held",
   },
   "web-app": {
-    crap: "held",
     mutation: "setup",
     package_exports: "class",
     size_limit: "class",
@@ -98,11 +91,9 @@ const DISABLED: Record<Class, Record<string, Why>> = {
     axe: "setup",
     rendered: "unbuilt",
     themes: "unbuilt",
-    laws: "held",
   },
   "node-service": {
     stylelint: NO_CSS,
-    crap: "held",
     mutation: "setup",
     package_exports: "class",
     size_limit: "class",
@@ -110,7 +101,6 @@ const DISABLED: Record<Class, Record<string, Why>> = {
     axe: "class",
     rendered: "class",
     themes: "class",
-    laws: "held",
   },
 };
 
@@ -328,8 +318,8 @@ describe.each(CLASSES)("webtops init --class %s", (className) => {
     }
   });
 
-  it("says the law IDs are checked in review while laws is disabled", () => {
-    expect(read(dir, "AGENTS.md")).toContain(LAWS_NOTE);
+  it("does not say the law IDs are checked in review, because laws is enabled", () => {
+    expect(read(dir, "AGENTS.md")).not.toContain(LAWS_NOTE);
   });
 
   it("keeps a floor line only while the config enables the layer behind it", () => {

@@ -3,6 +3,10 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### `webtops init` turns on crap and laws by default
+- Every profile now writes `gates.crap` and `laws` enabled instead of switching them off with a "not turned on yet"
+  reason. A new project's config therefore judges CRAP and the law table on its first gate run, the same as the kit
+  judges itself; the floors (`gates.crap.cap`) are unchanged per class, and the goldens are regenerated.
 ### W-43 settles a page region on one change only
 - A page region settles early only when it changed once: one transition from its first sampled picture to a final
   picture first seen at the first step that then holds for every later step, with nothing running at the end and no

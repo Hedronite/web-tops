@@ -55,13 +55,11 @@ describe("drop-in profiles agree with the class table", () => {
       expect(profile.disabled["astro_check"]).toBeUndefined();
     });
 
-    it("leaves crap, mutation and laws off, each with its reason, and no tier-1 gate off", () => {
-      const held = "not turned on by `webtops init` yet; the kit has this layer";
-      expect(["crap", "mutation", "laws"].map((key) => profile.disabled[key])).toEqual([
-        held,
+    it("turns crap and laws on, leaves mutation off with its reason, and no tier-1 gate off", () => {
+      expect(["crap", "laws"].map((key) => profile.disabled[key])).toEqual([undefined, undefined]);
+      expect(profile.disabled["mutation"]).toBe(
         "not set up by `webtops init`: it installs no Stryker",
-        held,
-      ]);
+      );
       expect(profile.tools.filter((tool) => tool.includes("stryker"))).toEqual([]);
       for (const key of ["eslint", "audit", "format", "tests", "coverage"]) {
         expect(profile.disabled[key], key).toBeUndefined();
