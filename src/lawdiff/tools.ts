@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { TOOL_PINS } from "../lock/pins.ts";
 import type { Change, Item } from "./types.ts";
 
@@ -15,7 +16,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 function fieldOf(manifest: unknown, field: string): [string, string][] {
-  const group = isRecord(manifest) ? manifest[field] : undefined;
+  const group = isRecord(manifest) ? ownValue(manifest, field) : undefined;
   if (!isRecord(group)) return [];
   return Object.entries(group).flatMap(([name, version]): [string, string][] =>
     typeof version === "string" ? [[name, version]] : [],

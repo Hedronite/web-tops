@@ -49,14 +49,18 @@ describe("G10a: the kit runs mutation on the diff under hard", () => {
     expect(at(gates, ["crap", "cap"])).toBe(TS_LIBRARY.crapCap);
   });
 
-  it("runs 6-shard gate-shard and join gate jobs on both operating systems", () => {
+  it("runs 6 Ubuntu mutation shards and 2 macOS test shards, joined per platform", () => {
     const workflow = yamlOf(".github/workflows/web-tops.yml");
     const jobs = at(workflow, ["jobs"]);
-    expect(keysOf(jobs)).toEqual(["gate-shard", "gate"]);
+    expect(keysOf(jobs)).toEqual(["gate-shard", "gate-macos-shard", "gate", "gate-macos"]);
     expect(at(workflow, ["jobs", "gate-shard", "strategy", "matrix"])).toEqual({
-      os: ["ubuntu-latest", "macos-latest"],
       shard: [1, 2, 3, 4, 5, 6],
     });
+    expect(at(workflow, ["jobs", "gate-macos-shard", "strategy", "matrix"])).toEqual({
+      shard: [1, 2],
+    });
+    expect(at(workflow, ["jobs", "gate-macos-shard", "runs-on"])).toBe("macos-latest");
+    expect(at(workflow, ["jobs", "gate-shard", "runs-on"])).toBe("ubuntu-latest");
     const shardSteps = at(workflow, ["jobs", "gate-shard", "steps"]);
     const shardRuns = Array.isArray(shardSteps) ? shardSteps.map((step) => at(step, ["run"])) : [];
     expect(
@@ -73,15 +77,28 @@ describe("G10a: the kit runs mutation on the diff under hard", () => {
           "bun src/cli/main.ts gate --join .web-tops/out/shards --join-tests .web-tops/out/shard-tests",
       ),
     ).toHaveLength(1);
-    expect(at(workflow, ["jobs", "gate", "strategy", "matrix", "os"])).toEqual([
-      "ubuntu-latest",
-      "macos-latest",
+    expect(at(workflow, ["jobs", "gate", "needs"])).toEqual(["gate-shard"]);
+    expect(at(workflow, ["jobs", "gate-macos", "needs"])).toEqual([
+      "gate-shard",
+      "gate-macos-shard",
     ]);
+    const macosSteps = at(workflow, ["jobs", "gate-macos", "steps"]);
+    const macosRuns = keysOf(macosSteps)
+      .map((index) => at(macosSteps, [index]))
+      .map((step) => at(step, ["run"]))
+      .filter((run) => run !== undefined);
+    expect(macosRuns).toContain(
+      "bun src/cli/main.ts gate --max-tier 1 --join-tests .web-tops/out/shard-tests --only coverage",
+    );
+    expect(macosRuns).toContain(
+      "bun src/cli/main.ts gate --max-tier 1 --join-tests .web-tops/out/shard-tests --only crap",
+    );
+    expect(macosRuns).toContain("bun src/cli/main.ts gate --max-tier 1 --only laws");
   });
 
   it("gives the gate jobs 45m headroom above the 30m per-shard mutation budget", () => {
     expect(at(yamlOf("web-tops.yaml"), ["gates", "mutation", "time_budget_minutes"])).toBe(30);
-    for (const job of ["gate-shard", "gate"]) {
+    for (const job of ["gate-shard", "gate-macos-shard", "gate", "gate-macos"]) {
       const minutes = at(yamlOf(".github/workflows/web-tops.yml"), [
         "jobs",
         job,

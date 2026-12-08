@@ -224,3 +224,19 @@ describe.skipIf(insideStryker)("webtops gate --join <dir> CLI end-to-end", () =>
     REAL_TOOL_TIMEOUT * 4,
   );
 });
+
+describe("a joined tests directory read by one layer", () => {
+  it("is not cleared by the run that reads it", () => {
+    const dir = repo(HEAD);
+    put(dir, ".web-tops/out/shard-tests/keep.txt", "sentinel");
+    runGate(dir, [
+      "--max-tier",
+      "1",
+      "--join-tests",
+      ".web-tops/out/shard-tests",
+      "--only",
+      "coverage",
+    ]);
+    expect(readFileSync(join(dir, ".web-tops/out/shard-tests/keep.txt"), "utf8")).toBe("sentinel");
+  });
+});

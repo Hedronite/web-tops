@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import { isRecord, parseJson, readOutput } from "../../layers/hygiene/tooling.ts";
 import type { RawFinding } from "../../report/findings.ts";
 import { notEvaluated, readingOf } from "./reading.ts";
@@ -19,7 +20,7 @@ interface HtmlReport {
 
 const isEntry = (entry: unknown): entry is HtmlEntry =>
   isRecord(entry) &&
-  ["law", "rule", "message", "file"].every((key) => typeof entry[key] === "string");
+  ["law", "rule", "message", "file"].every((key) => typeof ownValue(entry, key) === "string");
 
 /** The whole report, or none: a finding that cannot be read leaves it unread, never dropped from it. */
 function reportOf(pages: unknown, findings: unknown): HtmlReport | undefined {

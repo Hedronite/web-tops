@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import { CATALOG_DIR, loadCatalog } from "../catalog/index.ts";
 import { sourceOf } from "./source.ts";
 import type { LawSource, ProbeLaw } from "./types.ts";
@@ -24,7 +25,9 @@ const mapsClass = (law: ProbeLaw, className: string): boolean =>
 /** The proofs of a law that apply to a class: a rule whose entry names classes (R106) is proven only for those. */
 const proofsFor = (law: ProbeLaw, className: string): ProbeLaw => ({
   ...law,
-  proofs: law.proofs.filter((proof) => law.scoped?.[proof]?.includes(className) ?? true),
+  proofs: law.proofs.filter(
+    (proof) => ownValue(law.scoped ?? {}, proof)?.includes(className) ?? true,
+  ),
 });
 
 /**

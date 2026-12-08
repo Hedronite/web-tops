@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { join } from "node:path";
 import type { PageMetric } from "../config/report.ts";
 import { axeLayer } from "../layers/axe/index.ts";
@@ -54,10 +55,10 @@ const UI_DEFERRED_REASON = "ui-components fixture pages deferred";
 const DISABLED_REASON = "disabled in web-tops.yaml";
 
 const subEnabled = (context: LayerContext, id: string): boolean =>
-  context.config.subLayers?.[id]?.enabled !== false;
+  ownValue(context.config.subLayers ?? {}, id)?.enabled !== false;
 
 const subOffReason = (context: LayerContext, id: string, fallback: string): string =>
-  context.config.subLayers?.[id]?.reason ?? fallback;
+  ownValue(context.config.subLayers ?? {}, id)?.reason ?? fallback;
 
 const skipFinding = (id: string, message: string): RawFinding => ({
   tool: "webtops",
@@ -99,11 +100,11 @@ function addArtifacts(store: Map<string, string>, found: Readonly<Record<string,
 }
 
 function collectArtifacts(results: readonly LayerResult[]): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out = new Map<string, string>();
   for (const result of results) {
-    for (const [name, path] of Object.entries(result.artifacts)) out[name] = path;
+    for (const [name, path] of Object.entries(result.artifacts)) out.set(name, path);
   }
-  return out;
+  return Object.fromEntries(out);
 }
 
 function foldSkippedOutcome(id: string, result: LayerResult): RawFinding[] {
