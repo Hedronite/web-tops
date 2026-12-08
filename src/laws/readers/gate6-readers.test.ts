@@ -432,6 +432,14 @@ describe("an entry a built-page reader cannot read", () => {
     ]);
   });
 
+  it("refuses a break even when the same law still has an open result", async () => {
+    const report = {
+      routes: ["/"],
+      violations: [{ rule: "color-contrast", impact: "serious", selector: "p" }],
+      incomplete: [{ rule: "color-contrast", selector: "p" }],
+    };
+    expect(await verdictOf(axeReader, w42Law, "axe-report", report)).toBe("refuse");
+  });
   it("refuses a failing violation even when axe left another result open, as the layer does", async () => {
     const report = {
       routes: ["/"],
