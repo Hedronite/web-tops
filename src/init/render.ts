@@ -23,7 +23,7 @@ export function fill(text: string, values: Readonly<Record<string, string>>): st
     .split("\n")
     .flatMap((line) => {
       const alone = /^\{([A-Z][A-Z_]+)\}$/.exec(line);
-      const value = alone?.[1] === undefined ? undefined : values[alone[1]];
+      const value = alone?.[1] === undefined ? undefined : ownValue(values, alone[1]);
       if (value === "") return [];
       return [
         line.replace(
