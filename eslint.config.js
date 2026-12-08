@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import tseslint from "typescript-eslint";
 // The repo's own typed guard. A config copied out of the kit (an adopter's fixture, say) has no such
 // module and keeps the law rules alone; the repo always does, and the preset test pins the rule here.
-const guardPath = join(import.meta.dirname, "src/lint/own-lookups.mjs");
+const guardPath = join(import.meta.dirname, "src/config/own-lookups.mjs");
 const ownLookups = existsSync(guardPath)
   ? (await import(pathToFileURL(guardPath).href)).default
   : undefined;
