@@ -59,50 +59,44 @@ type Why = "class" | "setup" | "held" | "deferred" | "unbuilt";
 const DISABLED: Record<Class, Record<string, Why>> = {
   "ts-library": {
     stylelint: NO_CSS,
-    crap: "held",
     mutation: "setup",
     size_limit: "setup",
     html_validate: "class",
     axe: "class",
     rendered: "class",
     themes: "class",
-    laws: "held",
   },
   "ui-components": {
-    crap: "held",
     mutation: "setup",
     size_limit: "setup",
     html_validate: "deferred",
     axe: "deferred",
     rendered: "class",
     themes: "class",
-    laws: "held",
+    laws: "setup",
   },
   "astro-site": {
-    crap: "held",
     mutation: "setup",
     package_exports: "class",
     size_limit: "class",
     html_validate: "setup",
     axe: "setup",
-    rendered: "unbuilt",
-    themes: "unbuilt",
-    laws: "held",
+    rendered: "setup",
+    themes: "setup",
+    laws: "setup",
   },
   "web-app": {
-    crap: "held",
     mutation: "setup",
     package_exports: "class",
     size_limit: "class",
     html_validate: "setup",
     axe: "setup",
-    rendered: "unbuilt",
-    themes: "unbuilt",
-    laws: "held",
+    rendered: "setup",
+    themes: "setup",
+    laws: "setup",
   },
   "node-service": {
     stylelint: NO_CSS,
-    crap: "held",
     mutation: "setup",
     package_exports: "class",
     size_limit: "class",
@@ -110,7 +104,6 @@ const DISABLED: Record<Class, Record<string, Why>> = {
     axe: "class",
     rendered: "class",
     themes: "class",
-    laws: "held",
   },
 };
 
@@ -126,8 +119,11 @@ const WHY: Readonly<Record<Why, RegExp>> = {
 const FILES = [
   ".dependency-cruiser.cjs",
   ".github/workflows/web-tops.yml",
+  ".prettierignore",
+  ".secretlintrc.json",
   "AGENTS.md",
   "eslint.config.js",
+  "knip.json",
   "stylelint.config.js",
   "tsconfig.strict.json",
   "web-tops.lock",
@@ -137,30 +133,37 @@ const FILES = [
 const BASE_TOOLS = [
   "@eslint-community/eslint-plugin-eslint-comments",
   "@eslint/js",
+  "@secretlint/secretlint-rule-preset-recommend",
   "@vitest/coverage-v8",
   "@vitest/eslint-plugin",
   "dependency-cruiser",
   "eslint",
+  "knip",
   "prettier",
+  "secretlint",
   "typescript",
   "typescript-eslint",
   "vitest",
   "webtops",
 ];
+/** Astro and web-app keep laws off, so they install neither secretlint nor knip. */
+const BASE_TOOLS_WITHOUT_LAWS = BASE_TOOLS.filter(
+  (tool) => !["@secretlint/secretlint-rule-preset-recommend", "knip", "secretlint"].includes(tool),
+);
 const PACKAGE_TOOLS = ["@arethetypeswrong/cli", "publint"];
 const REACT_TOOLS = ["eslint-plugin-jsx-a11y-x", "stylelint"];
 const HOOKS_TOOLS = ["eslint-plugin-react-hooks"];
 const TOOLS: Record<Class, readonly string[]> = {
   "ts-library": [...BASE_TOOLS, ...PACKAGE_TOOLS],
   "ui-components": [
-    ...BASE_TOOLS,
+    ...BASE_TOOLS_WITHOUT_LAWS,
     ...PACKAGE_TOOLS,
     ...REACT_TOOLS,
     ...HOOKS_TOOLS,
     "@playwright/test",
   ],
   "astro-site": [
-    ...BASE_TOOLS,
+    ...BASE_TOOLS_WITHOUT_LAWS,
     ...REACT_TOOLS,
     "@astrojs/check",
     "astro",
@@ -168,7 +171,7 @@ const TOOLS: Record<Class, readonly string[]> = {
     "@playwright/test",
     "postcss-html",
   ],
-  "web-app": [...BASE_TOOLS, ...REACT_TOOLS, ...HOOKS_TOOLS, "@playwright/test"],
+  "web-app": [...BASE_TOOLS_WITHOUT_LAWS, ...REACT_TOOLS, ...HOOKS_TOOLS, "@playwright/test"],
   "node-service": BASE_TOOLS,
 };
 const NEEDS_PLAYWRIGHT: Record<Class, boolean> = {
@@ -328,8 +331,10 @@ describe.each(CLASSES)("webtops init --class %s", (className) => {
     }
   });
 
-  it("says the law IDs are checked in review while laws is disabled", () => {
-    expect(read(dir, "AGENTS.md")).toContain(LAWS_NOTE);
+  it("says the law IDs are checked in review exactly when laws is off", () => {
+    expect(read(dir, "AGENTS.md").includes(LAWS_NOTE)).toBe(
+      DISABLED[className]["laws"] !== undefined,
+    );
   });
 
   it("keeps a floor line only while the config enables the layer behind it", () => {
@@ -687,6 +692,9 @@ describe("webtops init, AGENTS.md blocks that already exist", () => {
       "stylelint.config.js",
       ".dependency-cruiser.cjs",
       ".github/workflows/web-tops.yml",
+      ".prettierignore",
+      ".secretlintrc.json",
+      "knip.json",
     ]) {
       rmSync(join(dir, file));
     }

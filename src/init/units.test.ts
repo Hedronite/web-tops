@@ -150,6 +150,23 @@ describe("the AGENTS.md section", () => {
 });
 
 describe("webTopsYaml", () => {
+  it("writes the laws switch from the profile, and its reason when one is held", () => {
+    const loaded = loadProfile("ts-library");
+    if (!loaded.ok) throw new Error(loaded.error);
+    const reason = "the laws are held for this project";
+    const plain = webTopsYaml(
+      loaded.profile,
+      { name: "demo", version: "1.0.0" },
+      { mapped: false, reason: "" },
+    );
+    expect(plain).toMatch(/^laws:\n {2}select: default\n {2}ack_ledger: /m);
+    const held = webTopsYaml(
+      { ...loaded.profile, disabled: { laws: reason } },
+      { name: "demo", version: "1.0.0" },
+      { mapped: false, reason: "" },
+    );
+    expect(held).toContain(`  reason: ${reason}\n`);
+  });
   it("keeps a long reason on one line", () => {
     const loaded = loadProfile("ts-library");
     if (!loaded.ok) throw new Error(loaded.error);
