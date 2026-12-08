@@ -7,6 +7,7 @@ import { GATE_ROOTS, markedExec, overRunningGate } from "./nested.ts";
 import { parseGateArgs } from "./options.ts";
 import { describeRun, recordTools } from "./run-info.ts";
 import { planGate, runGate } from "./runner.ts";
+import type { EssentialMotion } from "../config/types.ts";
 import type { Exec, GateConfig, GateOptions, Io, Layer } from "./types.ts";
 
 export type LoadedConfig =
@@ -21,6 +22,11 @@ export interface GateDeps {
   /** Validates `web-tops.yaml` and its semantic checks (WEB_TOPS.md section 12) before any layer runs. */
   readonly loadConfig: (cwd: string) => Promise<LoadedConfig>;
   readonly layers: (config: GateConfig) => readonly Layer[];
+  /** The `motion_allow` selectors Chromium refuses, checked once before any layer runs (W-43, section 7). */
+  readonly motionAllowProblems?: (
+    cwd: string,
+    entries: readonly EssentialMotion[],
+  ) => Promise<readonly string[]>;
   readonly now: () => number;
 }
 
@@ -40,7 +46,7 @@ export function isCi(env: Readonly<Record<string, string | undefined>>): boolean
   return value !== undefined && !CI_OFF.has(value);
 }
 
-function planLine(item: ReturnType<typeof planGate>[number]): string {
+export function planLine(item: ReturnType<typeof planGate>[number]): string {
   const what = item.skip === undefined ? "would run" : "skip";
   const name =
     item.requiredBy === undefined ? item.id : `${item.id} (required by ${item.requiredBy})`;
@@ -48,7 +54,7 @@ function planLine(item: ReturnType<typeof planGate>[number]): string {
   return `  ${what.padEnd(10)}${`${name} `.padEnd(15)}tier ${String(item.tier)}${why}`;
 }
 
-function planText(plan: ReturnType<typeof planGate>): string {
+export function planText(plan: ReturnType<typeof planGate>): string {
   const head = "webtops gate  dry run: nothing is executed and no report is written";
   return `${[head, "", ...plan.map(planLine)].join("\n")}\n`;
 }
@@ -68,7 +74,10 @@ function precheck(options: GateOptions, io: Io, deps: GateDeps): number | undefi
   return problems.length > 0 ? fail(io, 3, problems) : undefined;
 }
 
-function unknownOnly(only: string | undefined, layers: readonly Layer[]): string | undefined {
+export function unknownOnly(
+  only: string | undefined,
+  layers: readonly Layer[],
+): string | undefined {
   const known = layers.map((layer) => layer.id);
   return only === undefined || known.includes(only)
     ? undefined
@@ -76,7 +85,7 @@ function unknownOnly(only: string | undefined, layers: readonly Layer[]): string
 }
 
 /** The report path as git would list it: relative to the project, and again through any symlink. */
-function pathspecs(cwd: string, path: string): string[] {
+export function pathspecs(cwd: string, path: string): string[] {
   const direct = relative(cwd, path);
   const real = relative(realOf(cwd), realOf(path));
   return real.startsWith("..") ? [direct] : [...new Set([direct, real])];
@@ -121,13 +130,43 @@ async function resolveRun(
     ]);
   }
   const layers = deps.layers(config);
-  const unknown = unknownOnly(options.only, layers);
-  if (unknown !== undefined) {
-    return fail(io, 2, [unknown]);
-  }
-  return { options, config, layers, reportPath: target.path };
+  const problems = await layerProblems(deps, options, config, layers);
+  return problems.length > 0
+    ? fail(io, 2, problems)
+    : { options, config, layers, reportPath: target.path };
 }
-
+/** Config 2: the layers `--only` names, then the `motion_allow` selectors, in Chromium, when rendered will run. */
+async function layerProblems(
+  deps: GateDeps,
+  options: GateOptions,
+  config: GateConfig,
+  layers: readonly Layer[],
+): Promise<readonly string[]> {
+  const unknown = unknownOnly(options.only, layers);
+  return unknown === undefined
+    ? motionProblems(deps.cwd, options, config, deps.motionAllowProblems)
+    : [unknown];
+}
+export const renderedOn = (config: GateConfig): boolean =>
+  config.rendered !== undefined && config.subLayers?.["rendered"]?.enabled !== false;
+export const renderedOnly = (options: GateOptions): boolean =>
+  options.only === undefined || options.only === "build-output";
+/** The render rig runs inside gate 6: a run that skips it has no motion window to guard. */
+const renderedPlanned = (options: GateOptions, config: GateConfig): boolean =>
+  renderedOn(config) && renderedOnly(options);
+export const selectorsOf = (config: GateConfig): readonly EssentialMotion[] =>
+  config.rendered?.motionAllow ?? [];
+export async function motionProblems(
+  cwd: string,
+  options: GateOptions,
+  config: GateConfig,
+  validate: GateDeps["motionAllowProblems"],
+): Promise<readonly string[]> {
+  const entries = selectorsOf(config);
+  return entries.length > 0 && validate !== undefined && renderedPlanned(options, config)
+    ? validate(cwd, entries)
+    : [];
+}
 async function prepare(options: GateOptions, io: Io, deps: GateDeps): Promise<Prepared | number> {
   const early = precheck(options, io, deps);
   if (early !== undefined) {
