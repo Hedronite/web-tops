@@ -292,10 +292,24 @@ const colorScheme = (theme) =>
  * finding points at, and an identity index so two elements that print the same path are never confused.
  */
 const FOCUS_HELPERS = () => {
-  const nested = (node) => {
-    if (node === null || node === undefined) return null;
-    return node.shadowRoot == null ? null : node.shadowRoot.activeElement;
+  /**
+   * Every shadow root the page attaches, closed or open, by its host. The native call stays in this closure, and the
+   * page's `host.shadowRoot` stays null for a closed root: the map is the only way in.
+   */
+  const kept = new WeakMap();
+  const attached = new Set();
+  const attach = globalThis.Element.prototype.attachShadow;
+  globalThis.Element.prototype.attachShadow = function keptAttached(init) {
+    const root = attach.call(this, init);
+    kept.set(this, root);
+    attached.add(root);
+    return root;
   };
+  /** A node's root: the one kept from attachShadow, else the one the page can still see. */
+  const shadowOf = (node) => kept.get(node) ?? node.shadowRoot;
+  const absent = (node) => node === null || node === undefined;
+  /** A host's focused node inside its root, from inside a closed one too. */
+  const nested = (node) => (absent(node) ? null : (shadowOf(node)?.activeElement ?? null));
   const deepest = (element) => {
     let node = element;
     let inner = nested(node);
@@ -367,53 +381,182 @@ const FOCUS_HELPERS = () => {
     if (node !== null && node !== document.body) return { kind: "element", node };
     return document.hasFocus() ? { kind: "body" } : { kind: "none" };
   }
-  globalThis.__wt = { deepest, name, index, isFrame, spot, held: null };
+  globalThis.__wt = {
+    deepest,
+    name,
+    index,
+    isFrame,
+    spot,
+    held: null,
+    roots: () => [...attached],
+  };
 };
-/**
- * Whether the focused element carries a closed shadow root, read with a read-only CDP call: the DOM is described, never
- * changed, and focus is untouched. Chromium is the only browser the rig runs.
- */
-async function insideClosedRoot(session) {
-  if (session === undefined) return false;
+/** Whether one CDP execution context is the marked frame: the probe is set in the frame itself through Playwright. */
+async function markedContext(session, id) {
+  try {
+    const answer = await session.send("Runtime.evaluate", {
+      expression: "globalThis.__wtFocusProbe === true",
+      contextId: id,
+      returnByValue: true,
+    });
+    return answer.result.value === true;
+  } catch {
+    return false;
+  }
+}
+/** The main-world execution context of one same-origin frame, found by a marker Playwright sets in that frame. *… */
+async function frameContext(session, frame) {
+  await frame.evaluate(() => {
+    globalThis.__wtFocusProbe = true;
+  });
+  const contexts = [];
+  session.on("Runtime.executionContextCreated", (event) => {
+    const aux = event.context.auxData;
+    if (aux !== undefined && aux.isDefault === true) contexts.push(event.context.id);
+  });
+  await session.send("Runtime.enable");
+  await sleep(0);
+  let found;
+  for (const id of contexts) {
+    if (await markedContext(session, id)) {
+      found = id;
+      break;
+    }
+  }
+  await frame.evaluate(() => {
+    delete globalThis.__wtFocusProbe;
+  });
+  return found;
+}
+/** The describe answer for the deepest focused node in one context: whether it carries a closed shadow root. */
+async function closedIn(session, contextId) {
   const found = await session.send("Runtime.evaluate", {
     expression: "globalThis.__wt.deepest(document.activeElement)",
     returnByValue: false,
+    ...(contextId === undefined ? {} : { contextId }),
   });
   const objectId = found.result.objectId;
   if (objectId === undefined) return false;
   const described = await session.send("DOM.describeNode", { objectId, pierce: true, depth: 1 });
-  const roots = described.node.shadowRoots ?? [];
-  return roots.some((root) => root.shadowRootType === "closed");
+  return (described.node.shadowRoots ?? []).some((root) => root.shadowRootType === "closed");
 }
-/** The element focus is on, its identity index, its box, and the style that only ever explains a finding. */
-const focusedNow = (page) =>
-  page.evaluate((tags) => {
-    const found = globalThis.__wt.spot();
-    if (found.kind !== "element") return { kind: found.kind };
-    const node = found.node;
+/** The closed-root answer for the page's own world, or for a same-origin frame's world found by a marker. */
+async function closedAt(session, page, frame) {
+  if (frame === page.mainFrame()) return closedIn(session, undefined);
+  const contextId = await frameContext(session, frame);
+  return contextId === undefined ? false : closedIn(session, contextId);
+}
+/**
+ * Whether the focused element carries a declarative closed shadow root, read with a read-only CDP call in the context
+ * focus is in: the page, or any same-origin frame (which shares the page's CDP target, so its main world is found by
+ * a marker). `__wt.deepest` descends the roots the page attached through the kept map; a
+ * `<template shadowrootmode="closed">` root bypasses `attachShadow`, so the deepest element is the host and its closed
+ * root is what the browser describes. The DOM is described, never changed, and focus is untouched.
+ */
+async function insideClosedRoot(page, frame) {
+  let session;
+  try {
+    session = await page.context().newCDPSession(page);
+  } catch {
+    return false;
+  }
+  try {
+    return await closedAt(session, page, frame);
+  } finally {
+    await session.detach().catch(() => undefined);
+  }
+}
+/** The element focus is on, with the frame path before it and the offset of that frame's viewport in the page. */
+const focusedNow = (context, prefix, offset) =>
+  context.evaluate(
+    ({ tags, before, dx, dy }) => {
+      const found = globalThis.__wt.spot();
+      if (found.kind !== "element") return { kind: found.kind };
+      const node = found.node;
+      const rect = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      // Chromium focuses a scroll box at tabIndex -1: an overflow that lets it scroll, with something to scroll.
+      const scrollable = () => {
+        const moves = (overflow, room) =>
+          (overflow === "auto" || overflow === "scroll") && room > 0;
+        return (
+          moves(style.overflowY, node.scrollHeight - node.clientHeight) ||
+          moves(style.overflowX, node.scrollWidth - node.clientWidth)
+        );
+      };
+      return {
+        kind: "element",
+        tabIndex: node.tabIndex,
+        contentEditable: node.isContentEditable === true,
+        scroller: scrollable(),
+        prefix: before,
+        path: `${before}${globalThis.__wt.name(node)}`,
+        // A clone can carry the same name: the frame's own node index is what tells two elements apart.
+        identity: `${before}${String(globalThis.__wt.index(node))}`,
+        frame: tags.includes(node.tagName),
+        box: { x: rect.x + dx, y: rect.y + dy, width: rect.width, height: rect.height },
+        outline: `${style.outlineStyle} ${style.outlineWidth}`,
+        boxShadow: style.boxShadow,
+      };
+    },
+    { tags: FOCUS_FRAME_TAGS, before: prefix, dx: offset.x, dy: offset.y },
+  );
+/** One frame element's place in its own context: its name, whether it is a frame, and where its content viewport starts. */
+const frameProbe = (context, tags) =>
+  context.evaluate((known) => {
+    const node = globalThis.__wt.deepest(document.activeElement);
+    const name = node === null ? null : globalThis.__wt.name(node);
+    if (node === null || node === document.body) return { name, frame: false };
     const rect = node.getBoundingClientRect();
     const style = getComputedStyle(node);
-    // Chromium focuses a scroll box at tabIndex -1: an overflow that lets it scroll, with something to scroll.
-    const scrollable = () => {
-      const moves = (overflow, room) => (overflow === "auto" || overflow === "scroll") && room > 0;
-      return (
-        moves(style.overflowY, node.scrollHeight - node.clientHeight) ||
-        moves(style.overflowX, node.scrollWidth - node.clientWidth)
-      );
-    };
+    const px = (value) => Number.parseFloat(value) || 0;
     return {
-      kind: "element",
-      tabIndex: node.tabIndex,
-      contentEditable: node.isContentEditable === true,
-      scroller: scrollable(),
-      path: globalThis.__wt.name(node),
-      index: globalThis.__wt.index(node),
-      frame: globalThis.__wt.isFrame(node, tags),
-      box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-      outline: `${style.outlineStyle} ${style.outlineWidth}`,
-      boxShadow: style.boxShadow,
+      name,
+      frame: known.includes(node.tagName),
+      // A cross-origin frame's contentDocument is null to this document, whatever the tool can reach through CDP.
+      reachable: node.contentDocument !== null,
+      origin: {
+        x: rect.x + node.clientLeft + px(style.paddingLeft),
+        y: rect.y + node.clientTop + px(style.paddingTop),
+      },
     };
-  }, FOCUS_FRAME_TAGS);
+  }, tags);
+/** The frame a frame element holds, or null when it holds none the page can reach (another origin). */
+async function childFrameOf(context) {
+  const handle = await context.evaluateHandle(() =>
+    globalThis.__wt.deepest(document.activeElement),
+  );
+  const element = handle.asElement();
+  return element === null ? null : element.contentFrame();
+}
+/**
+ * Where focus sits, descending every same-origin frame on the way: the context it is in, the name prefix the frame
+ * chain gives it, and that context's viewport offset in the page. A frame it cannot read is named instead.
+ */
+async function walkTarget(page) {
+  let frame = page.mainFrame();
+  let prefix = "";
+  const offset = { x: 0, y: 0 };
+  for (;;) {
+    const probe = await frameProbe(frame, FOCUS_FRAME_TAGS);
+    const next = await nextFrame(frame, probe, prefix);
+    if (next === undefined) return { frame, prefix, offset };
+    if (next.blocked !== undefined) return { frame, prefix, offset, blocked: next.blocked };
+    prefix = `${prefix}${next.name} >> `;
+    offset.x += next.origin.x;
+    offset.y += next.origin.y;
+    frame = next.frame;
+  }
+}
+/** The same-origin frame this frame element holds, its name, and its origin; or the frame that cannot be read. */
+async function nextFrame(frame, probe, prefix) {
+  if (probe.frame !== true) return undefined;
+  const blocked = `${prefix}${String(probe.name)}`;
+  if (probe.reachable !== true) return { blocked };
+  const child = await childFrameOf(frame);
+  if (child === null) return { blocked };
+  return { frame: child, name: String(probe.name), origin: probe.origin };
+}
 /** The region to compare: the element's box grown by the padding, clamped to the viewport it is painted in. */
 function clipOf(box, viewport) {
   const left = Math.max(0, Math.floor(box.x - FOCUS_PAD));
@@ -431,8 +574,8 @@ const shotOf = async (page, clip) =>
 /** The rule that hides the caret. The id chain gives it a specificity no author rule and no class of element beats. */
 const CARET_RULE = `*${Array.from({ length: 8 }, (_unused, one) => `:not(#wt-z${String(one + 1)})`).join("")} { caret-color: transparent !important; }`;
 /** Hold the element the keyboard just focused and blur it, so the same region can be compared unfocused. */
-const blurHeld = (page) =>
-  page.evaluate(() => {
+const blurHeld = (context) =>
+  context.evaluate(() => {
     const node = globalThis.__wt.deepest(document.activeElement);
     if (node === null) return false;
     globalThis.__wt.held = node;
@@ -440,25 +583,25 @@ const blurHeld = (page) =>
     return true;
   });
 /** Put focus back where the walk had it, so the next Tab continues from the same place in the tab order. */
-const refocusHeld = (page) =>
-  page.evaluate(() => {
+const refocusHeld = (context) =>
+  context.evaluate(() => {
     const held = globalThis.__wt.held;
     if (typeof held?.focus !== "function") return false;
     held.focus();
     return true;
   });
-/** Where focus sits after the blur and refocus, by identity: the walk refuses when it is not the element it measured. */
-const refocusIndex = (page) =>
-  page.evaluate(() => {
+/** Where focus sits after the blur and refocus, by name: the walk refuses when it is not the element it measured. */
+const focusedPath = (context) =>
+  context.evaluate(() => {
     const node = globalThis.__wt.deepest(document.activeElement);
-    return node === null || node === document.body ? null : globalThis.__wt.index(node);
+    return node === null || node === document.body ? null : globalThis.__wt.name(node);
   });
 /** How many pixels of the element's region change when it takes focus: the indicator, measured, never inferred. */
-async function focusPixels(page, clip) {
+async function focusPixels(page, context, clip) {
   const focused = await shotOf(page, clip);
-  if (!(await blurHeld(page))) return 0;
+  if (!(await blurHeld(context))) return 0;
   const blurred = await shotOf(page, clip);
-  await refocusHeld(page);
+  await refocusHeld(context);
   return pixelmatch(focused.data, blurred.data, null, focused.width, focused.height);
 }
 /** True when the keyboard has come back to the element the walk started from: the whole tab order was walked. */
@@ -482,16 +625,19 @@ function scriptFocus(now) {
 }
 /** What an element that is not a frame or a closed root does to the walk: a return, a trap, or nothing. */
 const orderStep = (now, state) => {
-  if (sameElement(now.index, state.firstIndex)) return "returned";
-  return sameElement(now.index, state.previousIndex) ? "trap" : "continue";
+  if (sameElement(now.identity, state.firstKey)) return "returned";
+  return sameElement(now.identity, state.previousKey) ? "trap" : "continue";
 };
 /** One measured element joins the walk: the first one becomes the start the return is looked for. */
-function record(state, element, index) {
-  state.elements.push({ ...element, index });
+function record(state, element, identity) {
+  // One serial for the whole walk, across every frame: the judge filters a trap's element by this number.
+  state.next += 1;
+  state.elements.push({ ...element, index: state.next });
   if (state.first === null) state.first = element.selector;
-  if (state.firstIndex === undefined) state.firstIndex = index;
+  state.firstKey ??= identity;
   state.previous = element.selector;
-  state.previousIndex = index;
+  state.previousKey = identity;
+  state.previousIndex = state.next;
   state.tabs += 1;
 }
 const viewportOf = (page) => page.viewportSize() ?? { width: 0, height: 0 };
@@ -506,24 +652,46 @@ const endedAt = (state, step, where) => ({ state, step, ...(where === null ? {} 
  * every open shadow root reachable right now (late roots included), and each root's list is remembered as it was, so
  * the finally can put it back exactly.
  */
-const adoptCaretSheet = (page) =>
-  page.evaluate((rule) => {
+const adoptCaretSheet = (context) =>
+  context.evaluate((rule) => {
     // The caret as the page has it before the sheet hides it. A page that later hides a visible caret with a
     // caret-color transition starts none under the sheet, so the read here is what the page would have shown.
     globalThis.__webtopsActivity?.caret();
-    const known = globalThis.__wtCaret;
-    const sheet = known === undefined ? new globalThis.CSSStyleSheet() : known.sheet;
-    sheet.replaceSync(rule);
-    const roots = [document];
-    const walk = (root) => {
-      for (const one of root.querySelectorAll("*")) {
-        if (one.shadowRoot === null) continue;
-        roots.push(one.shadowRoot);
-        walk(one.shadowRoot);
-      }
+    /**
+     * Every root the sheet goes into: the document, the roots the recorder watched (reduced cells), the roots the focus
+     * helpers kept (every cell, closed ones included), and any open root nested inside any of them.
+     */
+    const recorderRoots = () => {
+      const state = globalThis.__webtopsActivity;
+      return state === undefined ? [] : [...state.roots];
     };
-    walk(document);
-    const kept = known ?? { sheet, before: new Map() };
+    const helperRoots = () => globalThis.__wt?.roots?.() ?? [];
+    const knownRoots = () => [document, ...recorderRoots(), ...helperRoots()];
+    const rootsNow = () => {
+      const known = knownRoots();
+      const open = [];
+      const take = (one) => {
+        if (one === null || open.includes(one)) return;
+        open.push(one);
+      };
+      const walk = (root) => {
+        for (const one of root.querySelectorAll("*")) {
+          take(one.shadowRoot);
+          if (one.shadowRoot !== null) walk(one.shadowRoot);
+        }
+      };
+      for (const root of new Set(known)) walk(root);
+      return [...new Set([...known, ...open])];
+    };
+    const keeper = () => {
+      const known = globalThis.__wtCaret;
+      if (known !== undefined) return known;
+      return { sheet: new globalThis.CSSStyleSheet(), before: new Map() };
+    };
+    const kept = keeper();
+    const sheet = kept.sheet;
+    sheet.replaceSync(rule);
+    const roots = rootsNow();
     globalThis.__wtCaret = kept;
     const remember = (root) => {
       if (!kept.before.has(root)) kept.before.set(root, [...root.adoptedStyleSheets]);
@@ -554,8 +722,8 @@ const adoptCaretSheet = (page) =>
     unstart();
   }, CARET_RULE);
 /** Put every root's list back exactly as it was, and fail loudly when the page moved one: the walk writes nothing. */
-const removeCaretSheet = (page) =>
-  page.evaluate(() => {
+const removeCaretSheet = (context) =>
+  context.evaluate(() => {
     const kept = globalThis.__wtCaret;
     if (kept === undefined) return true;
     const same = (keptOnes, before) =>
@@ -569,8 +737,8 @@ const removeCaretSheet = (page) =>
     return restored;
   });
 /** Whether the element the walk is about to measure can show a caret, and whether that caret is still painted. */
-const caretState = (page) =>
-  page.evaluate(() => {
+const caretState = (context) =>
+  context.evaluate(() => {
     const found = globalThis.__wt.spot();
     if (found.kind !== "element") return { kind: found.kind };
     const node = found.node;
@@ -590,7 +758,7 @@ const caretState = (page) =>
     };
   });
 /** Walk the tab order once, measuring each element's focus indicator, and stop on a return, a trap, or the cap. */
-async function walkFocus(page, session) {
+async function walkFocus(page) {
   const token = `wt-walk-${String(Date.now())}-${String(Math.random())}`;
   await page.evaluate((mark) => {
     globalThis.__wtWalk = mark;
@@ -598,28 +766,44 @@ async function walkFocus(page, session) {
   // Only a new document loses the token: a hash or a pushState in the same document carries on.
   const moved = () => page.evaluate((mark) => globalThis.__wtWalk !== mark, token);
   const viewport = viewportOf(page);
-  const state = { first: null, previous: null, elements: [], tabs: 0, caretBlocked: [] };
+  const state = {
+    first: null,
+    previous: null,
+    firstKey: undefined,
+    previousKey: undefined,
+    elements: [],
+    tabs: 0,
+    next: 0,
+    caretBlocked: [],
+  };
   let walked;
   try {
-    walked = await tabs(page, state, viewport, moved, session);
+    walked = await tabs(page, state, viewport, moved);
   } finally {
-    walked = { ...(walked ?? { state, step: "failed" }), restored: await removeCaretSheet(page) };
+    walked = { ...(walked ?? { state, step: "failed" }), restored: await restoreSheets(page) };
   }
   return walked.restored === false ? { state, step: "caretLost" } : walked;
 }
-/** Tab through the order until it returns, traps, caps, or the page navigates under it. */
-async function tabs(page, state, viewport, moved, session) {
+/** Put every frame's adopted lists back: the walk may have measured inside more than one document. */
+async function restoreSheets(page) {
+  let restored = true;
+  for (const frame of page.frames()) {
+    restored = (await removeCaretSheet(frame)) && restored;
+  }
+  return restored;
+}
+async function tabs(page, state, viewport, moved) {
   for (let tab = 0; tab < FOCUS_MAX_TABS; tab += 1) {
-    const step = await tabStep(page, state, viewport, moved, session);
+    const step = await tabStep(page, state, viewport, moved);
     if (step !== undefined) return step;
   }
   return { state, step: "capped" };
 }
 /** One Tab and the step it took, or nothing when the walk goes on; a navigation wins over the step it interrupted. */
-async function tabStep(page, state, viewport, moved, session) {
+async function tabStep(page, state, viewport, moved) {
   await page.keyboard.press("Tab");
   if (await moved()) return { state, step: "navigated" };
-  const ended = await tabOnce(page, state, viewport, session);
+  const ended = await tabOnce(page, state, viewport);
   if (await moved()) return { state, step: "navigated" };
   return ended;
 }
@@ -627,20 +811,29 @@ async function tabStep(page, state, viewport, moved, session) {
 const orphaned = (state) =>
   state.previous === null ? undefined : endedAt(state, "orphaned", state.previous);
 /** One Tab, measured; the walk ends when the step says so, and otherwise the element is recorded. */
-async function tabOnce(page, state, viewport, session) {
-  const now = await focusedNow(page);
-  // The document lost focus: the browser wrapped to its own chrome, and the walk goes on.
-  if (now.kind === "none") return undefined;
-  // The body holds focus while the document has it: an element handed focus away, so the tab order was left.
-  if (now.kind === "body") return orphaned(state);
-  if (await insideClosedRoot(session)) return endedAt(state, "closed", now.path);
-  return settled(page, state, now, viewport);
+async function tabOnce(page, state, viewport) {
+  const target = await walkTarget(page);
+  if (target.blocked !== undefined) return endedAt(state, "frame", target.blocked);
+  const now = await focusedNow(target.frame, target.prefix, target.offset);
+  if (now.kind !== "element") return nonElement(target, now, page, state);
+  const closed = await closedHere(target, page);
+  return closed
+    ? endedAt(state, "closed", now.path)
+    : settled(page, target.frame, state, now, viewport);
 }
+/** Not an element: the main body ends the order, and a frame's body or a lost focus goes on. */
+function nonElement(target, now, page, state) {
+  if (now.kind === "none") return undefined;
+  if (target.frame !== page.mainFrame()) return undefined;
+  return orphaned(state);
+}
+/** Whether a declarative closed root stops this step: asked in the context focus is in, frame or page. */
+const closedHere = (target, page) => insideClosedRoot(page, target.frame);
 /** The step a reached element takes, or the measurement when the walk continues. */
-async function settled(page, state, now, viewport) {
+async function settled(page, frame, state, now, viewport) {
   const step = stepOf(now, state);
   if (step !== "continue") return endedAt(state, step, whereOf(now));
-  return now === null ? undefined : measured(page, state, now, viewport);
+  return now === null ? undefined : measured(page, frame, state, now, viewport);
 }
 /** True when a caret colour is painted: `transparent` computes to zero alpha, and so does `rgba(0, 0, 0, 0)`. */
 const painted = (colour) =>
@@ -652,27 +845,35 @@ async function caretShows(page) {
 }
 function blocked(state, now) {
   state.caretBlocked.push(now.path);
-  if (state.firstIndex === undefined) state.firstIndex = now.index;
+  if (state.first === null) state.first = now.path;
+  state.firstKey ??= now.identity;
   state.previous = now.path;
-  state.previousIndex = now.index;
+  state.previousKey = now.identity;
+  state.previousIndex = undefined;
   state.tabs += 1;
   return undefined;
 }
 /** The pixels of one element, and its place in the walk unless the blur it needs was refused. */
-async function measured(page, state, now, viewport) {
-  await adoptCaretSheet(page);
-  if (await caretShows(page)) return blocked(state, now);
-  const pixels = await focusPixels(page, clipOf(now.box, viewport));
+async function measured(page, frame, state, now, viewport) {
+  await adoptCaretSheet(frame);
+  if (await caretShows(frame)) return blocked(state, now);
+  const pixels = await focusPixels(page, frame, clipOf(now.box, viewport));
   // A blur the element refuses leaves focus somewhere else: the measurement is not the element's, so the walk ends.
-  if ((await refocusIndex(page)) !== now.index) return endedAt(state, "refocus", now.path);
+  if (`${now.prefix}${String(await focusedPath(frame))}` !== now.path) {
+    return endedAt(state, "refocus", now.path);
+  }
   record(
     state,
-    { selector: now.path, pixels, outline: now.outline, boxShadow: now.boxShadow },
-    now.index,
+    {
+      selector: now.path,
+      pixels,
+      outline: now.outline,
+      boxShadow: now.boxShadow,
+    },
+    now.identity,
   );
   return undefined;
 }
-
 /** The element a trap held or the frame the walk met, named on the step that ended the walk. */
 const NAMED_BY = new Map([
   ["trap", "trapAt"],
@@ -705,19 +906,15 @@ function midWalk(error, stayed) {
   return stayed ? error : new Error("the page navigated during the walk");
 }
 /** The focus block a cell carries: a walk, or the reasons it could not be walked. */
-async function focusFacts(page, session) {
+async function focusFacts(page) {
   const startedAt = page.url();
-  try {
-    return await walkedFacts(page, session, startedAt);
-  } finally {
-    await session?.detach().catch(() => undefined);
-  }
+  return await walkedFacts(page, startedAt);
 }
 /** The block a walk wrote, or the failure it ended on. */
-async function walkedFacts(page, session, startedAt) {
+async function walkedFacts(page, startedAt) {
   let walked;
   try {
-    walked = await walkFocus(page, session);
+    walked = await walkFocus(page);
   } catch (error) {
     return failedWalk(midWalk(error, page.url() === startedAt));
   }
@@ -746,17 +943,7 @@ function blockOf(walked) {
 const walksFocus = (cell) =>
   cell.reducedMotion === false && (cell.theme === null || cell.theme === undefined);
 /** The focus block a render's cell carries: the walk runs for the plain cell only (no reduce, no theme). */
-const focusOf = async (page, cell) =>
-  walksFocus(cell) ? { focus: await focusFacts(page, await sessionFor(page)) } : {};
-/** A read-only CDP session for the page, when the browser offers one: it is used to see a closed shadow root. */
-async function sessionFor(page) {
-  try {
-    return await page.context().newCDPSession(page);
-  } catch {
-    return undefined;
-  }
-}
-/** The status the server answered with, or 0 when the load failed outright. */
+const focusOf = async (page, cell) => (walksFocus(cell) ? { focus: await focusFacts(page) } : {});
 const statusOf = (response) => (response === null ? 0 : response.status());
 
 /** One render of one cell: a fresh context, the window and media state, the theme, and the settle rule. */
@@ -1964,15 +2151,12 @@ const TRAILING_STEPS = 4;
 const changedSteps = (boxes) =>
   [...new Set(boxes.map((one) => one.last))].sort((one, other) => one - other);
 /**
- * Ruling B, tightened: a change settles only when nothing runs at the end, it started with the window and never
- * stopped and restarted, and it went quiet for the trailing four steps. A gap, a late start or a running animation
- * refuses, at every phase.
+ * Ruling B, tightened to one change: a region settles only when it changed in one step, nothing runs at the end, that
+ * one change was first seen in the first step, and it went quiet for the trailing four steps. A second change, an
+ * intro that paints several pictures early, a gap, a late start or a running animation refuses, at every phase.
  */
 const settlesEarly = (steps, runningAtEnd, total) =>
-  !runningAtEnd &&
-  steps[0] <= 1 &&
-  steps.every((step, at) => at === 0 || step - steps[at - 1] === 1) &&
-  steps.at(-1) < total - TRAILING_STEPS;
+  !runningAtEnd && steps.length === 1 && steps[0] <= 1 && steps[0] < total - TRAILING_STEPS;
 /**
  * W-42's trace, last in a render so its sentinels never reach the motion window or the focus walk. A reduced
  * motion cell is read by the motion window alone; the trace belongs to the theme cells.

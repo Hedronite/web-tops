@@ -779,9 +779,13 @@ changed pixels are grouped into 24 px cells, the grid only deciding what touches
 box is the exact pixels it saw; a group is refused when it differs in the last steps of the window,
 named by the smallest element whose box, in either frame of the step, holds it within four pixels,
 unless an allowlisted element covers it. The `requestAnimationFrame` count, and the names of the
-animations running when the window opened, are explanation only, named in the note; a change settles
-only when nothing runs at the end, it began with the window and never stopped and restarted, and it
-went quiet for the last four steps. A canvas's own frames are judged more strictly, because a canvas
+animations running when the window opened, are explanation only, named in the note; a page region
+settles early on one change only: nothing runs at the end, the change's first sampled picture became
+a final picture first seen at the first step, and nothing changed in the last four steps. A region
+that paints several pictures early refuses, such as a five-step CSS intro over 0.3 to 1.25 s, as does
+one that changes in more than one step or starts after the first. A named limit: a focus move or a
+caret shown for under 200 ms between two samples, and gone before the trailing four steps, is not
+seen, because the window samples at 173 to 229 ms. A canvas's own frames are judged more strictly, because a canvas
 that moves for a while and then stops is motion: a canvas may change once, meaning one transition from its
 first sampled picture to a final picture that then holds for every later step, and that one change must
 be first seen at the first or second step. Two or more changes refuse, and so does any change in the last four
@@ -819,7 +823,9 @@ it did, when any of these goes on into the last four steps and no entry covers i
 - a change of the document, its nodes, text or attributes, shadow roots included. A write of a `data-*`
   attribute that no style sheet names, in a selector or in `attr()`, does not count; when any style
   sheet of the page cannot be read, every write counts;
-- a closed shadow root declared in the markup, which script cannot reach;
+- a closed shadow root declared in the markup, which bypasses `attachShadow` and stays out of script's
+  reach; one the page attaches with `attachShadow({ mode: "closed" })` is kept by the init script and
+  read as an open root is;
 - a style sheet changed, added or removed, adopted sheets included, compared at every frame;
 - a running animation, transition or SVG animation (a scroll-driven one counts through its scroll), and
   each one that starts, counted as it starts, so one that begins and ends between two samples is not
@@ -865,16 +871,21 @@ through the tab order, up to 200 Tabs, screenshots the region of every element i
 blurred, and measures the difference with pixelmatch. Under 8 px the element shows no visible focus
 indicator and W-45 refuses at its selector; a traversal that traps on one element, or reaches nothing, is
 `not-evaluated`, and the computed outline and box-shadow ride along in the finding as explanation only,
-never as the decision. The walk hides the text caret with one constructed stylesheet it adopts into the document and every open shadow root it can reach before each measurement, and puts every adopted list back exactly when it ends, so the walk makes no DOM mutation: no attribute, no style, no node. It verifies rather than assumes: a text-entry element whose caret still shows is not evaluated ("the caret could not be hidden on its path"), and a focused element whose node the browser reports with a closed shadow root is not evaluated at the host ("focus is inside a closed shadow root of the host"), read with a read-only devtools call whatever its tabindex, and the session is detached when the walk ends; the rest of the page is still judged. A scroll box reached at a negative tabindex is measured like any other element, never read as leaving the tab order. Before any measurement the walk checks that it is still on the same document, so a hash or a history change carries on while a new document ends it. A finding names the
+never as the decision. The walk hides the text caret with one constructed stylesheet it adopts into the document, every shadow root the page attaches (closed ones included) and every root reachable from them, before each measurement, and puts every adopted list back exactly when it ends, so the walk makes no DOM mutation: no attribute, no style, no node. It verifies rather than assumes: a text-entry element whose caret still shows is not evaluated ("the caret could not be hidden on its path"), and a focused element inside a closed root declared in markup (`<template shadowrootmode="closed">`), which script cannot reach, is not evaluated at the host ("focus is inside a closed shadow root of the host"), read with a read-only devtools call whatever its tabindex, and the session is detached when the walk ends; the rest of the page is still judged. A scroll box reached at a negative tabindex is measured like any other element, never read as leaving the tab order. Before any measurement the walk checks that it is still on the same document, so a hash or a history change carries on while a new document ends it. A finding names the
 element by structure alone. A step is `tag#id` when that id is unique in the element's own root, else
 `tag:nth-of-type(n)` counted over its parent node, so a shadow root's children are counted too. The path runs up
 to and including the nearest ancestor whose id is unique in its root (the ancestor is named, not skipped), and
 at any depth inside a shadow root it starts with the host's name and ` >> `, chaining as `outer >> inner >>
 path`, as in `div#host >> div:nth-of-type(1) > button:nth-of-type(1)`. No
-two elements in a document share a name, and a class name never decides one. The walk does
-not enter frames: when focus lands on an `iframe`, `frame`, `object` or `embed`, the cell is
-`not-evaluated`, naming it ("focus entered iframe#f; content inside frames is not walked"), because the
-content inside a frame is not walked and a ring on the frame element says nothing about it. A break the walk
+two elements in a document share a name, and a class name never decides one. The walk enters a frame and
+walks the order inside it: a same-origin `iframe`, `frame`, `object` or `embed` is followed to its
+document, nested frames included, and an element reached there is named with its frame chain before it
+("div#host >> button#b", "iframe#outer >> iframe#inner >> button#b"). The region measured inside a frame
+is offset by each enclosing frame element's content origin — its border and padding — so the ring is read
+where it is painted. A frame whose content is another origin is not walked: the cell is
+`not-evaluated`, naming it ("focus entered iframe#x; content inside frames is not walked"), because a
+ring on the frame element says nothing about the document inside. The Tab cap counts across the whole
+walk, parent and frames alike. A break the walk
 measured refuses first: `not-evaluated` is the verdict only when nothing broke, and then the reason names the
 frame or the trap. A walk that throws is `not-evaluated` with its own message ("focus walk failed: <message>"), and so is a plain
 cell the walk produced no block for, named by its route: a missing walk never falls through to pass. Two more
@@ -882,8 +893,10 @@ endings are `not-evaluated` and never a pass: when a blur the element refuses
 leaves focus somewhere else ("refocus did not return to <path>"), and when focus sits on the body while the
 document still has it, which means a control handed focus away and the tab order was left ("focus left the tab
 order after <path>"). A wrap to the browser's own chrome leaves the document unfocused and the walk goes on.
-Focus inside a shadow root is resolved to the deepest element before anything is decided; in a closed root the
-host is all the walk can see, and that case fails closed through the refocus check.
+Focus inside a shadow root is resolved to the deepest element before anything is decided, in a closed root too:
+the init script keeps every root the page attaches, in a closure the page never sees, so `host.shadowRoot` stays
+null. A named limit: a closed shadow root declared in the markup (`<template shadowrootmode="closed">`) bypasses
+`attachShadow`, the host is all the walk can see, and that case fails closed through the refocus check.
 **Canvas and WebGL pages under Playwright.** Headless Chromium on CI has no GPU. Pages that
 draw with WebGL need `--use-angle=swiftshader --enable-unsafe-swiftshader`, and their first
 frame is slow enough that CI needs longer expect and test timeouts than a laptop. WebGPU needs
