@@ -14,7 +14,14 @@ import { readPackageMeta } from "./meta.ts";
 import type { DropIn } from "./profile.ts";
 import { LAUNCH_CLASSES, loadProfile } from "./profile.ts";
 import type { AstroCheck } from "./render.ts";
-import { agentsSection, eslintConfig, readTemplate, webTopsYaml, workflow } from "./render.ts";
+import {
+  agentsSection,
+  eslintConfig,
+  knipConfig,
+  readTemplate,
+  webTopsYaml,
+  workflow,
+} from "./render.ts";
 
 export interface InitOptions {
   readonly className: string | undefined;
@@ -153,6 +160,9 @@ function planFiles(target: Target): Plan | InitOutcome {
     ["eslint.config.js", eslintConfig(profile)],
     ["stylelint.config.js", readTemplate("stylelint.config.js.template")],
     [".dependency-cruiser.cjs", readTemplate("dependency-cruiser.cjs.template")],
+    [".secretlintrc.json", readTemplate("secretlintrc.json.template")],
+    [".prettierignore", readTemplate("prettierignore.template")],
+    ["knip.json", knipConfig(profile)],
     [".github/workflows/web-tops.yml", workflow(profile)],
   ]);
   const withAgents = effect.text === undefined ? files : files.set("AGENTS.md", effect.text);

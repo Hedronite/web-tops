@@ -1,0 +1,32 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": [
+    ".web-tops/**",
+    "coverage/**",
+    "dist/**",
+    ".dependency-cruiser.cjs",
+    ".secretlintrc.json",
+    "eslint.config.js",
+    "knip.json",
+    "stylelint.config.js",
+    "tsconfig.strict.json"
+  ],
+  "ignoreDependencies": [
+    "@eslint-community/eslint-plugin-eslint-comments",
+    "@eslint/js",
+    "@playwright/test",
+    "@vitest/coverage-v8",
+    "@vitest/eslint-plugin",
+    "dependency-cruiser",
+    "eslint",
+    "eslint-plugin-jsx-a11y-x",
+    "eslint-plugin-react-hooks",
+    "prettier",
+    "stylelint",
+    "typescript",
+    "typescript-eslint",
+    "vitest",
+    "web-tops"
+  ],
+  "ignoreExportsUsedInFile": true
+}

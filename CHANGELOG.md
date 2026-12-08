@@ -3,6 +3,17 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### `webtops init` turns on crap and laws by default
+- Every profile now writes `gates.crap` enabled instead of switching it off, so a new project judges CRAP on its
+  first gate run; the floors (`gates.crap.cap`) are unchanged per class.
+- `ts-library` and `node-service` also write `laws` enabled, and install `secretlint` and `knip` so W-39 and W-48
+  can judge the new project; init writes `.secretlintrc.json`, `knip.json` and `.prettierignore` so a fresh project
+  passes those readers and the formatter without hand-written config.
+- `ui-components`, `astro-site` and `web-app` keep `laws` off with a true reason. Their default law set needs inputs
+  init does not configure: ui-components fixture pages are deferred so W-22 has no axe report, and the sites write no
+  `build` or `routes` and install no @axe-core/playwright, html-validate, secretlint or knip. The `rendered` and
+  `themes` off reasons now say what `init` does not set up instead of claiming the readers do not exist. The goldens
+  are regenerated.
 ### motion_allow selectors are checked by the browser before anything renders
 - Each `layers.rendered.motion_allow` selector is checked once, in Chromium, before any motion window opens. A
   selector the engine refuses is a config error (`webtops gate` exits 2), naming the entry and the engine's own

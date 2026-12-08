@@ -32,8 +32,6 @@ gates:
     scope: diff
     complexity:
       nullish_discount: true
-    enabled: false
-    reason: not turned on by `webtops init` yet; the kit has this layer
   mutation:
     engine: stryker
     scope: diff
@@ -66,6 +64,6 @@ laws:
   select: default
   ack_ledger: .web-tops/acks.yaml
   enabled: false
-  reason: not turned on by `webtops init` yet; the kit has this layer
+  reason: "not set up by `webtops init`: ui-components fixture pages are deferred, so W-22 has no axe report, and it installs no secretlint or knip"
 report:
   path: .web-tops/report.json

@@ -20,6 +20,7 @@ bunx webtops report --format text
 ## Floors (this class)
 
 - Line coverage ≥ `80%`
+- CRAP cap ≤ `5`, the same for every author. `??` and `?.` count 0 toward complexity
 - Other layers: see `web-tops.yaml`
 
 ## Policies
@@ -84,7 +85,7 @@ The rules every change is held to are Web-TOPS §3.4, "Stated rules" ([WEB_TOPS.
 bunx webtops gate
 ```
 
-It runs type checks, lint, tests with coverage, and package export checks. Running `tsc` or `eslint` by hand is not done. A green gate is.
+It runs type checks, lint, tests with coverage, CRAP, and package export checks. Running `tsc` or `eslint` by hand is not done. A green gate is.
 
 ---
 

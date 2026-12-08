@@ -1,0 +1,7 @@
+# Not formatted by Prettier: dependencies, output, the lockfile and the generated Astro types.
+/node_modules/
+/coverage/
+/dist/
+/.web-tops/
+/.astro/
+bun.lock
