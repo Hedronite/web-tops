@@ -11,8 +11,8 @@ Every verdict, config, schema, law and profile change since `v0.4.0`:
   `static_page_js_bytes`, `route_js_bytes`, `pages`, `routes`, `entries`); `size-limit` takes `default_bytes`,
   `entries`, `skip_private` and `tier`. `layers.rendered` takes `routes`, `widths` (each at least 320),
   `reduced_motion`, `exempt`, and `motion_allow` entries of `{selector, reason, unseen_activity}`.
-  `layers.themes` takes `mechanism` (`attribute`, `class`, `media`), `name`, `scheme`, `themes`, and `tokens`
-  (`--*` properties). A custom layer now requires `report` as well as `id`, `tier` and `command`.
+  `layers.themes` takes `switch` (`mechanism`: `attribute`, `class` or `media`, and `name`), `schemes`, `tokens`
+  (`--*` properties) and `tier`. A custom layer now requires `report` as well as `id`, `tier` and `command`.
 - **Schemas.** Every schema `$id` moves to `/schemas/web-tops/0.4/`; `law.schema.json` accepts `judged: m5`;
   `gate-report.schema.json` carries the rendered `contrast` block (`mode`, `pairs`, `unattributed`, each pair with
   theme, route, selector, kind, foreground, background, large and optional tokens) and the mutation layer's
@@ -34,7 +34,7 @@ Every verdict, config, schema, law and profile change since `v0.4.0`:
 - **Mutation shards.** A shard slice with no related tests retries once with `vitest.related=false`; zero mutants is
   vacuous; a slice with mutants and no tests stays red. Partial and joined reports carry `stryker_ms`, `budget_ms` and
   `shard_times`.
-- **Write targets.** `report.path`, the baseline, the survivor ledger and `laws.ack_ledger` are followed through links
+- **Write targets (CLI enforcement).** `report.path`, the baseline, the survivor ledger and `laws.ack_ledger` are followed through links
   and must land inside the project; protected files and a target that is itself a link are refused; writes land by
   rename over the target.
 - **Profiles and `webtops init`.** CRAP is on for all five profiles. `ts-library` and `node-service` run laws and
