@@ -11,13 +11,14 @@ import {
   str,
 } from "../hygiene/tooling.ts";
 import { axeOptions, toolPackages, viewport } from "./options.ts";
+import { lawOfAxeRule, type AxeLaw } from "./scope.ts";
 import type { Target } from "./targets.ts";
 
 export const AXE_TIMEOUT_MS = 300_000;
 
 /** One element one axe rule reported on one page. */
 export interface AxeEntry extends Target {
-  readonly law: "W-21" | "W-44";
+  readonly law?: AxeLaw;
   readonly rule: string;
   readonly impact: string;
   readonly selector: string;
@@ -48,9 +49,10 @@ function selectorOf(target: unknown): string {
 function entriesOf(found: Record<string, unknown>, target: Target): AxeEntry[] {
   const rule = String(found["id"]);
   const nodes = records(found["nodes"]);
+  const law = lawOfAxeRule(rule);
   const base = {
     ...target,
-    law: rule === "target-size" ? "W-44" : "W-21",
+    ...(law === undefined ? {} : { law }),
     rule,
     impact: str(found["impact"], "unknown"),
     help: String(found["help"]),

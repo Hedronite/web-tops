@@ -3,6 +3,15 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Each axe rule refuses exactly one law
+- W-21 no longer reads every axe rule: a contrast failure (`color-contrast`, `color-contrast-enhanced`) refuses
+  W-42 and never W-22, `target-size` refuses W-44, the semantic rules (alt text, accessible names, tied labels and
+  ARIA) refuse W-22, and every other rule axe runs is W-21. A failure names the rule in every finding.
+- The mapping is exhaustive over the installed axe-core catalogue and pinned against its `getRules()`: a new rule
+  axe ships lands on W-21 instead of being dropped, the two best-practice review items the WCAG tags never run
+  (`frame-tested`, `hidden-content`) are named as unmapped. The catalogue is read from the `axe-core` that
+  `@axe-core/playwright` already installs, so no dependency is added (`WEB_TOPS.md` section 7).
+
 ### W-45 walks into same-origin frames
 - The keyboard walk follows a same-origin `iframe`, `frame`, `object` or `embed` into its document, nested
   frames included, and measures the controls inside it. A ring missing there refuses W-45, naming the frame
