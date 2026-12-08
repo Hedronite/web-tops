@@ -33,21 +33,20 @@ const isPlaywright = (value: unknown): value is Playwright =>
 /** The page expression: parse one selector with the engine, and answer its refusal or the empty string. */
 const expressionOf = (selector: string): string =>
   `(() => { try { document.querySelector(${JSON.stringify(selector)}); return ""; } catch (error) { return error instanceof Error ? error.message : String(error); } })()`;
-const engineProbe =
-  (cwd: string) =>
-  async (selector: string): Promise<string> => {
-    const load = createRequire(join(cwd, "package.json"));
-    const loaded: unknown = load("@playwright/test");
-    // No Playwright or no browser: the rendered layer's environment check owns that, not the config.
-    if (!isPlaywright(loaded)) return "";
-    const browser = await loaded.chromium.launch();
-    try {
-      const page = await browser.newPage();
-      return String(await page.evaluate(expressionOf(selector)));
-    } finally {
-      await browser.close();
-    }
-  };
+/** Ask the browser installed for `cwd` whether it parses one selector. */
+async function engineProbe(cwd: string, selector: string): Promise<string> {
+  const load = createRequire(join(cwd, "package.json"));
+  const loaded: unknown = load("@playwright/test");
+  // No Playwright or no browser: the rendered layer's environment check owns that, not the config.
+  if (!isPlaywright(loaded)) return "";
+  const browser = await loaded.chromium.launch();
+  try {
+    const page = await browser.newPage();
+    return String(await page.evaluate(expressionOf(selector)));
+  } finally {
+    await browser.close();
+  }
+}
 /** One invalid entry, worded as the config error the gate prints: the entry, and the engine's own message. */
 const problemOf = (at: number, entry: EssentialMotion, answer: string): string =>
   `layers.rendered.motion_allow[${String(at)}].selector: "${entry.selector}" is not a CSS selector (${answer})`;
@@ -70,7 +69,7 @@ const checked = async (
 export async function motionAllowProblems(
   cwd: string,
   entries: readonly EssentialMotion[],
-  probe: SelectorProbe = engineProbe(cwd),
+  probe: SelectorProbe = (selector) => engineProbe(cwd, selector),
 ): Promise<readonly string[]> {
   return entries.length === 0 ? [] : checked(probe, entries);
 }
