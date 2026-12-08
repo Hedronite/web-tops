@@ -9,6 +9,7 @@ reader:
   text: "an: the rendered token-pair trace, in every theme and scheme (WEB_TOPS.md section 7)"
 rules:
   - { tool: contrast, name: "contrast" }
+  - { tool: axe, name: "color-contrast" }
 judged: m5
 rationale: "Text that fails contrast in one theme is unreadable there."
 fix: "Adjust the token pair until each meets its ratio in every theme."

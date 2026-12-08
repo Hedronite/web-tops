@@ -51,6 +51,7 @@ describe("Gate 6 law readers edge cases", () => {
   const w20 = lawOf("W-20", [{ tool: "html-validate", name: "html-validate" }]);
   const w21 = lawOf("W-21", [{ tool: "axe", name: "axe" }]);
   const w44 = lawOf("W-44", [{ tool: "axe", name: "target-size" }]);
+  const w42 = lawOf("W-42", [{ tool: "axe", name: "color-contrast" }]);
   const w29Static = lawOf("W-29", [{ tool: "bytes", name: "page-js-bytes" }]);
   const w29Route = lawOf("W-29", [{ tool: "route-bytes", name: "route-js-bytes" }]);
 
@@ -180,8 +181,10 @@ describe("Gate 6 law readers edge cases", () => {
       },
     ]);
 
-    const w21Res = await readOne(axeReader, w21, "axe-report", failPayload);
-    expect(w21Res.findings).toEqual([
+    // A contrast failure is W-42's alone: W-21 reads no break of it.
+    expect((await readOne(axeReader, w21, "axe-report", failPayload)).verdict).toBe("pass");
+    const w42Res = await readOne(axeReader, w42, "axe-report", failPayload);
+    expect(w42Res.findings).toEqual([
       {
         tool: "webtops",
         rule: "axe:color-contrast",
@@ -189,7 +192,7 @@ describe("Gate 6 law readers edge cases", () => {
         message: "axe color-contrast at p",
       },
     ]);
-    expect("file" in (w21Res.findings[0] ?? {})).toBe(false);
+    expect("file" in (w42Res.findings[0] ?? {})).toBe(false);
   });
 
   it("bytesReader and routeBytesReader report exact reasons, file fields, and byte formatting", async () => {
@@ -262,7 +265,7 @@ describe("Gate 6 law readers edge cases", () => {
 
     const axeRes = await readHeld(
       axeReader,
-      w21,
+      w42,
       "axe-report",
       JSON.stringify({
         routes: ["/"],
@@ -335,7 +338,15 @@ const PLANTS = [
     reader: axeReader,
     law: lawOf("W-21", [{ tool: "axe", name: "axe" }]),
     artifact: "axe-report",
-    bad: visit([{ law: "W-21", rule: "color-contrast", impact: "serious", selector: "p", file }]),
+    bad: visit([{ law: "W-21", rule: "meta-viewport", impact: "serious", selector: "meta", file }]),
+    clean: visit([]),
+  },
+  {
+    id: "W-42",
+    reader: axeReader,
+    law: lawOf("W-42", [{ tool: "axe", name: "color-contrast" }]),
+    artifact: "axe-report",
+    bad: visit([{ law: "W-42", rule: "color-contrast", impact: "serious", selector: "p", file }]),
     clean: visit([]),
   },
   {
@@ -367,6 +378,7 @@ describe.each(PLANTS)("$id, planted", (plant) => {
 const w20Law = lawOf("W-20", [{ tool: "html-validate", name: "html-validate" }]);
 const w21Law = lawOf("W-21", [{ tool: "axe", name: "axe" }]);
 const w44Law = lawOf("W-44", [{ tool: "axe", name: "target-size" }]);
+const w42Law = lawOf("W-42", [{ tool: "axe", name: "color-contrast" }]);
 const verdictOf = async (
   reader: LawReader,
   law: LawEntry,
@@ -408,7 +420,7 @@ describe("an entry a built-page reader cannot read", () => {
     },
   );
 
-  it("names the axe rule in each W-22 finding, so a refusal says why", async () => {
+  it("names the axe rule in each W-22 finding, and leaves a contrast rule to W-42", async () => {
     const w22 = lawOf("W-22", [{ tool: "axe", name: "axe" }]);
     const report = visit([
       { rule: "color-contrast", impact: "serious", selector: "p" },
@@ -416,7 +428,6 @@ describe("an entry a built-page reader cannot read", () => {
     ]);
     const reading = await readOne(axeReader, w22, "axe-report", JSON.stringify(report));
     expect(reading.findings.map((found) => [found.rule, found.message])).toEqual([
-      ["axe:color-contrast", "axe color-contrast at p"],
       ["axe:label", "axe label at input"],
     ]);
   });
@@ -427,6 +438,6 @@ describe("an entry a built-page reader cannot read", () => {
       violations: [{ rule: "color-contrast", impact: "serious", selector: "p" }],
       incomplete: [{ rule: "label", selector: "input" }],
     };
-    expect(await verdictOf(axeReader, w21Law, "axe-report", report)).toBe("refuse");
+    expect(await verdictOf(axeReader, w42Law, "axe-report", report)).toBe("refuse");
   });
 });
