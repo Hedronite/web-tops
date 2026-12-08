@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 const KIT = resolve(import.meta.dirname, "../../..");
 const webTops = (): string => readFileSync(resolve(KIT, "WEB_TOPS.md"), "utf8");
-const driver = (): string => readFileSync(resolve(KIT, "src/layers/render/drive.mjs"), "utf8");
 /** Section 7's motion-window paragraph, collapsed so a wrapped line is one string. */
 function motionParagraph(): string {
   const text = webTops();
@@ -20,8 +19,10 @@ function section7(): string {
 }
 /** The window the driver watches, read from the source it runs. */
 function windowMs(): number {
-  const found = /const MOTION_WINDOW_MS = (\d+);/u.exec(driver());
-  if (found?.[1] === undefined) throw new Error("the driver has no MOTION_WINDOW_MS");
+  const found = /export const MOTION_WINDOW_MS = (\d+);/u.exec(
+    readFileSync(resolve(KIT, "src/layers/render/motion.ts"), "utf8"),
+  );
+  if (found?.[1] === undefined) throw new Error("the motion module has no MOTION_WINDOW_MS");
   return Number(found[1]);
 }
 describe("M5 G4: section 7 states the motion window the code keeps", () => {

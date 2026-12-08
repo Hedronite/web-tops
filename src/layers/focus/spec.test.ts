@@ -5,6 +5,7 @@ import { FOCUS_DIFF_MIN } from "./judge.ts";
 const KIT = resolve(import.meta.dirname, "../../..");
 const webTops = (): string => readFileSync(resolve(KIT, "WEB_TOPS.md"), "utf8");
 const driver = (): string => readFileSync(resolve(KIT, "src/layers/render/drive.mjs"), "utf8");
+const walk = (): string => readFileSync(resolve(KIT, "src/layers/render/walk.ts"), "utf8");
 /** Section 7's keyboard-walk paragraph, which is where a project reads what the walk does. */
 function walkParagraph(): string {
   const at = webTops().indexOf("**The keyboard walk.**");
@@ -25,8 +26,8 @@ const driverTag = (): readonly string[] => {
     .filter((one) => one !== "");
 };
 const driverCap = (): number => {
-  const found = /const FOCUS_MAX_TABS = (\d+);/u.exec(driver());
-  if (found?.[1] === undefined) throw new Error("the driver has no FOCUS_MAX_TABS");
+  const found = /export const FOCUS_MAX_TABS = (\d+);/u.exec(walk());
+  if (found?.[1] === undefined) throw new Error("the walk has no FOCUS_MAX_TABS");
   return Number(found[1]);
 };
 /** The tags as section 7 lists them: each in backticks, joined with commas and an "or" before the last. */
