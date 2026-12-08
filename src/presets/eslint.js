@@ -149,9 +149,12 @@ const readsAstroPages = (className) =>
  * with no file when the ledger lists none, so a value inherited from the environment never reaches the rule in a gate
  * run; an editor's shell that has the variable set gets the ledger behaviour it names. A list that is not one is no files.
  */
+function ownEntry(record, key) {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
 function ackedFilesOf(law) {
   try {
-    const files = JSON.parse(process.env.WEBTOPS_ACKED_FILES ?? "{}")[law];
+    const files = ownEntry(JSON.parse(process.env.WEBTOPS_ACKED_FILES ?? "{}"), law);
     return Array.isArray(files) ? files.filter((file) => typeof file === "string") : [];
   } catch {
     return [];
