@@ -7,12 +7,7 @@
     "src/layers/render/drive.mjs",
     "src/layers/route-bytes/drive.mjs"
   ],
-  "ignore": [
-    "fixtures/**",
-    "probes/**",
-    "examples/**",
-    "src/lint/own-lookups.mjs"
-  ],
+  "ignore": ["fixtures/**", "probes/**", "examples/**", "src/lint/own-lookups.mjs"],
   "ignoreDependencies": [
     "@arethetypeswrong/cli",
     "@axe-core/playwright",
