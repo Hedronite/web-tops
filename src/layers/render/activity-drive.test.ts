@@ -101,9 +101,9 @@ const ticking = (head: string, extra = ""): string =>
   );
 
 /**
- * Runs `code` when the window takes its first sample, so a plant's steps follow the window and not the host's
- * clock: a slow gate host cannot move the change out of the window. The window reads activity once for its
- * opening still and then once per sample; the second read is the first sample.
+ * Runs `code` 100 ms after the window takes its first sample, so a 300 ms intro runs over [100 ms, 400 ms]: it
+ * straddles the second sample on an idle host and on a loaded one, and ends long before the trailing four steps.
+ * The window reads activity once for its opening still and then once per sample; the second read is the first sample.
  */
 const onWindow = (code: string): string =>
   script(`(() => {
@@ -114,8 +114,10 @@ const onWindow = (code: string): string =>
     get() {
       reads += 1;
       if (reads === 2) {
-        const box = document.getElementById("box");
-        ${code}
+        setTimeout(() => {
+          const box = document.getElementById("box");
+          ${code}
+        }, 100);
       }
       return state;
     },
@@ -131,7 +133,7 @@ const stepsIntro = (durationMs: number): string =>
 const rafIntro = page(
   BOX +
     onWindow(
-      "let f = 0; const end = performance.now() + 300; const loop = () => { if (performance.now() >= end) return; f += 1; box.style.width = `${80 + (f % 40)}px`; requestAnimationFrame(loop); }; loop();",
+      "let f = 0; const end = performance.now() + 300; const loop = () => { if (performance.now() >= end) return; f += 1; box.style.width = `${Math.min(400, 80 + f * 4)}px`; requestAnimationFrame(loop); }; loop();",
     ),
 );
 /** One change, when the window opens, that then holds: a region's one settled change. */

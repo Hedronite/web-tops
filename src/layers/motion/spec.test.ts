@@ -47,6 +47,7 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
       "a final picture first seen at the first step, and nothing changed in the last four steps",
     );
     expect(paragraph).toContain("that paints several pictures early refuses");
+    expect(paragraph).toContain("for under 200 ms between two samples");
   });
   it("lets a canvas change once, early, and says what a late first paint has", () => {
     const paragraph = motionParagraph();
