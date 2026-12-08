@@ -160,3 +160,9 @@ export const colorScheme = (
 ): {
   readonly colorScheme?: string;
 } => (theme !== null && theme.mechanism === "media" ? { colorScheme: theme.scheme } : {});
+
+/** The optional Chromium args a parity run asks for: empty launches the default browser. */
+export const launchArgsOf = (raw: string | undefined): { readonly args?: readonly string[] } => {
+  if (raw === undefined || raw.trim() === "") return {};
+  return { args: raw.trim().split(/\s+/u) };
+};

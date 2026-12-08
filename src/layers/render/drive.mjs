@@ -40,6 +40,7 @@ import {
   colorScheme,
   drawnAndColoured,
   judgedChange,
+  launchArgsOf,
   MOTION_MAX_MEDIA,
   MOTION_SAMPLES,
   MOTION_WINDOW_MS,
@@ -63,11 +64,7 @@ const load = createRequire(join(request.cwd, "package.json"));
 const { chromium } = load(request.tools.playwright);
 
 /** Optional args for parity runs (e.g. SwiftShader or Metal); empty launches default Chromium. */
-const chromiumLaunchOptions = () => {
-  const raw = process.env.WEBTOPS_CHROMIUM_ARGS;
-  if (raw === undefined || raw.trim() === "") return {};
-  return { args: raw.trim().split(/\s+/u) };
-};
+const chromiumLaunchOptions = () => launchArgsOf(process.env.WEBTOPS_CHROMIUM_ARGS);
 
 const SETTLE = request.settle;
 /** Elements that take focus but hold content the walk does not enter (WEB_TOPS.md section 7). */

@@ -8,6 +8,7 @@ import {
   changedSteps,
   drawnAndColoured,
   judgedChange,
+  launchArgsOf,
   MOTION_MAX_MEDIA,
   MOTION_SAMPLES,
   MOTION_WINDOW_MS,
@@ -171,5 +172,13 @@ describe("the theme emulation", () => {
     expect(colorScheme(null)).toEqual({});
     expect(colorScheme({ mechanism: "media", scheme: "dark" })).toEqual({ colorScheme: "dark" });
     expect(colorScheme({ mechanism: "class", scheme: "dark" })).toEqual({});
+  });
+});
+
+describe("the optional launch args", () => {
+  it("is empty with no value or a blank one, and splits a value on whitespace", () => {
+    expect(launchArgsOf(undefined)).toEqual({});
+    expect(launchArgsOf("  ")).toEqual({});
+    expect(launchArgsOf(" --a  --b ")).toEqual({ args: ["--a", "--b"] });
   });
 });
