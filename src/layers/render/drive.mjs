@@ -2008,15 +2008,12 @@ const TRAILING_STEPS = 4;
 const changedSteps = (boxes) =>
   [...new Set(boxes.map((one) => one.last))].sort((one, other) => one - other);
 /**
- * Ruling B, tightened: a change settles only when nothing runs at the end, it started with the window and never
- * stopped and restarted, and it went quiet for the trailing four steps. A gap, a late start or a running animation
- * refuses, at every phase.
+ * Ruling B, tightened to one change: a region settles only when it changed in one step, nothing runs at the end, that
+ * one change was first seen in the first step, and it went quiet for the trailing four steps. A second change, an
+ * intro that paints several pictures early, a gap, a late start or a running animation refuses, at every phase.
  */
 const settlesEarly = (steps, runningAtEnd, total) =>
-  !runningAtEnd &&
-  steps[0] <= 1 &&
-  steps.every((step, at) => at === 0 || step - steps[at - 1] === 1) &&
-  steps.at(-1) < total - TRAILING_STEPS;
+  !runningAtEnd && steps.length === 1 && steps[0] <= 1 && steps[0] < total - TRAILING_STEPS;
 /**
  * W-42's trace, last in a render so its sentinels never reach the motion window or the focus walk. A reduced
  * motion cell is read by the motion window alone; the trace belongs to the theme cells.

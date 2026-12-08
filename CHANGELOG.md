@@ -3,6 +3,15 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### W-43 settles a page region on one change only
+- A page region settles early only when it changed once: one transition from its first sampled picture to a final
+  picture first seen at the first step that then holds for every later step, with nothing running at the end and no
+  change in the last four steps. An intro that paints several pictures early refuses instead of passing: a five-step
+  CSS intro over 0.3, 0.5, 0.7, 0.9 or 1.25 s, and a DOM intro that changes every frame for 0.3 s. One change at the
+  first step still passes, and so does a still page (`WEB_TOPS.md` section 7).
+- A named limit is documented: a focus move or a caret shown for under 200 ms between two samples, gone before the
+  trailing four steps, is not seen, because the window samples at 173 to 229 ms.
+
 ### W-43 reads a field inside a closed shadow root
 - The init script keeps every shadow root the page attaches, closed or open, in a closure the page never sees:
   `host.shadowRoot` stays null, and the focus walk, the caret read and the rig's caret sheet reach inside a closed
