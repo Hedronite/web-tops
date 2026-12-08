@@ -31,7 +31,10 @@ const levelOf = (value) => {
 const SCRIPT = /\\.astro\\/\\d+\\.(?:ts|js)$/u;
 const typed = (config, rule) => {
   const cut = rule.lastIndexOf("/");
-  const plugin = config.plugins?.[rule.slice(0, cut)];
+  const plugins = config.plugins;
+  const pluginName = rule.slice(0, cut);
+  const plugin =
+    plugins && Object.hasOwn(plugins, pluginName) ? Reflect.get(plugins, pluginName) : undefined;
   const found =
     plugin?.rules && Object.hasOwn(plugin.rules, rule.slice(cut + 1))
       ? plugin.rules[rule.slice(cut + 1)]
