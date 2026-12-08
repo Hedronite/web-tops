@@ -364,8 +364,7 @@ function verdictOf(state: RunState, id: string): Verdict {
 }
 
 function producedPath(state: RunState, need: Consumed): string | undefined {
-  const produced = state.produced.get(need.from);
-  return produced === undefined ? undefined : ownValue(produced, need.artifact);
+  return ownValue(state.produced.get(need.from), need.artifact);
 }
 
 /** R29 N5: the first input this layer consumes that its named producer did not leave on disk, worded for the report. */
