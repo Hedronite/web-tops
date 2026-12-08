@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,7 +14,7 @@ const source: unknown = JSON.parse(
 );
 
 const YAML = (enforce: string): string =>
-  `protocol: "0.3.0"\nversion: "1"\npackage: fixture\nclass: ts-library\nenforce: ${enforce}\nbaseline: .web-tops/baseline.json\n`;
+  `protocol: "${PROTOCOL}"\nversion: "1"\npackage: fixture\nclass: ts-library\nenforce: ${enforce}\nbaseline: .web-tops/baseline.json\n`;
 
 function runOf(base: object): object {
   const run: unknown = Reflect.get(base, "run");
