@@ -92,7 +92,7 @@ function hasCounts(value: unknown): value is MutationMetric {
     "compile_error",
     "ignored",
   ];
-  return keys.every((key) => isNonNegInt(value[key]));
+  return keys.every((key) => isNonNegInt(ownValue(value, key)));
 }
 
 function isSurvivorKey(value: unknown): boolean {
