@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { stringify } from "yaml";
@@ -22,9 +23,14 @@ export function fill(text: string, values: Readonly<Record<string, string>>): st
     .split("\n")
     .flatMap((line) => {
       const alone = /^\{([A-Z][A-Z_]+)\}$/.exec(line);
-      const value = alone?.[1] === undefined ? undefined : values[alone[1]];
+      const value = alone?.[1] === undefined ? undefined : ownValue(values, alone[1]);
       if (value === "") return [];
-      return [line.replace(/\{([A-Z][A-Z_]+)\}/g, (match, name: string) => values[name] ?? match)];
+      return [
+        line.replace(
+          /\{([A-Z][A-Z_]+)\}/g,
+          (match, name: string) => ownValue(values, name) ?? match,
+        ),
+      ];
     })
     .join("\n");
 }
@@ -48,7 +54,8 @@ export function workflow(profile: DropIn): string {
   });
 }
 
-const enabled = (profile: DropIn, layer: string): boolean => profile.disabled[layer] === undefined;
+const enabled = (profile: DropIn, layer: string): boolean =>
+  ownValue(profile.disabled, layer) === undefined;
 
 /** A line of the Floors list, kept only while the layer that measures it is enabled. */
 function floorLine(profile: DropIn, layer: string, text: string): string {
@@ -144,7 +151,7 @@ export function agentsSection(profile: DropIn, subject: Subject, astroCheck: Ast
 
 /** A layer or gate the profile switches off: `enabled: false` with its reason, else nothing to add. */
 function switched(profile: DropIn, key: string): { enabled?: false; reason?: string } {
-  const reason = profile.disabled[key];
+  const reason = ownValue(profile.disabled, key);
   return reason === undefined ? {} : { enabled: false, reason };
 }
 

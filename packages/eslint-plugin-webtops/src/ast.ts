@@ -14,7 +14,7 @@ export function kind(node: unknown): string | undefined {
 
 /** One field of a node, or undefined. */
 export const child = (node: unknown, key: string): unknown =>
-  isLoose(node) ? node[key] : undefined;
+  isLoose(node) && Object.hasOwn(node, key) ? node[key] : undefined;
 
 /** A list field of a node: empty when the field is absent or not a list. */
 export function children(node: unknown, key: string): readonly unknown[] {
