@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 /** A coverage hint removes lines from the profile (WEB_TOPS.md section 6.1); the census counts each one (section 6.7). */
 export type HintKind = "v8-ignore" | "istanbul-ignore" | "c8-ignore";
 
@@ -25,7 +26,7 @@ function withoutStrings(line: string): string {
 }
 
 function kindOf(name: string | undefined): HintKind | undefined {
-  return name === undefined ? undefined : KINDS[name];
+  return name === undefined ? undefined : ownValue(KINDS, name);
 }
 
 function inLine(text: string, line: number): CoverageHint[] {

@@ -93,6 +93,16 @@ describe.each(TARGETS)("%s may not land on a protected file", (_target, refusal)
   });
 });
 
+describe("a path whose missing part sits beyond a link out of the project", () => {
+  it("is judged by where the link lands, though the file does not exist yet", () => {
+    const dir = tempDir();
+    const elsewhere = tempDir();
+    symlinkSync(elsewhere, join(dir, "escape"), "dir");
+    expect(writeTargetProblem(dir, join(dir, "escape", "new", "report.txt"))).toBe(
+      "leads out of the project through a symbolic link",
+    );
+  });
+});
 describe("writeTargetProblem", () => {
   const problem = (dir: string, path: string): string | undefined =>
     writeTargetProblem(dir, resolve(dir, path));
