@@ -12,6 +12,8 @@ export const ACTIVITY_RECORDER = () => {
   const ids = new WeakMap([[globalThis.document, 0]]);
   const roots = new Set();
   const closedHosts = new WeakSet();
+  /** Every shadow root the page attached, closed or open, by its host: the page never sees this map. */
+  const kept = new WeakMap();
   const workers = new Set();
   let serial = 0;
   const idOf = (element) => {
@@ -191,13 +193,15 @@ export const ACTIVITY_RECORDER = () => {
     const attach = globalThis.Element.prototype.attachShadow;
     globalThis.Element.prototype.attachShadow = function attached(init) {
       const root = attach.call(this, init);
+      kept.set(this, root);
       if (init.mode === "closed") closedHosts.add(this);
       watch(root);
       return root;
     };
   };
-
-  const inner = (element) => element.shadowRoot && element.shadowRoot.activeElement;
+  /** A host's root: the one kept from attachShadow, else the one the page can still see. */
+  const rootOf = (element) => kept.get(element) ?? element.shadowRoot;
+  const inner = (element) => rootOf(element)?.activeElement;
   const deepest = (element) => (element && inner(element) ? deepest(inner(element)) : element);
   const TEXT = new Set(["text", "search", "email", "url", "tel", "password", "number"]);
   const textInput = (one) => one.localName === "input" && TEXT.has(one.type);
