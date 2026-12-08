@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseJson, readOutput } from "../hygiene/tooling.ts";
@@ -17,7 +18,7 @@ const isFigure = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
 
 const fieldOf = (value: unknown, key: string): unknown =>
-  isRecord(value) ? value[key] : undefined;
+  isRecord(value) ? ownValue(value, key) : undefined;
 
 /** The figures of a manifest, or undefined where there is none or any of it cannot be read as a figure. */
 export function readRates(text: string | undefined): Rates | undefined {

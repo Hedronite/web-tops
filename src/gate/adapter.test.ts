@@ -175,6 +175,17 @@ describe("toGateConfig: the validated web-tops.yaml as the runner sees it", () =
       pages: { "/big/": 90000 },
       routes: { "/docs/": 120000 },
     });
+    // Plain own keys: they show in JSON and a later writer may set them.
+    expect(Object.keys(rich.budgets ?? {})).toEqual([
+      "pageJsBytes",
+      "staticPageJsBytes",
+      "routeJsBytes",
+      "pages",
+      "routes",
+    ]);
+    expect(Reflect.set(rich.budgets ?? {}, "pageJsBytes", 1)).toBe(true);
+    // Configurable too: a later pass may take the key away.
+    expect(Reflect.deleteProperty(rich.budgets ?? {}, "pageJsBytes")).toBe(true);
   });
 
   it("passes size_limit and budgets.entries through with layer precedence and omits when unset", () => {
