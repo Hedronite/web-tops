@@ -82,12 +82,13 @@ const rule = {
     const services = context.sourceCode.parserServices;
     if (services?.program === undefined) return {};
     const checker = services.program.getTypeChecker();
-    const shouldReport = (node) => {
+    const isWrite = (node) => ts.isBinaryExpression(node.parent) && node.parent.left === node;
+    const needsGuard = (node) => {
       const keyNode = node.property ?? node.argument;
-      if (keyNode === undefined) return false;
-      if (insideOwnValue(node)) return false;
-      return keyProblem(checker, node.object, keyNode);
+      return keyNode !== undefined && keyProblem(checker, node.object, keyNode);
     };
+    // A write has no guard: it must go through a Map, Object.fromEntries or defineProperty.
+    const shouldReport = (node) => needsGuard(node) && (isWrite(node) || !insideOwnValue(node));
     const report = (node) => {
       if (shouldReport(node))
         context.report({ node: node.property ?? node.argument, messageId: "unguarded" });

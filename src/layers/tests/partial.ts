@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import type { RawFinding } from "../../report/findings.ts";
 import { isRecord, parseJson } from "../hygiene/tooling.ts";
 
@@ -32,7 +33,7 @@ const isStrings = (value: unknown): boolean =>
 
 const isFinding = (value: unknown): boolean =>
   isRecord(value) &&
-  ["tool", "rule", "verdict", "message"].every((key) => typeof value[key] === "string");
+  ["tool", "rule", "verdict", "message"].every((key) => typeof ownValue(value, key) === "string");
 
 const isSeed = (value: unknown): boolean => value === null || isCount(value);
 
@@ -48,7 +49,7 @@ const FIELDS: Readonly<Record<keyof TestsPartial, (value: unknown) => boolean>> 
 };
 
 const isPartial = (value: unknown): value is TestsPartial =>
-  isRecord(value) && Object.entries(FIELDS).every(([key, holds]) => holds(value[key]));
+  isRecord(value) && Object.entries(FIELDS).every(([key, holds]) => holds(ownValue(value, key)));
 
 /** The partial in a file's text, or undefined when the text is not one. */
 export function parsePartial(text: string | undefined): TestsPartial | undefined {

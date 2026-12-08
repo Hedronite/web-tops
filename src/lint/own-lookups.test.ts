@@ -26,14 +26,16 @@ function flagged(source: string): readonly (readonly [string, boolean])[] {
   });
   const checker = program.getTypeChecker();
   const found: (readonly [string, boolean])[] = [];
+  const judge = (node: ts.ElementAccessExpression): readonly [string, boolean] => {
+    const key = node.argumentExpression;
+    const write = ts.isBinaryExpression(node.parent) && node.parent.left === node;
+    return [
+      key.getText(),
+      keyProblem(checker, node.expression, key) && (write || !insideOwnValue(node)),
+    ];
+  };
   const visit = (node: ts.Node): void => {
-    if (ts.isElementAccessExpression(node)) {
-      const key = node.argumentExpression;
-      found.push([
-        key.getText(),
-        keyProblem(checker, node.expression, key) && !insideOwnValue(node),
-      ]);
-    }
+    if (ts.isElementAccessExpression(node)) found.push(judge(node));
     ts.forEachChild(node, visit);
   };
   const rootFile = program.getSourceFile(file);
@@ -66,6 +68,15 @@ describe("the own-lookups guard", () => {
         "box[part] = 1;",
       ].join("\n"),
     );
+    expect(
+      flagged(
+        [
+          "declare const box: Record<string, number>;",
+          "declare const part: string;",
+          "Object.hasOwn(box, part) ? (box[part] = 1) : 0;",
+        ].join("\n"),
+      ).map(([key, flaggedOne]) => [key, flaggedOne]),
+    ).toEqual([["part", true]]);
     expect(found.map(([key]) => key)).toEqual(["part", "loose", "`a${part}`", "part"]);
     expect(found.every(([, flaggedOne]) => flaggedOne)).toBe(true);
   });
