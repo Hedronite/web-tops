@@ -105,3 +105,7 @@ export const pairWithBackground = (
 /** The tokens a request asks the trace to paint, or none, which runs the render mode. */
 export const tokensOf = (request: { readonly tokens?: readonly string[] }): readonly string[] =>
   request.tokens ?? [];
+
+/** The sentinel colour the trace paints a token with: a value no page paints by accident (W-42). */
+export const sentinelFor = (index: number): string =>
+  `rgb(${String(13 + index)}, ${String(7 + index * 3)}, ${String(211 - index)})`;

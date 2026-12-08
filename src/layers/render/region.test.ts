@@ -28,6 +28,7 @@ import {
   scaleOf,
   stepBoxes,
   stepClusters,
+  viewportOf,
   stretch,
   union,
   viewportClip,
@@ -239,5 +240,15 @@ describe("layout attribution", () => {
     expect(grown).toEqual({ left: 0, top: 0, right: 1, bottom: 1 });
     expect(seen.has("0,0")).toBe(true);
     expect(CLUSTER_CELL).toBe(24);
+  });
+});
+
+describe("the page viewport", () => {
+  it("keeps the viewport a page reports, and a zero one before it lays out", () => {
+    expect(viewportOf({ viewportSize: () => ({ width: 640, height: 480 }) })).toEqual({
+      width: 640,
+      height: 480,
+    });
+    expect(viewportOf({ viewportSize: () => null })).toEqual({ width: 0, height: 0 });
   });
 });

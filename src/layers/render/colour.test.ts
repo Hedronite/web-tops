@@ -8,6 +8,7 @@ import {
   paintedLayers,
   pairWithBackground,
   parsedColour,
+  sentinelFor,
   tokenPart,
   tokensOf,
   traceKeyOf,
@@ -150,5 +151,12 @@ describe("the colour decisions", () => {
   it("reads the requested tokens, or none", () => {
     expect(tokensOf({ tokens: ["fg"] })).toEqual(["fg"]);
     expect(tokensOf({})).toEqual([]);
+  });
+});
+
+describe("the token sentinel", () => {
+  it("paints a value no page paints by accident", () => {
+    expect(sentinelFor(0)).toBe("rgb(13, 7, 211)");
+    expect(sentinelFor(2)).toBe("rgb(15, 13, 209)");
   });
 });

@@ -307,3 +307,11 @@ export function stepClusters(
     last: index,
   }));
 }
+
+/** The viewport a page reports, or a zero one when it has not laid out yet. */
+export const viewportOf = (page: {
+  readonly viewportSize: () => { width: number; height: number } | null;
+}): {
+  readonly width: number;
+  readonly height: number;
+} => page.viewportSize() ?? { width: 0, height: 0 };

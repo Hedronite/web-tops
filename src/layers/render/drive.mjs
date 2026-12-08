@@ -32,10 +32,12 @@ import {
   cropOf,
   scaleOf,
   viewportClip,
+  viewportOf,
 } from "./region.ts";
 import {
   cappedFact,
   changedSteps,
+  colorScheme,
   drawnAndColoured,
   judgedChange,
   MOTION_MAX_MEDIA,
@@ -46,7 +48,7 @@ import {
   settlesEarly,
   stepsOf,
 } from "./motion.ts";
-import { pairWithBackground, tokensOf } from "./colour.ts";
+import { pairWithBackground, sentinelFor, tokensOf } from "./colour.ts";
 import { agreedFacts, disagreement, nextStable, ready, singlesOf, statusOf } from "./settle.ts";
 import {
   ACTIVITY_RECORDER,
@@ -300,9 +302,6 @@ async function applyTheme(context, theme) {
     { mechanism: theme.mechanism, name: theme.name, scheme: theme.scheme },
   );
 }
-
-const colorScheme = (theme) =>
-  theme !== null && theme.mechanism === "media" ? { colorScheme: theme.scheme } : {};
 
 /**
  * The page-side helpers the walk shares: the deepest focused element (descending through shadow roots), the name a
@@ -609,7 +608,6 @@ async function focusPixels(page, context, clip) {
   await refocusHeld(context);
   return pixelmatch(focused.data, blurred.data, null, focused.width, focused.height);
 }
-const viewportOf = (page) => page.viewportSize() ?? { width: 0, height: 0 };
 
 /** Adopt one constructed sheet into every root, so the caret is hidden without a node, an attribute or a style write. */
 /**
@@ -1073,10 +1071,6 @@ const overflowOf = async (page, exempt) =>
 
 /** The motion W-43 watches, on a cell rendered with reduce emulated: animations, rAF, and media frames. */
 /** The motion block of a cell, or the failure it ended on: any throw in the window is that cell's motion failure. */
-/** The sentinel colour the trace paints a token with: a value no page paints by accident (W-42). */
-const sentinelFor = (index) =>
-  `rgb(${String(13 + index)}, ${String(7 + index * 3)}, ${String(211 - index)})`;
-
 /** The tags that paint nothing a reader can see, and their descendants. */
 const UNPAINTED = ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TITLE", "HEAD", "META", "LINK"];
 

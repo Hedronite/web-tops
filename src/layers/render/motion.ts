@@ -153,3 +153,10 @@ export const settlesEarly = (
 export const MOTION_WINDOW_MS = 2000;
 export const MOTION_SAMPLES = 11;
 export const MOTION_MAX_MEDIA = 8;
+
+/** The emulated colour scheme a cell asks for, when its theme chooses it through a media query. */
+export const colorScheme = (
+  theme: { readonly mechanism: string; readonly scheme: string } | null,
+): {
+  readonly colorScheme?: string;
+} => (theme !== null && theme.mechanism === "media" ? { colorScheme: theme.scheme } : {});

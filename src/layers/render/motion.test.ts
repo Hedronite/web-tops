@@ -4,6 +4,7 @@ import {
   TRAILING_STEPS,
   canvasRan,
   cappedFact,
+  colorScheme,
   changedSteps,
   drawnAndColoured,
   judgedChange,
@@ -162,5 +163,13 @@ describe("the motion window constants", () => {
     expect(MOTION_WINDOW_MS).toBe(2000);
     expect(MOTION_SAMPLES).toBe(11);
     expect(MOTION_MAX_MEDIA).toBe(8);
+  });
+});
+
+describe("the theme emulation", () => {
+  it("asks for the colour scheme only when the theme uses a media query", () => {
+    expect(colorScheme(null)).toEqual({});
+    expect(colorScheme({ mechanism: "media", scheme: "dark" })).toEqual({ colorScheme: "dark" });
+    expect(colorScheme({ mechanism: "class", scheme: "dark" })).toEqual({});
   });
 });
