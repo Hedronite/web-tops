@@ -1,4 +1,4 @@
-import { mkdirSync, symlinkSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { pathspecs, reportTarget } from "./command.ts";
@@ -60,7 +60,9 @@ describe("gate and a report.path over a linked .web-tops", () => {
 
 describe("the pathspecs git is asked for", () => {
   it("asks for the direct path only when the real path leaves the project", () => {
-    const dir = linked();
-    expect(pathspecs(dir, join(dir, "away", "report.json"))).toEqual(["away/report.json"]);
+    const dir = realpathSync(linked());
+    const target = join(dir, "away", "report.json");
+    writeFileSync(target, "{}");
+    expect(pathspecs(dir, target)).toEqual(["away/report.json"]);
   });
 });
