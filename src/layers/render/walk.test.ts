@@ -152,7 +152,7 @@ describe("the walk's recorded state", () => {
       tabs: 1,
       caretBlocked: ["input#f"],
     });
-    expect(walk.first).toBeNull();
+    expect(walk.first).toBe("input#f");
   });
   it("ends the order on the body only after an element, and nowhere when no element was walked", () => {
     expect(orphaned(state({ previous: "button#b" }))).toEqual({

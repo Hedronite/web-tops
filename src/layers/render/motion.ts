@@ -40,14 +40,23 @@ export interface CappedFacts {
   readonly capped: true;
 }
 /** The steps (the first is 1) at which a series differs from the reading before it. */
+const changed = <T>(
+  before: T | undefined,
+  one: T | undefined,
+  differs: (before: T, after: T) => boolean,
+): boolean => before !== undefined && one !== undefined && differs(before, one);
 export function stepsOf<T>(
   series: readonly T[],
   differs: (before: T, after: T) => boolean,
 ): number[] {
-  return series.flatMap((one, at) => {
-    const before = series[at - 1];
-    return at > 0 && before !== undefined && differs(before, one) ? [at] : [];
-  });
+  const steps: number[] = [];
+  if (series.length < 2) return steps;
+  let at = 1;
+  while (at !== series.length) {
+    if (changed(series[at - 1], series[at], differs)) steps.push(at);
+    at += 1;
+  }
+  return steps;
 }
 /** The readings after which an element's own activity had risen; reading 0 follows the window's opening. */
 export function ownRises(
@@ -70,8 +79,9 @@ export const judgedChange = (
   owned(steps, rises)
     ? movesAgain(steps)
     : steps.length > 1 || (steps.length === 1 && !settlesEarly(steps, false, total));
-export const movesAgain = (steps: readonly number[]): boolean =>
-  steps.length > 1 || (steps.length === 1 && (steps[0] ?? 0) > FIRST_PAINT_STEPS);
+export function movesAgain(steps: readonly number[]): boolean {
+  return steps.length > 1 || Number(steps.at(0)) > FIRST_PAINT_STEPS;
+}
 /** A video ran when it played at any sample, or its clock stepped. */
 export const videoRan = (series: readonly MediaState[]): boolean =>
   series.some((one, at) => one.moved === true || (at > 0 && one.clock !== series[at - 1]?.clock));

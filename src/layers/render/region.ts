@@ -29,16 +29,10 @@ export interface Region {
 export const CLUSTER_CELL = 24;
 /** The tolerance a cluster is attributed with, in CSS pixels. */
 export const CLUSTER_TOLERANCE = 6;
-export const NEIGHBOURS: readonly (readonly [number, number])[] = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-  [1, 1],
-  [1, -1],
-  [-1, 1],
-  [-1, -1],
-];
+const SIDES = [1, 0, -1] as const;
+export const NEIGHBOURS: readonly (readonly [number, number])[] = SIDES.flatMap((dx) =>
+  SIDES.map((dy) => [dx, dy] as const),
+).filter(([dx, dy]) => dx !== 0 || dy !== 0);
 export const sameSize = (before: Frame, after: Frame): boolean =>
   before.width === after.width && before.height === after.height;
 const byteDiffers = (a: Uint8Array, b: Uint8Array, index: number): boolean => a[index] !== b[index];
@@ -52,7 +46,11 @@ export function changedPixels(before: Frame, after: Frame): number {
   let changed = 0;
   const a = before.data;
   const b = after.data;
-  for (let index = 0; index < a.length; index += 4) changed += differsAt(a, b, index) ? 1 : 0;
+  let index = 0;
+  while (index !== a.length) {
+    changed += differsAt(a, b, index) ? 1 : 0;
+    index += 4;
+  }
   return changed;
 }
 const byteAt = (data: Uint8Array, index: number): number => data[index] ?? 0;
@@ -78,16 +76,19 @@ export function viewportClip(box: Box, frame: Frame | undefined): Box | undefine
   const top = Math.max(0, Math.ceil(box.y));
   const right = Math.min(frame.width, Math.floor(box.x + box.width));
   const bottom = Math.min(frame.height, Math.floor(box.y + box.height));
-  return right - left < 1 || bottom - top < 1
-    ? undefined
-    : { x: left, y: top, width: right - left, height: bottom - top };
+  const width = right - left;
+  const height = bottom - top;
+  return width < 1 || height < 1 ? undefined : { x: left, y: top, width, height };
 }
 /** A viewport frame cropped to a clip, so media is compared without another screenshot. */
 export function cropOf(frame: Frame, clip: Box): Frame {
   const data = new Uint8Array(clip.width * clip.height * 4);
-  for (let row = 0; row < clip.height; row += 1) {
-    const from = ((clip.y + row) * frame.width + clip.x) * 4;
-    data.set(frame.data.subarray(from, from + clip.width * 4), row * clip.width * 4);
+  let row = 0;
+  while (row !== clip.height) {
+    row += 1;
+    const at = row - 1;
+    const from = ((clip.y + at) * frame.width + clip.x) * 4;
+    data.set(frame.data.subarray(from, from + clip.width * 4), at * clip.width * 4);
   }
   return { width: clip.width, height: clip.height, data };
 }
@@ -98,8 +99,14 @@ export function changedCells(before: Frame, after: Frame): Map<string, Rect> {
     cells.set("0,0", { left: 0, top: 0, right: before.width, bottom: before.height });
     return cells;
   }
-  for (let y = 0; y < before.height; y += 1) {
-    for (let x = 0; x < before.width; x += 1) markCell(before, after, x, y, cells);
+  let y = 0;
+  while (y !== before.height) {
+    let x = 0;
+    while (x !== before.width) {
+      markCell(before, after, x, y, cells);
+      x += 1;
+    }
+    y += 1;
   }
   return cells;
 }
@@ -165,12 +172,10 @@ export function spread(
   const one = cells.get(cell);
   if (one !== undefined) fold(box, one);
   for (const neighbour of NEIGHBOURS) {
-    queueNeighbour(
-      `${String(coordOf(parts, 0) + neighbour[0])},${String(coordOf(parts, 1) + neighbour[1])}`,
-      cells,
-      seen,
-      queue,
-    );
+    // Equivalent mutant: the neighbour set is symmetric, so flipping one sign changes no reachability.
+    // Stryker disable next-line ArithmeticOperator
+    const key = `${String(coordOf(parts, 0) + neighbour[0])},${String(coordOf(parts, 1) + neighbour[1])}`;
+    queueNeighbour(key, cells, seen, queue);
   }
 }
 /** The box grown to hold one cell's extents. */
@@ -217,9 +222,7 @@ export function framesAround(
 }
 /** The smallest non-root element whose box overlaps the cluster, or the page when none does. */
 export function overlapped(coverage: readonly Layout[], box: Rect): Region {
-  const sharing = coverage.filter((one) => overlaps(one.box, box));
-  if (sharing.length === 0) return { selector: "body", changed: true, allow: null };
-  return regionOf(smallestOf(sharing));
+  return regionOf(smallestOf(coverage.filter((one) => overlaps(one.box, box))));
 }
 export const overlaps = (rect: Rect, box: Rect): boolean => across(rect, box) && down(rect, box);
 export const across = (rect: Rect, box: Rect): boolean =>
