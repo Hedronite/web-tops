@@ -3,6 +3,14 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### W-45 walks into same-origin frames
+- The keyboard walk follows a same-origin `iframe`, `frame`, `object` or `embed` into its document, nested
+  frames included, and measures the controls inside it. A ring missing there refuses W-45, naming the frame
+  chain and the control (`iframe#outer >> iframe#inner >> button#b`); a ringed control passes. The region
+  measured inside a frame is offset by each enclosing frame's content origin, so the ring is read where it is
+  painted, and the 200-Tab cap counts across the whole walk.
+- A frame whose content is another origin stays `not-evaluated` and is named: the page cannot read it, and a
+  ring on the frame element says nothing about the document inside (`WEB_TOPS.md` section 7).
 ### Mutation runs on Ubuntu alone, and joined tests serve one layer
 - The kit's own CI judges mutation on 6 Ubuntu shards and runs 2 macOS test shards with `--only tests`, with no second Stryker run on macOS, so a full gate finishes in a fraction of the wall clock. Both required joins keep `if: ${{ always() }}` and fail closed when any shard failed or was cancelled: `gate (ubuntu-latest)` joins mutation and tests, and `gate (macos-latest)` joins the macOS test partials for coverage and CRAP, then judges the laws.
 - `--join-tests <dir>` is accepted beside `--only <layer>` without `--join`; a lone `--join-tests` and `--join-tests` with `--shard` stay refused. The tests layer takes the joined path whenever a joined tests directory is given, and the write root is cleared only for the directory the run joins.

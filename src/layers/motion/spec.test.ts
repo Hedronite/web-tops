@@ -13,6 +13,11 @@ function motionParagraph(): string {
   const end = text.indexOf("\n**", start);
   return text.slice(start, end === -1 ? undefined : end).replace(/\s+/gu, " ");
 }
+/** Section 7, collapsed so a wrapped line is one string. */
+function section7(): string {
+  const text = webTops();
+  return text.slice(text.indexOf("## 7."), text.indexOf("## 8.")).replace(/\s+/gu, " ");
+}
 /** The window the driver watches, read from the source it runs. */
 function windowMs(): number {
   const found = /const MOTION_WINDOW_MS = (\d+);/u.exec(driver());
@@ -91,6 +96,14 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
     expect(paragraph).toContain("CSS paint worklet or animation worklet");
     expect(paragraph).toContain("a SMIL `set` with no `dur` counts as running for good");
     expect(paragraph).toContain("counted as it starts");
+  });
+  it("walks into same-origin frames, and names the one it cannot read", () => {
+    const text = section7();
+    expect(text).toContain("The walk enters a frame and walks the order inside it");
+    expect(text).toContain("iframe#outer >> iframe#inner >> button#b");
+    expect(text).toContain("offset by each enclosing frame element's content origin");
+    expect(text).toContain("A frame whose content is another origin is not walked");
+    expect(text).toContain("The Tab cap counts across the whole walk, parent and frames alike");
   });
   it("names the allowlist as the one door essential motion passes through, with its reason as the ack", () => {
     const paragraph = motionParagraph();

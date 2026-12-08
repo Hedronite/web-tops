@@ -64,10 +64,10 @@ const BOX_SHADOW_RING =
  * frame, so the cell must be unjudged, never passed.
  */
 const FRAMED =
-  '<!doctype html><html><head><style>iframe { width: 320px; height: 120px; border: 0; }</style></head><body><iframe id="f" srcdoc="<button id=in style=\'outline: 3px solid #000\'>inside</button>"></iframe></body></html>';
+  '<!doctype html><html><head><style>iframe { width: 320px; height: 120px; border: 0; }</style></head><body><iframe id="f" srcdoc="<style>button:focus-visible { outline: 3px solid #000 }</style><button id=in>inside</button>"></iframe></body></html>';
 /** QA's shadow-root frame probe: a ringed o1, a shadow host holding an iframe, then an unringed o2. */
 const SHADOW_FRAMED =
-  '<!doctype html><html><head><style>#o1:focus { outline: 3px solid #000; } #o2 { outline: none; }</style></head><body><button id="o1">one</button><div id="host"></div><button id="o2">two</button><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "open" }); const frame = document.createElement("iframe"); frame.id = "f"; frame.srcdoc = "<button id=in style=\'outline: 3px solid #000\'>inside</button>"; root.append(frame);</script></body></html>';
+  '<!doctype html><html><head><style>#o1:focus { outline: 3px solid #000; } #o2 { outline: none; }</style></head><body><button id="o1">one</button><div id="host"></div><button id="o2">two</button><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "open" }); const frame = document.createElement("iframe"); frame.id = "f"; frame.srcdoc = "<style>button:focus-visible { outline: 3px solid #000 }</style><button id=in>inside</button>"; root.append(frame);</script></body></html>';
 /** Two tabbables in one shadow root: they must both be measured, never read as a trap. */
 const SHADOW_PAIR =
   '<!doctype html><html><head><style>button { outline: 3px solid #000; }</style></head><body><div id="host"></div><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "open" }); for (const id of ["s1", "s2"]) { const one = document.createElement("button"); one.id = id; one.textContent = id; root.append(one); }</script></body></html>';
@@ -818,20 +818,19 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(mediaAt(blocks, 24).painted).toBe(false);
     expect(reasonOf(judgeBlock(fifth))).toContain("never painted");
   }, 240_000);
-  it("is not-evaluated when focus enters a frame: its content is not walked, and the frame is named", async () => {
+  it("walks a same-origin frame and measures the ringed control inside it", async () => {
     const run = await drive([{ route: "/framed", width: 640, height: 480, reducedMotion: false }]);
     expect(run.code, run.stderr).toBe(0);
     const framed = at(walkedBlocks(run), 0);
-    expect(framed.frame).toBe("iframe#f");
-    expect(framed.returned).toBe(false);
+    // The frame no longer ends the walk: its own control is measured, named with the frame before it.
+    expect(framed.frame).toBeUndefined();
+    expect(framed.elements.map((one) => one.selector)).toEqual(["iframe#f >> button#in"]);
+    expect(framed.returned).toBe(true);
     const judged = judgeFocus({
       version: 1,
       cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: framed }],
     });
-    expect(judged.verdict).toBe("not-evaluated");
-    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
-      "focus entered iframe#f; content inside frames is not walked",
-    );
+    expect(judged.verdict).toBe("pass");
   }, 120_000);
   it("resolves focus inside a shadow root: a frame there is named, and two tabbables there are both measured", async () => {
     const framed = await drive([
@@ -839,16 +838,20 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     ]);
     expect(framed.code, framed.stderr).toBe(0);
     const block = at(walkedBlocks(framed), 0);
-    expect(block.frame).toBe("div#host >> iframe#f");
+    // The frame inside the shadow root is walked too, and its ringed control measured between o1 and o2.
+    expect(block.frame).toBeUndefined();
+    expect(block.elements.map((one) => one.selector)).toContain(
+      "div#host >> iframe#f >> button#in",
+    );
     const judged = judgeFocus({
       version: 1,
       cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
     });
-    // o2 is never walked: the frame ends the walk, so the cell is unjudged, naming the frame.
-    expect(judged.verdict).toBe("not-evaluated");
-    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
-      "focus entered div#host >> iframe#f",
-    );
+    // o2 is ringless: the walk reaches it after the frame and refuses there.
+    expect(judged.verdict).toBe("refuse");
+    expect(
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "",
+    ).toContain("button#o2");
     const pair = await drive([
       { route: "/shadow-pair", width: 640, height: 480, reducedMotion: false },
     ]);
