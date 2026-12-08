@@ -26,7 +26,9 @@ const now = (over: Partial<WalkNow> = {}): WalkNow => ({
   tabIndex: 0,
   contentEditable: false,
   scroller: false,
+  prefix: "",
   path: "button#b",
+  identity: "1",
   index: 1,
   frame: false,
   ...over,
@@ -35,6 +37,7 @@ const state = (over: Partial<WalkState> = {}): WalkState => ({
   first: null,
   previous: null,
   tabs: 0,
+  next: 0,
   elements: [],
   caretBlocked: [],
   ...over,
@@ -103,46 +106,49 @@ describe("the walk's step machine", () => {
     expect(scriptFocus(now({ tabIndex: 3 }))).toBe(false);
   });
   it("returns to the first element, traps on the previous one, and otherwise continues", () => {
-    const walk = state({ firstIndex: 1, previousIndex: 2 });
-    expect(reachedStep(now({ index: 1 }), walk)).toBe("returned");
-    expect(reachedStep(now({ index: 2 }), walk)).toBe("trap");
-    expect(reachedStep(now({ index: 3 }), walk)).toBe("continue");
-    expect(reachedStep(now({ index: 1 }), state())).toBe("continue");
+    const walk = state({ firstKey: "a", previousKey: "b" });
+    expect(reachedStep(now({ identity: "a" }), walk)).toBe("returned");
+    expect(reachedStep(now({ identity: "b" }), walk)).toBe("trap");
+    expect(reachedStep(now({ identity: "c" }), walk)).toBe("continue");
+    expect(reachedStep(now({ identity: "a" }), state())).toBe("continue");
   });
   it("matches only a defined previous index", () => {
-    expect(sameElement(1, 1)).toBe(true);
-    expect(sameElement(1, 2)).toBe(false);
-    expect(sameElement(1, undefined)).toBe(false);
+    expect(sameElement("a", "a")).toBe(true);
+    expect(sameElement("a", "b")).toBe(false);
+    expect(sameElement("a", undefined)).toBe(false);
   });
 });
 describe("the walk's recorded state", () => {
   it("records the first element as the start, and moves the previous element on", () => {
     const walk = state();
-    record(walk, element("a"), 4);
+    record(walk, element("a"), "x");
     expect(walk).toMatchObject({
       first: "a",
-      firstIndex: 4,
+      firstKey: "x",
       previous: "a",
-      previousIndex: 4,
+      previousKey: "x",
+      previousIndex: 1,
       tabs: 1,
+      next: 1,
     });
-    expect(walk.elements).toEqual([{ ...element("a"), index: 4 }]);
-    record(walk, element("b"), 5);
+    expect(walk.elements).toEqual([{ ...element("a"), index: 1 }]);
+    record(walk, element("b"), "y");
     expect(walk).toMatchObject({
-      first: "a",
-      firstIndex: 4,
       previous: "b",
-      previousIndex: 5,
+      previousKey: "y",
+      previousIndex: 2,
       tabs: 2,
+      next: 2,
     });
   });
   it("blocks a caret that could not be hidden, once it is the first step", () => {
     const walk = state();
-    blocked(walk, now({ path: "input#f", index: 7 }));
+    blocked(walk, now({ path: "input#f", identity: "f", index: 7 }));
     expect(walk).toMatchObject({
-      firstIndex: 7,
+      firstKey: "f",
       previous: "input#f",
-      previousIndex: 7,
+      previousKey: "f",
+      previousIndex: undefined,
       tabs: 1,
       caretBlocked: ["input#f"],
     });
@@ -188,7 +194,10 @@ describe("the walk's block", () => {
     const walk = state({ first: "a", previous: "b", previousIndex: 2, tabs: 2, elements: [] });
     const block = blockOf({ step: "returned", state: walk });
     expect(block).toEqual({ returned: true, trap: false, tabs: 2, first: "a", elements: [] });
-    const trapped = blockOf({ step: "trap", state: { ...walk, caretBlocked: ["input#f"] } });
+    const trapped = blockOf({
+      step: "trap",
+      state: { ...walk, previousIndex: 2, caretBlocked: ["input#f"] },
+    });
     expect(trapped).toMatchObject({ trap: true, trapIndex: 2, caretBlocked: ["input#f"] });
     expect(blockOf({ step: "frame", state: walk, where: "iframe#f" })).toMatchObject({
       frame: "iframe#f",

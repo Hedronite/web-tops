@@ -101,6 +101,14 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
     expect(paragraph).toContain("a SMIL `set` with no `dur` counts as running for good");
     expect(paragraph).toContain("counted as it starts");
   });
+  it("walks into same-origin frames, and names the one it cannot read", () => {
+    const text = section7();
+    expect(text).toContain("The walk enters a frame and walks the order inside it");
+    expect(text).toContain("iframe#outer >> iframe#inner >> button#b");
+    expect(text).toContain("offset by each enclosing frame element's content origin");
+    expect(text).toContain("A frame whose content is another origin is not walked");
+    expect(text).toContain("The Tab cap counts across the whole walk, parent and frames alike");
+  });
   it("keeps a closed root the page attaches, and names the declared one as a limit", () => {
     const text = section7();
     expect(text).toContain("the init script keeps every root the page attaches");

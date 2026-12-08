@@ -871,10 +871,15 @@ element by structure alone. A step is `tag#id` when that id is unique in the ele
 to and including the nearest ancestor whose id is unique in its root (the ancestor is named, not skipped), and
 at any depth inside a shadow root it starts with the host's name and ` >> `, chaining as `outer >> inner >>
 path`, as in `div#host >> div:nth-of-type(1) > button:nth-of-type(1)`. No
-two elements in a document share a name, and a class name never decides one. The walk does
-not enter frames: when focus lands on an `iframe`, `frame`, `object` or `embed`, the cell is
-`not-evaluated`, naming it ("focus entered iframe#f; content inside frames is not walked"), because the
-content inside a frame is not walked and a ring on the frame element says nothing about it. A break the walk
+two elements in a document share a name, and a class name never decides one. The walk enters a frame and
+walks the order inside it: a same-origin `iframe`, `frame`, `object` or `embed` is followed to its
+document, nested frames included, and an element reached there is named with its frame chain before it
+("div#host >> button#b", "iframe#outer >> iframe#inner >> button#b"). The region measured inside a frame
+is offset by each enclosing frame element's content origin — its border and padding — so the ring is read
+where it is painted. A frame whose content is another origin is not walked: the cell is
+`not-evaluated`, naming it ("focus entered iframe#x; content inside frames is not walked"), because a
+ring on the frame element says nothing about the document inside. The Tab cap counts across the whole
+walk, parent and frames alike. A break the walk
 measured refuses first: `not-evaluated` is the verdict only when nothing broke, and then the reason names the
 frame or the trap. A walk that throws is `not-evaluated` with its own message ("focus walk failed: <message>"), and so is a plain
 cell the walk produced no block for, named by its route: a missing walk never falls through to pass. Two more

@@ -3,6 +3,16 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### W-45 walks into same-origin frames
+- The keyboard walk follows a same-origin `iframe`, `frame`, `object` or `embed` into its document, nested
+  frames included, and measures the controls inside it. A ring missing there refuses W-45, naming the frame
+  chain and the control (`iframe#outer >> iframe#inner >> button#b`); a ringed control passes. The region
+  measured inside a frame is offset by each enclosing frame's content origin, so the ring is read where it is
+  painted, and the 200-Tab cap counts across the whole walk.
+- A frame whose content is another origin stays `not-evaluated` and is named: the page cannot read it, and a
+  ring on the frame element says nothing about the document inside (`WEB_TOPS.md` section 7).
+
+
 ### W-43 settles a page region on one change only
 - A page region settles early only when it changed once: one transition from its first sampled picture to a final
   picture first seen at the first step that then holds for every later step, with nothing running at the end and no
