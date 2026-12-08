@@ -3,6 +3,7 @@ import js from "@eslint/js";
 import vitest from "@vitest/eslint-plugin";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
+import ownLookups from "./src/lint/own-lookups.mjs";
 
 // Every rule below is the reader behind a judged law (WEB_TOPS.md section 8.2) and stays at
 // "error". Presets are repeated here so the mapping survives a preset change.
@@ -103,6 +104,14 @@ export default defineConfig(
         setTimeout: "readonly",
       },
     },
+  },
+  {
+    // The kit's own typed guard: a computed key on a plain object must be pinned by its type, an array
+    // index, a Map, or read inside ownValue. Product code only; the tests and fixtures break rules on purpose.
+    files: ["src/**/*.ts", "packages/eslint-plugin-webtops/src/**/*.ts"],
+    ignores: ["**/*.test.ts", "**/test-support*.ts", "**/testkit.ts"],
+    plugins: { webtops: { rules: { "own-lookups": ownLookups } } },
+    rules: { "webtops/own-lookups": "error" },
   },
   {
     // CommonJS config files, such as .dependency-cruiser.cjs.

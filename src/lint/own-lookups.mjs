@@ -82,22 +82,28 @@ const rule = {
     const services = context.sourceCode.parserServices;
     if (services?.program === undefined) return {};
     const checker = services.program.getTypeChecker();
+    const toTs = (node) => services.esTreeNodeToTSNodeMap.get(node);
+    // The visitor sees the ESTree node, whose parent is not a TypeScript node; its TS node is where the
+    // types and the own-key guard around it live.
     const isWrite = (node) => ts.isBinaryExpression(node.parent) && node.parent.left === node;
     const needsGuard = (node) => {
-      const keyNode = node.property ?? node.argument;
-      return keyNode !== undefined && keyProblem(checker, node.object, keyNode);
+      const keyNode = node.argumentExpression;
+      return keyNode !== undefined && keyProblem(checker, node.expression, keyNode);
     };
     // A write has no guard: it must go through a Map, Object.fromEntries or defineProperty.
     const shouldReport = (node) => needsGuard(node) && (isWrite(node) || !insideOwnValue(node));
-    const report = (node) => {
-      if (shouldReport(node))
-        context.report({ node: node.property ?? node.argument, messageId: "unguarded" });
+    const accessAt = (node) => {
+      const at = toTs(node);
+      return at !== undefined && ts.isElementAccessExpression(at) ? at : undefined;
     };
     return {
       MemberExpression(node) {
-        if (node.computed) report(node);
+        const at = node.computed ? accessAt(node) : undefined;
+        if (at !== undefined && shouldReport(at))
+          context.report({ node: node.property, messageId: "unguarded" });
       },
     };
   },
 };
+
 export default rule;
