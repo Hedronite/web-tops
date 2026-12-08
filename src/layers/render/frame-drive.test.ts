@@ -179,6 +179,29 @@ describe.skipIf(insideStryker)("W-45 walks into same-origin frames", () => {
     expect(judged(block).verdict).toBe("pass");
     expect(selectors(block)).toEqual(["iframe#f >> div#h >> input#f"]);
   }, 240_000);
+  it("leaves a declarative closed root inside a frame unread, naming the frame and the host", async () => {
+    // `attachShadow` never ran: the kept map cannot see this root, so the step fails closed as it does on the page.
+    const inner =
+      '<div id="host" tabindex="0"><template shadowrootmode="closed" shadowrootdelegatesfocus>' +
+      '<input id="f"></template></div>';
+    const served = await serve();
+    const block = await walk(served, "frame-declarative", page(frame("f", inner)));
+    const reading = judged(block);
+    expect(reading.verdict).toBe("not-evaluated");
+    expect(reading.reason).toContain("iframe#f >> div#host");
+    expect(reading.reason).toContain("closed shadow root");
+  }, 240_000);
+  it("leaves a declarative closed root in a nested frame unread, naming both frames and the host", async () => {
+    const declarative =
+      '<div id="host" tabindex="0"><template shadowrootmode="closed" shadowrootdelegatesfocus>' +
+      '<input id="f"></template></div>';
+    const inner = frame("inner", declarative);
+    const served = await serve();
+    const block = await walk(served, "nested-declarative", page(frame("outer", inner)));
+    const reading = judged(block);
+    expect(reading.verdict).toBe("not-evaluated");
+    expect(reading.reason).toContain("iframe#outer >> iframe#inner >> div#host");
+  }, 240_000);
   it("leaves a cross-origin frame unread and names it", async () => {
     const served = await serve();
     served.otherPages.set("/cross", page('<button id="c">c</button>'));

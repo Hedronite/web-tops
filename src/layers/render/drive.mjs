@@ -391,23 +391,81 @@ const FOCUS_HELPERS = () => {
     roots: () => [...attached],
   };
 };
-/**
- * Whether the focused element carries a closed shadow root, read with a read-only CDP call: the DOM is described, never
- * changed, and focus is untouched. Chromium is the only browser the rig runs.
- */
-async function insideClosedRoot(session) {
-  if (session === undefined) return false;
+/** Whether one CDP execution context is the marked frame: the probe is set in the frame itself through Playwright. */
+async function markedContext(session, id) {
+  try {
+    const answer = await session.send("Runtime.evaluate", {
+      expression: "globalThis.__wtFocusProbe === true",
+      contextId: id,
+      returnByValue: true,
+    });
+    return answer.result.value === true;
+  } catch {
+    return false;
+  }
+}
+/** The main-world execution context of one same-origin frame, found by a marker Playwright sets in that frame. *… */
+async function frameContext(session, frame) {
+  await frame.evaluate(() => {
+    globalThis.__wtFocusProbe = true;
+  });
+  const contexts = [];
+  session.on("Runtime.executionContextCreated", (event) => {
+    const aux = event.context.auxData;
+    if (aux !== undefined && aux.isDefault === true) contexts.push(event.context.id);
+  });
+  await session.send("Runtime.enable");
+  await sleep(0);
+  let found;
+  for (const id of contexts) {
+    if (await markedContext(session, id)) {
+      found = id;
+      break;
+    }
+  }
+  await frame.evaluate(() => {
+    delete globalThis.__wtFocusProbe;
+  });
+  return found;
+}
+/** The describe answer for the deepest focused node in one context: whether it carries a closed shadow root. */
+async function closedIn(session, contextId) {
   const found = await session.send("Runtime.evaluate", {
     expression: "globalThis.__wt.deepest(document.activeElement)",
     returnByValue: false,
+    ...(contextId === undefined ? {} : { contextId }),
   });
   const objectId = found.result.objectId;
   if (objectId === undefined) return false;
   const described = await session.send("DOM.describeNode", { objectId, pierce: true, depth: 1 });
-  const roots = described.node.shadowRoots ?? [];
-  return roots.some((root) => root.shadowRootType === "closed");
+  return (described.node.shadowRoots ?? []).some((root) => root.shadowRootType === "closed");
 }
-/** The element focus is on, its identity index, its box, and the style that only ever explains a finding. */
+/** The closed-root answer for the page's own world, or for a same-origin frame's world found by a marker. */
+async function closedAt(session, page, frame) {
+  if (frame === page.mainFrame()) return closedIn(session, undefined);
+  const contextId = await frameContext(session, frame);
+  return contextId === undefined ? false : closedIn(session, contextId);
+}
+/**
+ * Whether the focused element carries a declarative closed shadow root, read with a read-only CDP call in the context
+ * focus is in: the page, or any same-origin frame (which shares the page's CDP target, so its main world is found by
+ * a marker). `__wt.deepest` descends the roots the page attached through the kept map; a
+ * `<template shadowrootmode="closed">` root bypasses `attachShadow`, so the deepest element is the host and its closed
+ * root is what the browser describes. The DOM is described, never changed, and focus is untouched.
+ */
+async function insideClosedRoot(page, frame) {
+  let session;
+  try {
+    session = await page.context().newCDPSession(page);
+  } catch {
+    return false;
+  }
+  try {
+    return await closedAt(session, page, frame);
+  } finally {
+    await session.detach().catch(() => undefined);
+  }
+}
 /** The element focus is on, with the frame path before it and the offset of that frame's viewport in the page. */
 const focusedNow = (context, prefix, offset) =>
   context.evaluate(
@@ -700,7 +758,7 @@ const caretState = (context) =>
     };
   });
 /** Walk the tab order once, measuring each element's focus indicator, and stop on a return, a trap, or the cap. */
-async function walkFocus(page, session) {
+async function walkFocus(page) {
   const token = `wt-walk-${String(Date.now())}-${String(Math.random())}`;
   await page.evaluate((mark) => {
     globalThis.__wtWalk = mark;
@@ -720,7 +778,7 @@ async function walkFocus(page, session) {
   };
   let walked;
   try {
-    walked = await tabs(page, state, viewport, moved, session);
+    walked = await tabs(page, state, viewport, moved);
   } finally {
     walked = { ...(walked ?? { state, step: "failed" }), restored: await restoreSheets(page) };
   }
@@ -734,18 +792,18 @@ async function restoreSheets(page) {
   }
   return restored;
 }
-async function tabs(page, state, viewport, moved, session) {
+async function tabs(page, state, viewport, moved) {
   for (let tab = 0; tab < FOCUS_MAX_TABS; tab += 1) {
-    const step = await tabStep(page, state, viewport, moved, session);
+    const step = await tabStep(page, state, viewport, moved);
     if (step !== undefined) return step;
   }
   return { state, step: "capped" };
 }
 /** One Tab and the step it took, or nothing when the walk goes on; a navigation wins over the step it interrupted. */
-async function tabStep(page, state, viewport, moved, session) {
+async function tabStep(page, state, viewport, moved) {
   await page.keyboard.press("Tab");
   if (await moved()) return { state, step: "navigated" };
-  const ended = await tabOnce(page, state, viewport, session);
+  const ended = await tabOnce(page, state, viewport);
   if (await moved()) return { state, step: "navigated" };
   return ended;
 }
@@ -753,12 +811,12 @@ async function tabStep(page, state, viewport, moved, session) {
 const orphaned = (state) =>
   state.previous === null ? undefined : endedAt(state, "orphaned", state.previous);
 /** One Tab, measured; the walk ends when the step says so, and otherwise the element is recorded. */
-async function tabOnce(page, state, viewport, session) {
+async function tabOnce(page, state, viewport) {
   const target = await walkTarget(page);
   if (target.blocked !== undefined) return endedAt(state, "frame", target.blocked);
   const now = await focusedNow(target.frame, target.prefix, target.offset);
   if (now.kind !== "element") return nonElement(target, now, page, state);
-  const closed = await closedHere(target, page, session);
+  const closed = await closedHere(target, page);
   return closed
     ? endedAt(state, "closed", now.path)
     : settled(page, target.frame, state, now, viewport);
@@ -769,9 +827,8 @@ function nonElement(target, now, page, state) {
   if (target.frame !== page.mainFrame()) return undefined;
   return orphaned(state);
 }
-/** Whether a declarative closed root stops this step: only the main document is asked, a frame's roots are kept. */
-const closedHere = (target, page, session) =>
-  target.frame === page.mainFrame() ? insideClosedRoot(session) : Promise.resolve(false);
+/** Whether a declarative closed root stops this step: asked in the context focus is in, frame or page. */
+const closedHere = (target, page) => insideClosedRoot(page, target.frame);
 /** The step a reached element takes, or the measurement when the walk continues. */
 async function settled(page, frame, state, now, viewport) {
   const step = stepOf(now, state);
@@ -849,19 +906,15 @@ function midWalk(error, stayed) {
   return stayed ? error : new Error("the page navigated during the walk");
 }
 /** The focus block a cell carries: a walk, or the reasons it could not be walked. */
-async function focusFacts(page, session) {
+async function focusFacts(page) {
   const startedAt = page.url();
-  try {
-    return await walkedFacts(page, session, startedAt);
-  } finally {
-    await session?.detach().catch(() => undefined);
-  }
+  return await walkedFacts(page, startedAt);
 }
 /** The block a walk wrote, or the failure it ended on. */
-async function walkedFacts(page, session, startedAt) {
+async function walkedFacts(page, startedAt) {
   let walked;
   try {
-    walked = await walkFocus(page, session);
+    walked = await walkFocus(page);
   } catch (error) {
     return failedWalk(midWalk(error, page.url() === startedAt));
   }
@@ -890,17 +943,7 @@ function blockOf(walked) {
 const walksFocus = (cell) =>
   cell.reducedMotion === false && (cell.theme === null || cell.theme === undefined);
 /** The focus block a render's cell carries: the walk runs for the plain cell only (no reduce, no theme). */
-const focusOf = async (page, cell) =>
-  walksFocus(cell) ? { focus: await focusFacts(page, await sessionFor(page)) } : {};
-/** A read-only CDP session for the page, when the browser offers one: it is used to see a closed shadow root. */
-async function sessionFor(page) {
-  try {
-    return await page.context().newCDPSession(page);
-  } catch {
-    return undefined;
-  }
-}
-/** The status the server answered with, or 0 when the load failed outright. */
+const focusOf = async (page, cell) => (walksFocus(cell) ? { focus: await focusFacts(page) } : {});
 const statusOf = (response) => (response === null ? 0 : response.status());
 
 /** One render of one cell: a fresh context, the window and media state, the theme, and the settle rule. */
