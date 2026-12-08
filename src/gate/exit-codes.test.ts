@@ -8,7 +8,20 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { gateCommand, type GateDeps, type LoadedConfig } from "./command.ts";
+import {
+  gateCommand,
+  motionProblems,
+  pathspecs,
+  planLine,
+  planText,
+  renderedOn,
+  renderedOnly,
+  selectorsOf,
+  unknownOnly,
+  type GateDeps,
+  prepareOutDir,
+  type LoadedConfig,
+} from "./command.ts";
 import {
   cfg,
   fakeBuiltins,
@@ -18,7 +31,7 @@ import {
   tempProject,
   type TempProject,
 } from "./testkit.ts";
-import type { Exec, GateConfig, Layer } from "./types.ts";
+import type { Exec, GateConfig, GateOptions, Layer } from "./types.ts";
 
 const projects: TempProject[] = [];
 
@@ -418,5 +431,150 @@ describe("G2c cli: --dry-run under CI=true exits 4; every §12 exit code", () =>
     writeFileSync(refused.reportPath, "previous\n");
     expect(await refused.go(["--dry-run"])).toBe(4);
     expect(readFileSync(refused.reportPath, "utf8")).toBe("previous\n");
+  });
+});
+
+describe("the plan lines and the motion check, one decision at a time", () => {
+  it("prints a running line with its tier, and a skipped line with the reason", () => {
+    expect(planLine({ id: "tests", gate: 2, tier: 1, required: true })).toBe(
+      "  would run tests          tier 1",
+    );
+    expect(
+      planLine({ id: "mutation", gate: 5, tier: 2, required: true, skip: "above tier 1" }),
+    ).toBe("  skip      mutation       tier 2  above tier 1");
+  });
+  it("names the layer that pulled another in", () => {
+    expect(
+      planLine({ id: "tests", gate: 2, tier: 1, required: true, requiredBy: "coverage" }),
+    ).toBe("  would run tests (required by coverage) tier 1");
+  });
+  it("writes the plan under its own heading", () => {
+    expect(planText([{ id: "tests", gate: 2, tier: 1, required: true }])).toBe(
+      "webtops gate  dry run: nothing is executed and no report is written\n\n  would run tests          tier 1\n",
+    );
+  });
+  it("names every layer a --only id could have been", () => {
+    const layers = fakeBuiltins([]);
+    expect(unknownOnly("ghost", layers)).toBe(
+      'unknown layer "ghost" (known: hygiene, tests, coverage, crap, mutation, build-output, laws)',
+    );
+    expect(unknownOnly("tests", layers)).toBeUndefined();
+    expect(unknownOnly(undefined, layers)).toBeUndefined();
+  });
+  it("asks git for the direct path, and for the real path only when it stays inside", () => {
+    const made = tempProject();
+    projects.push(made);
+    expect(pathspecs(made.dir, join(made.dir, ".web-tops", "report.json"))).toEqual([
+      ".web-tops/report.json",
+    ]);
+    const outside = join(made.dir, "..", "outside-report.json");
+    symlinkSync(outside, join(made.dir, "link.json"));
+    expect(pathspecs(made.dir, join(made.dir, "link.json"))).toEqual(["link.json"]);
+  });
+  it("keeps both paths when a symlink stays inside the project, and the direct one when it leaves", () => {
+    const made = tempProject();
+    projects.push(made);
+    writeFileSync(join(made.dir, "other.json"), "");
+    symlinkSync(join(made.dir, "other.json"), join(made.dir, "inside.json"));
+    expect(pathspecs(made.dir, join(made.dir, "inside.json"))).toEqual([
+      "inside.json",
+      "other.json",
+    ]);
+  });
+  it.each([
+    [{ code: 0, stdout: "report.json\n", stderr: "" }, 2],
+    [{ code: 1, stdout: "report.json\n", stderr: "fatal" }, 0],
+    [{ code: 0, stdout: " \n", stderr: "" }, 0],
+  ])(
+    "asks git with git and the project cwd, and treats %o as tracked when it answers",
+    async (result, code) => {
+      const seen: { command: string; args: readonly string[]; options: unknown }[] = [];
+      const h = harness({
+        exec: (command, args, options) => {
+          seen.push({ command, args, options });
+          return Promise.resolve(result);
+        },
+        config: { ok: true, config: cfg({ reportPath: "report.json" }) },
+      });
+      expect(await h.go([])).toBe(code);
+      expect(seen[0]?.command).toBe("git");
+      expect(seen[0]?.args).toEqual(["--literal-pathspecs", "ls-files", "--", "report.json"]);
+      expect(seen[0]?.options).toEqual({ cwd: h.dir, env: {} });
+    },
+  );
+  it("writes the run under .web-tops/out", () => {
+    const made = tempProject();
+    projects.push(made);
+    expect(prepareOutDir(made.dir, undefined)).toBe(join(made.dir, ".web-tops", "out"));
+  });
+  it("asks nothing of the probe when rendered declares no selector", async () => {
+    const options: GateOptions = {
+      dryRun: false,
+      json: false,
+      maxTier: 1,
+      keepGoing: false,
+      all: false,
+    };
+    const config = cfg({
+      rendered: { reducedMotion: false, motionAllow: [], exempt: [] },
+    });
+    let asked = false;
+    const validate = () => {
+      asked = true;
+      return Promise.resolve([".bad("]);
+    };
+    expect(await motionProblems("/x", options, config, validate)).toEqual([]);
+    expect(asked).toBe(false);
+  });
+  it("runs the motion check only when rendered will run, the option is not --only, and a probe is given", async () => {
+    const options: GateOptions = {
+      dryRun: false,
+      json: false,
+      maxTier: 1,
+      keepGoing: false,
+      all: false,
+    };
+    const config = cfg({
+      rendered: {
+        reducedMotion: false,
+        motionAllow: [{ selector: "#a", reason: "a spinner must turn" }],
+        exempt: [],
+      },
+    });
+    expect(renderedOn(config)).toBe(true);
+    expect(renderedOn(cfg({}))).toBe(false);
+    expect(
+      renderedOn(
+        cfg({
+          rendered: { reducedMotion: false, motionAllow: [], exempt: [] },
+          subLayers: { rendered: { enabled: false } },
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      renderedOn(
+        cfg({
+          rendered: { reducedMotion: false, motionAllow: [], exempt: [] },
+          subLayers: { rendered: { enabled: true } },
+        }),
+      ),
+    ).toBe(true);
+    expect(renderedOnly(options)).toBe(true);
+    expect(renderedOnly({ ...options, only: "build-output" })).toBe(true);
+    expect(renderedOnly({ ...options, only: "mutation" })).toBe(false);
+    expect(selectorsOf(config)).toHaveLength(1);
+    expect(selectorsOf(cfg({}))).toEqual([]);
+    const asked: string[] = [];
+    const validate = (cwd: string, entries: readonly { selector: string }[]) => {
+      asked.push(cwd, ...entries.map((one) => one.selector));
+      return Promise.resolve([".bad("]);
+    };
+    expect(await motionProblems("/x", options, config, validate)).toEqual([".bad("]);
+    expect(asked).toEqual(["/x", "#a"]);
+    expect(await motionProblems("/x", { ...options, only: "mutation" }, config, validate)).toEqual(
+      [],
+    );
+    expect(await motionProblems("/x", options, cfg({}), validate)).toEqual([]);
+    expect(await motionProblems("/x", options, config, undefined)).toEqual([]);
   });
 });

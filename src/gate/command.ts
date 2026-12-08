@@ -46,7 +46,7 @@ export function isCi(env: Readonly<Record<string, string | undefined>>): boolean
   return value !== undefined && !CI_OFF.has(value);
 }
 
-function planLine(item: ReturnType<typeof planGate>[number]): string {
+export function planLine(item: ReturnType<typeof planGate>[number]): string {
   const what = item.skip === undefined ? "would run" : "skip";
   const name =
     item.requiredBy === undefined ? item.id : `${item.id} (required by ${item.requiredBy})`;
@@ -54,7 +54,7 @@ function planLine(item: ReturnType<typeof planGate>[number]): string {
   return `  ${what.padEnd(10)}${`${name} `.padEnd(15)}tier ${String(item.tier)}${why}`;
 }
 
-function planText(plan: ReturnType<typeof planGate>): string {
+export function planText(plan: ReturnType<typeof planGate>): string {
   const head = "webtops gate  dry run: nothing is executed and no report is written";
   return `${[head, "", ...plan.map(planLine)].join("\n")}\n`;
 }
@@ -74,7 +74,10 @@ function precheck(options: GateOptions, io: Io, deps: GateDeps): number | undefi
   return problems.length > 0 ? fail(io, 3, problems) : undefined;
 }
 
-function unknownOnly(only: string | undefined, layers: readonly Layer[]): string | undefined {
+export function unknownOnly(
+  only: string | undefined,
+  layers: readonly Layer[],
+): string | undefined {
   const known = layers.map((layer) => layer.id);
   return only === undefined || known.includes(only)
     ? undefined
@@ -82,7 +85,7 @@ function unknownOnly(only: string | undefined, layers: readonly Layer[]): string
 }
 
 /** The report path as git would list it: relative to the project, and again through any symlink. */
-function pathspecs(cwd: string, path: string): string[] {
+export function pathspecs(cwd: string, path: string): string[] {
   const direct = relative(cwd, path);
   const real = relative(realOf(cwd), realOf(path));
   return real.startsWith("..") ? [direct] : [...new Set([direct, real])];
@@ -140,26 +143,28 @@ async function layerProblems(
   layers: readonly Layer[],
 ): Promise<readonly string[]> {
   const unknown = unknownOnly(options.only, layers);
-  return unknown === undefined ? motionProblems(deps, options, config) : [unknown];
+  return unknown === undefined
+    ? motionProblems(deps.cwd, options, config, deps.motionAllowProblems)
+    : [unknown];
 }
-const renderedOn = (config: GateConfig): boolean =>
+export const renderedOn = (config: GateConfig): boolean =>
   config.rendered !== undefined && config.subLayers?.["rendered"]?.enabled !== false;
-const renderedOnly = (options: GateOptions): boolean =>
+export const renderedOnly = (options: GateOptions): boolean =>
   options.only === undefined || options.only === "build-output";
 /** The render rig runs inside gate 6: a run that skips it has no motion window to guard. */
 const renderedPlanned = (options: GateOptions, config: GateConfig): boolean =>
   renderedOn(config) && renderedOnly(options);
-const selectorsOf = (config: GateConfig): readonly EssentialMotion[] =>
+export const selectorsOf = (config: GateConfig): readonly EssentialMotion[] =>
   config.rendered?.motionAllow ?? [];
-async function motionProblems(
-  deps: GateDeps,
+export async function motionProblems(
+  cwd: string,
   options: GateOptions,
   config: GateConfig,
+  validate: GateDeps["motionAllowProblems"],
 ): Promise<readonly string[]> {
   const entries = selectorsOf(config);
-  const validate = deps.motionAllowProblems;
   return entries.length > 0 && validate !== undefined && renderedPlanned(options, config)
-    ? validate(deps.cwd, entries)
+    ? validate(cwd, entries)
     : [];
 }
 async function prepare(options: GateOptions, io: Io, deps: GateDeps): Promise<Prepared | number> {
