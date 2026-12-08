@@ -24,20 +24,24 @@ const NAMED = { off: 0, warn: 1, error: 2 };
 const VIRTUAL = /__webtops_probe__|\\.astro\\/\\d+\\.(?:ts|js)$/u;
 const levelOf = (value) => {
   const first = Array.isArray(value) ? value[0] : value;
-  return typeof first === "number" ? first : (NAMED[first] ?? 0);
+  return typeof first === "number" ? first : Object.hasOwn(NAMED, first) ? NAMED[first] : 0;
 };
 // A page's script block has no type information, so a rule that needs it cannot run there: it says nothing about
 // that path. Every other rule is judged there as anywhere.
 const SCRIPT = /\\.astro\\/\\d+\\.(?:ts|js)$/u;
 const typed = (config, rule) => {
   const cut = rule.lastIndexOf("/");
-  const found = config.plugins?.[rule.slice(0, cut)]?.rules?.[rule.slice(cut + 1)];
+  const plugin = config.plugins?.[rule.slice(0, cut)];
+  const found =
+    plugin?.rules && Object.hasOwn(plugin.rules, rule.slice(cut + 1))
+      ? plugin.rules[rule.slice(cut + 1)]
+      : undefined;
   return found?.meta?.docs?.requiresTypeChecking === true;
 };
 const heard = (config, file) =>
   Object.entries(config.rules ?? {}).filter(([rule]) => !(SCRIPT.test(file) && typed(config, rule)));
-const ignored = {};
-const levels = {};
+const ignored = Object.create(null);
+const levels = Object.create(null);
 const read = async (file) => {
   ignored[file] = await eslint.isPathIgnored(file);
   if (ignored[file]) return;
