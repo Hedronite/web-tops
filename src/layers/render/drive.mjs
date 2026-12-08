@@ -292,10 +292,22 @@ const colorScheme = (theme) =>
  * finding points at, and an identity index so two elements that print the same path are never confused.
  */
 const FOCUS_HELPERS = () => {
-  const nested = (node) => {
-    if (node === null || node === undefined) return null;
-    return node.shadowRoot == null ? null : node.shadowRoot.activeElement;
+  /**
+   * Every shadow root the page attaches, closed or open, by its host. The native call stays in this closure, and the
+   * page's `host.shadowRoot` stays null for a closed root: the map is the only way in.
+   */
+  const kept = new WeakMap();
+  const attach = globalThis.Element.prototype.attachShadow;
+  globalThis.Element.prototype.attachShadow = function keptAttached(init) {
+    const root = attach.call(this, init);
+    kept.set(this, root);
+    return root;
   };
+  /** A node's root: the one kept from attachShadow, else the one the page can still see. */
+  const shadowOf = (node) => kept.get(node) ?? node.shadowRoot;
+  const absent = (node) => node === null || node === undefined;
+  /** A host's focused node inside its root, from inside a closed one too. */
+  const nested = (node) => (absent(node) ? null : (shadowOf(node)?.activeElement ?? null));
   const deepest = (element) => {
     let node = element;
     let inner = nested(node);
@@ -511,19 +523,33 @@ const adoptCaretSheet = (page) =>
     // The caret as the page has it before the sheet hides it. A page that later hides a visible caret with a
     // caret-color transition starts none under the sheet, so the read here is what the page would have shown.
     globalThis.__webtopsActivity?.caret();
-    const known = globalThis.__wtCaret;
-    const sheet = known === undefined ? new globalThis.CSSStyleSheet() : known.sheet;
-    sheet.replaceSync(rule);
-    const roots = [document];
-    const walk = (root) => {
-      for (const one of root.querySelectorAll("*")) {
-        if (one.shadowRoot === null) continue;
-        roots.push(one.shadowRoot);
-        walk(one.shadowRoot);
-      }
+    /** Every root the sheet goes into: the document, the recorder's (closed roots included), and parser-made roots. */
+    const rootsNow = () => {
+      const state = globalThis.__webtopsActivity;
+      const seen = state === undefined ? [document] : [...state.roots];
+      const open = [];
+      const take = (one) => {
+        if (one === null || open.includes(one)) return;
+        open.push(one);
+      };
+      const walk = (root) => {
+        for (const one of root.querySelectorAll("*")) {
+          take(one.shadowRoot);
+          if (one.shadowRoot !== null) walk(one.shadowRoot);
+        }
+      };
+      walk(document);
+      return [...new Set([document, ...seen, ...open])];
     };
-    walk(document);
-    const kept = known ?? { sheet, before: new Map() };
+    const keeper = () => {
+      const known = globalThis.__wtCaret;
+      if (known !== undefined) return known;
+      return { sheet: new globalThis.CSSStyleSheet(), before: new Map() };
+    };
+    const kept = keeper();
+    const sheet = kept.sheet;
+    sheet.replaceSync(rule);
+    const roots = rootsNow();
     globalThis.__wtCaret = kept;
     const remember = (root) => {
       if (!kept.before.has(root)) kept.before.set(root, [...root.adoptedStyleSheets]);
@@ -1982,7 +2008,6 @@ const tracedContrast = async (page, cell, request) =>
 /** What a reduce cell records from before the page's scripts: the recorder first, so its frames are not in the count. */
 async function motionScripts(context, cell) {
   if (!cell.reducedMotion) return;
-  await context.addInitScript(ACTIVITY_RECORDER);
   await context.addInitScript(RAF_COUNTER);
 }
 
@@ -1997,6 +2022,8 @@ async function renderOnce(browser, cell, request) {
     await applyTheme(context, cell.theme);
     await context.addInitScript(BLANK_CANVAS);
     await context.addInitScript(CONTEXT_RECORDER);
+    // The recorder keeps every shadow root the page attaches, so the walk reaches inside a closed one too.
+    await context.addInitScript(ACTIVITY_RECORDER);
     await motionScripts(context, cell);
     await context.addInitScript(FOCUS_HELPERS);
     const page = await context.newPage();

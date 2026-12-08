@@ -3,6 +3,14 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### W-43 reads a field inside a closed shadow root
+- The init script keeps every shadow root the page attaches, closed or open, in a closure the page never sees:
+  `host.shadowRoot` stays null, and the focus walk, the caret read and the rig's caret sheet reach inside a closed
+  root exactly as they reach inside an open one. A focused field inside a closed root that shows its caret is
+  `not-evaluated` with "caret blinks", one whose caret is transparent passes, and a host with nothing focused inside
+  passes (`WEB_TOPS.md` section 7).
+- A named limit is documented: a closed shadow root declared in the markup with `<template
+  shadowrootmode="closed">` bypasses `attachShadow`, so the walk sees only the host and fails closed.
 ### Mutation runs on Ubuntu alone, and joined tests serve one layer
 - The kit's own CI judges mutation on 6 Ubuntu shards and runs 2 macOS test shards with `--only tests`, with no second Stryker run on macOS, so a full gate finishes in a fraction of the wall clock. Both required joins keep `if: ${{ always() }}` and fail closed when any shard failed or was cancelled: `gate (ubuntu-latest)` joins mutation and tests, and `gate (macos-latest)` joins the macOS test partials for coverage and CRAP, then judges the laws.
 - `--join-tests <dir>` is accepted beside `--only <layer>` without `--join`; a lone `--join-tests` and `--join-tests` with `--shard` stay refused. The tests layer takes the joined path whenever a joined tests directory is given, and the write root is cleared only for the directory the run joins.
