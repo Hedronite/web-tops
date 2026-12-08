@@ -14,6 +14,12 @@ All notable changes to this project are listed here. The protocol version and th
   `build` or `routes` and install no @axe-core/playwright, html-validate, secretlint or knip. The `rendered` and
   `themes` off reasons now say what `init` does not set up instead of claiming the readers do not exist. The goldens
   are regenerated.
+### motion_allow selectors are checked by the browser before anything renders
+- Each `layers.rendered.motion_allow` selector is checked once, in Chromium, before any motion window opens. A
+  selector the engine refuses is a config error (`webtops gate` exits 2), naming the entry and the engine's own
+  message; it is not a `not-evaluated` cell. Valid selectors, and valid ones that match nothing, behave as before,
+  with an unmatched entry still reported as a note. No CSS parser is added: the check is the browser's own
+  `querySelector` (section 7).
 ### Each axe rule refuses exactly one law
 - W-21 no longer reads every axe rule: a contrast failure (`color-contrast`, `color-contrast-enhanced`) refuses
   W-42 and never W-22, `target-size` refuses W-44, the semantic rules (alt text, accessible names, tied labels and

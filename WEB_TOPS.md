@@ -811,7 +811,9 @@ name, and a window that throws is not-evaluated with its message. Motion a proje
 that window lets run, and only through `layers.rendered.motion_allow`: a selector and the reason
 together, the selector covering the element and its descendants, and the reason being the
 acknowledgement the finding carries; an entry with `unseen_activity: true` allows only what no sample
-showed, so a change that is seen under it still refuses; an entry that matches nothing is a note.
+showed, so a change that is seen under it still refuses; an entry that matches nothing is a note. Each
+selector is checked once by the browser engine before any window opens; one the engine refuses is a config
+error (exit 2), naming the entry and the engine's message, and nothing renders.
 
 What went on unseen: a cell that nothing refuses is still `not-evaluated`, naming the element and what
 it did, when any of these goes on into the last four steps and no entry covers it:
