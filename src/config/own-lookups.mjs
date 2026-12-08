@@ -1,9 +1,9 @@
 import ts from "typescript";
 /**
- * The kit's own typed guard (WEB_TOPS.md, the RW13 bar): a computed key on a plain object must be
- * one the type system pins down. A key typed `string`, `any`, an unconstrained template string, or a
- * string index signature may name a prototype member, and is reported unless it stands inside
- * `ownValue`, which asks for the record's own entry.
+ * The kit's own typed guard: a computed key on a plain object must be one the type system pins down. A
+ * key typed `string`, `any`, an unconstrained template string, or a string index signature may name a
+ * prototype member, and is reported unless it is the read inside the kit's own ownValue, which asks for
+ * the record's own entry.
  */
 const FLAGS = ts.TypeFlags;
 const MAP_NAMES = new Set(["Map", "ReadonlyMap", "WeakMap"]);
@@ -29,53 +29,69 @@ export function keyProblem(checker, objectNode, keyNode) {
   if (pinnedKey(checker.getTypeAtLocation(keyNode))) return false;
   return !pinnedObject(checker, checker.getTypeAtLocation(objectNode));
 }
-const isReader = (at) => {
-  const callee = at.expression.getText();
-  return callee === "ownValue" || callee.endsWith(".ownValue");
+/** The one module whose body is the guard: src/config/own.ts, where ownValue reads the own entry. */
+const OWNER = "src/config/own.ts";
+const isOwnValueFunction = (at) =>
+  ts.isFunctionDeclaration(at) && at.name?.getText() === "ownValue";
+const isOwnValueVariable = (at) => ts.isVariableDeclaration(at) && at.name.getText() === "ownValue";
+const namedOwnValue = (at) => isOwnValueFunction(at) || isOwnValueVariable(at);
+const inOwnValue = (node) => {
+  if (!node.getSourceFile().fileName.endsWith(OWNER)) return false;
+  return ancestors(node).some(namedOwnValue);
 };
-const calleeName = (callee) => (ts.isPropertyAccessExpression(callee) ? callee.name.text : "");
-const isHasOwn = (at, keyText) =>
-  ts.isCallExpression(at) &&
-  calleeName(at.expression) === "hasOwn" &&
-  at.arguments[1]?.getText() === keyText;
-const conditionGuards = (condition, keyText) => {
-  if (isHasOwn(condition, keyText)) return true;
-  if (!ts.isBinaryExpression(condition)) return false;
-  return conditionGuards(condition.left, keyText) || conditionGuards(condition.right, keyText);
+/** A node and every ancestor, which TypeScript gives as a parent chain. */
+const ancestors = (node) => {
+  const all = [];
+  for (let at = node; at !== undefined; at = at.parent) all.push(at);
+  return all;
 };
-const guardsNode = (at, keyText) =>
-  (ts.isConditionalExpression(at) && conditionGuards(at.condition, keyText)) ||
-  (ts.isIfStatement(at) && conditionGuards(at.expression, keyText));
-/** Whether the node reads the same key the enclosing own-key check asked about. */
-const guardedBy = (node, keyText) => {
-  for (let at = node.parent; at !== undefined; at = at.parent) {
-    if (guardsNode(at, keyText)) return true;
-  }
-  return false;
-};
-const insideReader = (node) => {
-  for (let at = node; at !== undefined; at = at.parent) {
-    if (ts.isCallExpression(at) && isReader(at)) return true;
-  }
-  return false;
-};
-/** Whether the node stands inside a call to the kit's own-key reader, or under its own-key check. */
+/** The `Object.hasOwn(<object>, <key>)` calls conjoined by `&&`, and nothing else. */
+const conjuncts = (condition) =>
+  ts.isBinaryExpression(condition) &&
+  condition.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+    ? [...conjuncts(condition.left), ...conjuncts(condition.right)]
+    : [condition];
+const isNative = (at, name) =>
+  ts.isPropertyAccessExpression(at) &&
+  at.expression.getText() === "Object" &&
+  at.name.text === name;
+const isObjectCall = (at, name) =>
+  ts.isCallExpression(at) && isNative(at.expression, name) && at.arguments.length === 2;
+const argumentsMatch = (at, access) =>
+  at.arguments[0]?.getText() === access.expression.getText() &&
+  at.arguments[1]?.getText() === access.argumentExpression.getText();
+const isHasOwnFor = (at, access) => isObjectCall(at, "hasOwn") && argumentsMatch(at, access);
+const isGuard = (at) => ts.isConditionalExpression(at) || ts.isIfStatement(at);
+const branchOf = (at) => (ts.isConditionalExpression(at) ? at.whenTrue : at.thenStatement);
+const conditionOf = (at) => (ts.isConditionalExpression(at) ? at.condition : at.expression);
+const holds = (access, node) =>
+  access.getStart() >= node.getStart() && access.getEnd() <= node.getEnd();
+/** Whether the access is in the true arm of a conditional whose `&&`s include its own hasOwn. */
+const guardsInBranch = (at, access) =>
+  holds(access, branchOf(at)) && conjuncts(conditionOf(at)).some((one) => isHasOwnFor(one, access));
+const guardedBy = (node) =>
+  ancestors(node.parent)
+    .filter(isGuard)
+    .some((at) => guardsInBranch(at, node));
+/**
+ * Whether the read stands inside the kit's ownValue, or in the taken branch of its own
+ * `Object.hasOwn(object, key)` check on the same object and key. Nothing else is exempt: a check on
+ * another object, `||`, or the else branch leaves the read flagged.
+ */
 export function insideOwnValue(node) {
-  if (insideReader(node)) return true;
-  const key = node.argumentExpression ?? node.property;
-  return guardedBy(node, key === undefined ? "" : key.getText());
+  return inOwnValue(node) || guardedBy(node);
 }
 const rule = {
   meta: {
     type: "problem",
     docs: {
       description:
-        "A computed key on a plain object must be numeric, a closed literal union, an array index, a Map, or read inside ownValue",
+        "A computed key on a plain object must be numeric, a closed literal union, an array index, a Map, or the own-entry read inside ownValue (src/config/own.ts)",
     },
     schema: [],
     messages: {
       unguarded:
-        "A computed key here is typed loosely and may name a prototype member; read it with ownValue (src/config/own.ts), or type the key as a closed literal union.",
+        "A computed key here is typed loosely and may name a prototype member; read it with ownValue (src/config/own.ts), or type the key as a closed literal union",
     },
   },
   create(context) {
@@ -83,15 +99,12 @@ const rule = {
     if (services?.program === undefined) return {};
     const checker = services.program.getTypeChecker();
     const toTs = (node) => services.esTreeNodeToTSNodeMap.get(node);
-    // The visitor sees the ESTree node, whose parent is not a TypeScript node; its TS node is where the
-    // types and the own-key guard around it live.
-    const isWrite = (node) => ts.isBinaryExpression(node.parent) && node.parent.left === node;
     const needsGuard = (node) => {
       const keyNode = node.argumentExpression;
       return keyNode !== undefined && keyProblem(checker, node.expression, keyNode);
     };
-    // A write has no guard: it must go through a Map, Object.fromEntries or defineProperty.
-    const shouldReport = (node) => needsGuard(node) && (isWrite(node) || !insideOwnValue(node));
+    // Every read and write is reported; only the ownEntry read inside ownValue stands unguarded.
+    const shouldReport = (node) => needsGuard(node) && !insideOwnValue(node);
     const accessAt = (node) => {
       const at = toTs(node);
       return at !== undefined && ts.isElementAccessExpression(at) ? at : undefined;
@@ -105,5 +118,4 @@ const rule = {
     };
   },
 };
-
 export default rule;
