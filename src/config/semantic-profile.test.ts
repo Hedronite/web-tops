@@ -110,8 +110,12 @@ describe("G3b: under hard, a floor or cap looser than the class profile is refus
   it("does not hold a gate that is switched off to the profile's cap or survivors", () => {
     for (const profile of PROFILES) {
       const off: Gates = {
-        crap: { enabled: false, reason: "M2", cap: 99 },
-        mutation: { enabled: false, reason: "M2", unexplained_survivors_max: 99 },
+        crap: { enabled: false, reason: "disabled for this test", cap: 99 },
+        mutation: {
+          enabled: false,
+          reason: "disabled for this test",
+          unexplained_survivors_max: 99,
+        },
       };
       const value = config(profile, "hard", off);
       expect(problemsAt(value, CAP), profile.class).toEqual([]);

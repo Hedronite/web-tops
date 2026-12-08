@@ -53,7 +53,7 @@ const PATH: Record<string, readonly string[]> = {
 
 const NO_CSS = "class";
 /** Why `init` leaves a layer off: "class" = the class does not map it; the others are in `WHY`. */
-type Why = "class" | "setup" | "held" | "deferred" | "unbuilt";
+type Why = "class" | "setup" | "held" | "deferred";
 
 /** The layers each class leaves off, with the kind of why. */
 const DISABLED: Record<Class, Record<string, Why>> = {
@@ -113,7 +113,6 @@ const WHY: Readonly<Record<Why, RegExp>> = {
   setup: /^not set up by `webtops init`: \S/,
   held: /^not turned on by `webtops init` yet; the kit has this layer$/,
   deferred: /^ui-components fixture pages are deferred/,
-  unbuilt: /^not built yet: \S/,
 };
 
 const FILES = [

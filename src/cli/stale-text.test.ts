@@ -15,6 +15,10 @@ const PROMISES: readonly RegExp[] = [
   /\bread\s+from\s+M[1-5]\b/iu,
   /\bjudged\s+once\s+M[1-5]\b/iu,
   /\b(?:gets?|will get)\s+a\s+reader\s+in\s+M[1-5]\b/iu,
+  /\bnot\s+built\s+yet\b/iu,
+  /\bonce\s+M[1-5]\b/iu,
+  /\breason:\s*["']?M[1-5]\b/u,
+  /\boff\(["']M[1-5]\b/u,
 ];
 /** One tracked file's text, or nothing when it is not text: a binary is skipped, never guessed at. */
 function textOf(name: string): readonly (readonly [string, string])[] {

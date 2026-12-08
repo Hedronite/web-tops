@@ -164,7 +164,7 @@ describe("the catalog agrees with the profiles and with section 5.2 (G1b)", () =
     );
   });
 
-  it("requires of the browser classes the plugin laws once M3 gives them a reader", () => {
+  it("requires of the browser classes the plugin laws", () => {
     const astro = ids(select(laws, { cls: "astro-site", required: true }));
     for (const id of ["W-23", "W-28", "W-30", "W-31", "W-36", "W-37"]) expect(astro).toContain(id);
     expect(ids(select(laws, { cls: "web-app", required: true }))).not.toContain("W-30");

@@ -229,7 +229,7 @@ describe("G7d: AGENTS.md says where the repo stands", () => {
     for (const command of ["baseline", "survivors", "laws", "acks", "law-diff"]) {
       expect(state()).toContain(command);
     }
-    expect(state()).not.toMatch(/off until M[23]|not built yet/);
+    expect(state()).not.toMatch(/off until M[23]|not\s+built\s+yet/);
   });
 });
 

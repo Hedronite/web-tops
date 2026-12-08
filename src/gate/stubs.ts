@@ -4,8 +4,8 @@ import type { Layer, Tier } from "./types.ts";
 const ALL_LAUNCH_CLASSES = ["ts-library", "ui-components", "astro-site", "web-app", "node-service"];
 
 /**
- * A registered layer whose reader is not built yet. Enabled, it reports `not-run` and the gate fails
- * (WEB_TOPS.md section 3.3); it never passes silently. The config disables it with a reason until it lands.
+ * A registered layer with no reader. Enabled, it reports `not-run` and the gate fails
+ * (WEB_TOPS.md section 3.3); it never passes silently. The config disables it with a reason.
  */
 export function stubLayer(
   id: string,

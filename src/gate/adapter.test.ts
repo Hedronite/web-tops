@@ -30,13 +30,13 @@ describe("toGateConfig: the validated web-tops.yaml as the runner sees it", () =
 
   it("switches off exactly what the config switches off, with the config's reason", () => {
     const config = adapt(
-      `${HEAD}class: ts-library\nenforce: hard\ngates:\n  crap: { enabled: false, reason: "M2" }\n  mutation: { enabled: false, reason: "M2", unexplained_survivors_max: 0 }\nlayers:\n  size_limit: { enabled: false, reason: "M4" }\nlaws: { enabled: false, reason: "M3" }\n`,
+      `${HEAD}class: ts-library\nenforce: hard\ngates:\n  crap: { enabled: false, reason: "off in this test" }\n  mutation: { enabled: false, reason: "off in this test", unexplained_survivors_max: 0 }\nlayers:\n  size_limit: { enabled: false, reason: "off in this test" }\nlaws: { enabled: false, reason: "off in this test" }\n`,
     );
     expect(config.toggles).toEqual({
-      crap: { enabled: false, reason: "M2" },
-      mutation: { enabled: false, reason: "M2" },
-      "build-output": { enabled: false, reason: "M4" },
-      laws: { enabled: false, reason: "M3" },
+      crap: { enabled: false, reason: "off in this test" },
+      mutation: { enabled: false, reason: "off in this test" },
+      "build-output": { enabled: false, reason: "off in this test" },
+      laws: { enabled: false, reason: "off in this test" },
     });
   });
 
