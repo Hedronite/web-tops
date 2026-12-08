@@ -20,10 +20,10 @@ const eslint = new ESLint({ cwd: process.cwd() });
 const NAMED = { off: 0, warn: 1, error: 2 };
 const levelOf = (value) => {
   const first = Array.isArray(value) ? value[0] : value;
-  return typeof first === "number" ? first : (NAMED[first] ?? 0);
+  return typeof first === "number" ? first : Object.hasOwn(NAMED, first) ? NAMED[first] : 0;
 };
 const optionsOf = (value) => JSON.stringify(Array.isArray(value) ? value.slice(1) : []);
-const rules = {};
+const rules = Object.create(null);
 for (const file of files) {
   if (await eslint.isPathIgnored(file)) continue;
   const config = await eslint.calculateConfigForFile(file);

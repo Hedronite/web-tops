@@ -38,7 +38,7 @@ const optionsOf = (value) => {
   const plain = Array.isArray(value) ? value.length === 1 && value[0] === true : value === true;
   return plain || levelOf(value) === 0 ? "[]" : JSON.stringify(Array.isArray(value) ? value : [value]);
 };
-const rules = {};
+const rules = Object.create(null);
 for (const file of files) {
   const lint = await stylelint.lint({ code: "", codeFilename: file, cwd, allowEmptyInput: true });
   const hit = lint.results[0];

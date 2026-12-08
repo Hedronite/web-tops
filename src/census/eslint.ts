@@ -42,10 +42,10 @@ const eslint = new ESLint({ cwd: process.cwd() });
 const NAMED = { off: 0, warn: 1, error: 2 };
 const levelOf = (value) => {
   const first = Array.isArray(value) ? value[0] : value;
-  return typeof first === "number" ? first : (NAMED[first] ?? 0);
+  return typeof first === "number" ? first : Object.hasOwn(NAMED, first) ? NAMED[first] : 0;
 };
-const ignored = {};
-const levels = {};
+const ignored = Object.create(null);
+const levels = Object.create(null);
 for (const file of files) {
   ignored[file] = await eslint.isPathIgnored(file);
   if (ignored[file]) continue;
