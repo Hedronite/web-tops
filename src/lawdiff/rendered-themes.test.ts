@@ -3,7 +3,7 @@ import type { WebTopsConfig } from "../config/types.ts";
 import { parseConfig } from "../config/validate.ts";
 import { notCompared, settingsOf } from "./settings.ts";
 
-const HEAD = 'protocol: "0.3.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n';
+const HEAD = 'protocol: "0.4.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n';
 const RENDERED = `layers:
   rendered:
     routes: ["/", "/docs"]

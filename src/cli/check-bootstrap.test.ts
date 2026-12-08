@@ -9,7 +9,7 @@ afterEach(cleanRepos);
 
 const BASELINE = ".web-tops/baseline.json";
 
-const YAML = `protocol: "0.3.0"\nversion: "1"\npackage: p\nclass: ts-library\nenforce: ratchet\nbaseline: ${BASELINE}\ngates:\n  mutation:\n    base: main\n`;
+const YAML = `protocol: "0.4.0"\nversion: "1"\npackage: p\nclass: ts-library\nenforce: ratchet\nbaseline: ${BASELINE}\ngates:\n  mutation:\n    base: main\n`;
 
 function streams(cwd: string): { io: Io; out: () => string; err: () => string } {
   let out = "";

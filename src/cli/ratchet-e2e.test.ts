@@ -23,7 +23,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const YAML = `protocol: "0.3.0"
+const YAML = `protocol: "0.4.0"
 version: "1"
 package: fixture
 class: ts-library

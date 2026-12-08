@@ -124,18 +124,27 @@ const projects: readonly (readonly [string, string | undefined])[] = [
 
 describe("G0c: check reads the protocol id by range", () => {
   it.each([
-    ["protocol-below", '"0.2.1"'],
-    ["protocol-above", '"0.4.0"'],
-    ["protocol-malformed", '"0.3"'],
-  ])("%s says which id, and the range this webtops supports", async (name, id) => {
+    [
+      "protocol-below",
+      [
+        'protocol "0.3.0" is no longer supported',
+        "Web-TOPS 0.4.0",
+        'CHANGELOG.md "Protocol 0.4.0"',
+      ],
+    ],
+    ["protocol-above", ['protocol "0.5.0" is outside the range', "(0.4.0, 0.4.x)"]],
+    ["protocol-malformed", ['protocol "0.4" is outside the range', "(0.4.0, 0.4.x)"]],
+  ])("%s says which id, and the range or the migration", async (name, expected) => {
     const { io: streams, out, err } = io();
     expect(await runCheckCli([`invalid/${name}.yaml`], streams)).toBe(2);
     expect(out()).toBe("");
-    expect(err()).toContain(
-      `  /protocol: protocol ${id} is outside the range this webtops supports (0.3.x)`,
-    );
+    for (const text of expected) expect(err()).toContain(text);
   });
-
+  it("accepts a later patch of the minor: 0.4.7 exits 0", async () => {
+    const { io: streams, out } = io();
+    expect(await runCheckCli(["valid/protocol-patch.yaml"], streams)).toBe(0);
+    expect(out()).toContain("valid/protocol-patch.yaml: ok");
+  });
   it("accepts a later patch of the minor: 0.3.7 exits 0", async () => {
     const { io: streams, out } = io();
     expect(await runCheckCli(["valid/protocol-patch.yaml"], streams)).toBe(0);

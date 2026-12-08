@@ -23,8 +23,8 @@ const bytes = (text: string): readonly number[] => {
 const withThemes = (
   themes: NonNullable<NonNullable<WebTopsConfig["layers"]>["themes"]>,
 ): WebTopsConfig => ({
-  protocol: "web-tops/0.3.0",
-  version: "0.3.0",
+  protocol: "web-tops/0.4.0",
+  version: "0.4.0",
   package: "probe",
   class: "web-app",
   enforce: "hard",

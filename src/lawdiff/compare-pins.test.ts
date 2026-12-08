@@ -7,7 +7,7 @@ import type { Part, Snapshot } from "./types.ts";
 
 const bareConfig = (): WebTopsConfig => {
   const read = parseConfig(
-    'protocol: "0.3.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n',
+    'protocol: "0.4.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n',
   );
   if (!read.ok) throw new Error("fixture");
   return read.value;

@@ -13,7 +13,7 @@ const source: unknown = JSON.parse(
 );
 
 const YAML = (enforce: string): string =>
-  `protocol: "0.3.0"\nversion: "1"\npackage: fixture\nclass: ts-library\nenforce: ${enforce}\nbaseline: .web-tops/baseline.json\n`;
+  `protocol: "0.4.0"\nversion: "1"\npackage: fixture\nclass: ts-library\nenforce: ${enforce}\nbaseline: .web-tops/baseline.json\n`;
 
 function runOf(base: object): object {
   const run: unknown = Reflect.get(base, "run");

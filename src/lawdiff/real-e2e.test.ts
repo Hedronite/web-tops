@@ -182,7 +182,7 @@ describe.skipIf(insideStryker)("webtops law-diff on a real repository", () => {
       const dir = tempDir();
       symlinkSync(join(REPO, "node_modules"), join(dir, "node_modules"));
       const webTops = [
-        'protocol: "0.3.0"',
+        'protocol: "0.4.0"',
         'version: "1"',
         "package: fixture",
         "class: web-app",

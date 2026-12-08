@@ -7,7 +7,7 @@ import { cfg } from "./testkit.ts";
 /** `laws.ack_ledger` reaches the gate's config, and the layers read the ledger from it (WEB_TOPS.md section 8.1). */
 
 const HEAD =
-  'protocol: "0.3.0"\nversion: "0.1.0"\npackage: pkg\nclass: ts-library\nenforce: hard\n';
+  'protocol: "0.4.0"\nversion: "0.1.0"\npackage: pkg\nclass: ts-library\nenforce: hard\n';
 
 function gateOf(body: string) {
   const parsed = parseConfig(`${HEAD}${body}`);

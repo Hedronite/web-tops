@@ -10,7 +10,7 @@ import { effectiveCapBytes } from "./budgets.ts";
 const NAMES = ["constructor", "__proto__", "toString", "hasOwnProperty"];
 
 const config = (rest: Partial<WebTopsConfig>): WebTopsConfig => ({
-  protocol: "0.3.0",
+  protocol: "0.4.0",
   version: "0.0.0",
   package: "pkg",
   class: "ts-library",

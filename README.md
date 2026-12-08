@@ -10,7 +10,7 @@ TypeScript is the foundational language; HTML, CSS, Tailwind CSS, and Astro comp
 <p align="center">
   <a href="https://www.typescriptlang.org"><img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-6.0-3178C6?style=flat-square&logo=typescript&logoColor=white&labelColor=0A0A0A" /></a>
   <a href="https://github.com/Hedronite"><img alt="Hedronite" src="https://img.shields.io/badge/org-Hedronite-0CB8B0?style=flat-square&logo=github&logoColor=white&labelColor=0A0A0A" /></a>
-  <a href="WEB_TOPS.md"><img alt="Protocol 0.3.0" src="https://img.shields.io/badge/protocol-0.3.0-0CB8B0?style=flat-square&labelColor=0A0A0A" /></a>
+  <a href="WEB_TOPS.md"><img alt="Protocol 0.4.0" src="https://img.shields.io/badge/protocol-0.4.0-0CB8B0?style=flat-square&labelColor=0A0A0A" /></a>
   <a href="https://github.com/Hedronite/web-tops/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Hedronite/web-tops?style=flat-square&label=release&labelColor=0A0A0A&color=0CB8B0" /></a>
   <a href="LICENSE"><img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-0CB8B0?style=flat-square&labelColor=0A0A0A" /></a>
   <a href="https://github.com/Hedronite/web-tops/actions/workflows/web-tops.yml"><img alt="CI workflow: web-tops" src="https://img.shields.io/github/actions/workflow/status/Hedronite/web-tops/web-tops.yml?branch=main&style=flat-square&label=ci&labelColor=0A0A0A&color=0CB8B0" /></a>
@@ -41,9 +41,9 @@ The `webtops` CLI in this tree runs from source on Bun and gates this repository
 
 | Plane | Pin | Where |
 | --- | --- | --- |
-| Protocol | 0.3.0 | [`WEB_TOPS.md`](WEB_TOPS.md) and `PROTOCOL` in [`src/config/protocol.ts`](src/config/protocol.ts) |
-| Package | 0.4.0 in `package.json`; **0.5.0** is the M5 release | [`package.json`](package.json). Not published to npm |
-| GitHub release | **v0.5.0** (M5) | Implements protocol 0.3.0 |
+| Protocol | 0.4.0 | [`WEB_TOPS.md`](WEB_TOPS.md) and `PROTOCOL` in [`src/config/protocol.ts`](src/config/protocol.ts) |
+| Package | **0.5.0** | [`package.json`](package.json). Not published to npm |
+| GitHub release | **v0.5.0** (M5) | Implements protocol 0.4.0 |
 | Runtime | Bun >= 1.4.0; Node 22.23.4, 24.15.0, or 26 and later | [`package.json`](package.json) `engines` |
 | TypeScript | 6.0.x | Pinned because `typescript-eslint` and `@astrojs/check` do not yet accept TypeScript 7. See [§2](WEB_TOPS.md#2-pins) |
 
@@ -61,7 +61,7 @@ bun src/cli/main.ts gate
 
 | | Tooling you wire yourself | This kit today |
 | --- | --- | --- |
-| Contract | Docs and tests you arrange | Protocol 0.3.0, JSON Schemas, and profiles for five launch classes |
+| Contract | Docs and tests you arrange | Protocol 0.4.0, JSON Schemas, and profiles for five launch classes |
 | Orchestrator | You sequence the commands | `webtops` `init`, `check`, `gate`, `report`, `lock`, `doctor`, `version`, `survivors`, `baseline`, `laws`, `acks`, `law-diff`, run from source on Bun |
 | CI on this repo | — | A six-shard `gate-shard` matrix and a `gate` join job in [`.github/workflows/web-tops.yml`](.github/workflows/web-tops.yml), on Linux and macOS |
 
@@ -89,7 +89,7 @@ The gate judges what ships: the browser receives HTML, CSS, and JavaScript, not 
 
 | Path | Role |
 | --- | --- |
-| [`WEB_TOPS.md`](WEB_TOPS.md) | The protocol, draft 0.3.0 |
+| [`WEB_TOPS.md`](WEB_TOPS.md) | The protocol, 0.4.0 (frozen) |
 | [`schema/`](schema) | `web-tops.schema.json` and `gate-report.schema.json` |
 | [`src/`](src) | The `webtops` CLI and the config, gate, init, lock, and report modules |
 | [`web-tops.yaml`](web-tops.yaml) | This repository's own config: class `ts-library`, `enforce: hard` |
@@ -98,7 +98,7 @@ The gate judges what ships: the browser receives HTML, CSS, and JavaScript, not 
 
 ## Status
 
-Draft. Protocol **0.3.0**; this tree implements it: one verdict set, the report shape, required layers and laws per class, and the protocol id checked by range. The package is version 0.4.0 (the 0.1.0 release implements 0.2.1): a GitHub release, private, not published to npm.
+Frozen. Protocol **0.4.0**; this tree implements it: one verdict set, the report shape, required layers and laws per class, and the protocol id checked by range. The package is version 0.5.0 (the 0.4.0 release implemented protocol 0.3.0): a GitHub release, private, not published to npm.
 
 This tree holds milestones M1 to M5: the `webtops` CLI (`init`, `check`, `gate`, `report`, `lock`, `doctor`, `version`, `survivors`, `baseline`, `laws`, `acks`, `law-diff`) runs from source on Bun and gates this repo on itself at tier 1, under `enforce: hard`, with native CRAP at cap 4 and StrykerJS mutation on the diff, no unexplained survivors. CI runs on Ubuntu and macOS: a six-shard `gate-shard` matrix splits the tests and the mutation run, and a `gate` job joins the shards into one judgment. The laws layer runs on the kit at `hard`: every law the `ts-library` profile requires is judged (22 of 22), and `examples/node-service` gates itself the same way in the `gate` job (21 of 21). Build output (M4) is off for the kit, which has no pages: `examples/astro-site` and `examples/web-app` run it and the laws layer at `hard` in the `web-tops-examples` workflow, which also shows M4 planted defects red over them, and M5 plants for W-42, W-43, W-45 and W-46. The package is not published to npm.
 

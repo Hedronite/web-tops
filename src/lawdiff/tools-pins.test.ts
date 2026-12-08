@@ -7,14 +7,14 @@ describe("the tools of a project with no lock", () => {
       devDependencies: {
         "Stryker was here": "1.0.0",
         eslint: "10.15.0",
-        webtops: "0.3.0",
+        webtops: "0.4.0",
         lonely: "1.0.0",
       },
     };
     expect([...toolsOf(manifest, undefined)]).toEqual([
       ["other: Stryker was here", "1.0.0"],
       ["package.json: eslint", "10.15.0"],
-      ["package.json: webtops", "0.3.0"],
+      ["package.json: webtops", "0.4.0"],
       ["other: lonely", "1.0.0"],
     ]);
     expect([...toolsOf(manifest)].map(([key]) => key)).toEqual(

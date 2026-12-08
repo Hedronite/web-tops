@@ -13,7 +13,7 @@ afterEach(() => {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const HEAD = 'protocol: "0.3.0"\nversion: "1"\npackage: p\nclass: ts-library\nenforce: hard\n';
+const HEAD = 'protocol: "0.4.0"\nversion: "1"\npackage: p\nclass: ts-library\nenforce: hard\n';
 const SKIP = "layers:\n  package_exports:\n    skip_private: the package is never published\n";
 const OFF = 'layers:\n  package_exports: { enabled: false, reason: "not needed" }\n';
 

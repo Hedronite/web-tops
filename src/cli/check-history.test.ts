@@ -21,7 +21,7 @@ const BASE: Baseline = {
 };
 
 const YAML = (enforce: string): string =>
-  `protocol: "0.3.0"\nversion: "1"\npackage: p\nclass: ts-library\nenforce: ${enforce}\nbaseline: ${BASELINE}\ngates:\n  mutation:\n    base: main\n`;
+  `protocol: "0.4.0"\nversion: "1"\npackage: p\nclass: ts-library\nenforce: ${enforce}\nbaseline: ${BASELINE}\ngates:\n  mutation:\n    base: main\n`;
 
 function branched(head: Baseline, enforce = "ratchet"): string {
   const dir = makeRepo({

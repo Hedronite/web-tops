@@ -55,7 +55,7 @@ describe("a config or law catalog that cannot be read", () => {
     });
     expect(messageOf(snap.settings).split("; ")).toEqual([
       "/package: must have required property 'package'",
-      '/protocol: protocol "9" is outside the range this webtops supports (0.3.x)',
+      '/protocol: protocol "9" is outside the range this webtops supports (0.4.0, 0.4.x)',
       "/version: must be string",
       '/class: must be equal to one of the allowed values: ["ts-library","ui-components","astro-site","web-app","node-service","cli","workspace-root","config-only"]',
     ]);
@@ -68,7 +68,7 @@ describe("a config or law catalog that cannot be read", () => {
     expect(messageOf(wrongType.settings)).toBe("/protocol: must be string");
     const elsewhere = await snapshotWith({
       "web-tops.yaml":
-        'protocol: "0.3.0"\nversion: "1"\npackage: fixture\nclass: ts-library\nenforce: advisory\nexemption: { until: "soon", reason: "r" }\n',
+        'protocol: "0.4.0"\nversion: "1"\npackage: fixture\nclass: ts-library\nenforce: advisory\nexemption: { until: "soon", reason: "r" }\n',
     });
     expect(messageOf(elsewhere.settings)).toBe(
       '/exemption/until: must match pattern "^\\d{4}-\\d{2}-\\d{2}$"',

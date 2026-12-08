@@ -46,7 +46,7 @@ function readJson(path: string): unknown {
 }
 
 const BASE_CONFIG: GateConfig = {
-  protocol: "0.3.0",
+  protocol: "0.4.0",
   package: "pkg",
   class: "ts-library",
   enforce: "hard",

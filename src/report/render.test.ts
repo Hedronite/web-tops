@@ -97,7 +97,7 @@ describe("loadReport", () => {
     const loaded = loadReport(join(dir, "r.json"));
     expect(loaded.ok).toBe(false);
     expect(loaded.ok ? "" : loaded.error).toMatch(/not valid JSON/u);
-    put(dir, "r.json", JSON.stringify({ report_version: "2.0.0", protocol: "0.3.0" }));
+    put(dir, "r.json", JSON.stringify({ report_version: "2.0.0", protocol: "0.4.0" }));
     const checked = loadReport(join(dir, "r.json"));
     expect(checked.ok ? "" : checked.error).toContain(
       "/class: must have required property 'class'\n  /enforce: must have required property 'enforce'",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hedronite.com/schemas/web-tops/0.3/acks.schema.json",
+  "$id": "https://hedronite.com/schemas/web-tops/0.4/acks.schema.json",
   "title": "acknowledgement ledger (.web-tops/acks.yaml)",
   "description": "The acknowledgements of soft laws (WEB_TOPS.md section 8.1) that are not written as a `// webtops-ack W-NN: reason` comment in source. An entry covers every finding of its law in its file.",
   "type": "object",

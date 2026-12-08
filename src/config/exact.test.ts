@@ -17,7 +17,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const HEAD = 'protocol: "0.3.0"\nversion: "0.1.0"\npackage: pkg\n';
+const HEAD = 'protocol: "0.4.0"\nversion: "0.1.0"\npackage: pkg\n';
 
 function config(body: string): WebTopsConfig {
   const parsed = parseConfig(`${HEAD}${body}`);

@@ -59,7 +59,7 @@ function diag(res: SpawnSyncReturns<string>): string {
 
 const HEAD =
   [
-    'protocol: "0.3.0"',
+    'protocol: "0.4.0"',
     'version: "0.1.0"',
     "package: pkg",
     "class: ts-library",

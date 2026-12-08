@@ -70,7 +70,7 @@ function initRepo(files: Record<string, string>): string {
     dir,
     "web-tops.yaml",
     [
-      'protocol: "0.3.0"',
+      'protocol: "0.4.0"',
       'version: "0.1.0"',
       "package: shard-probe",
       "class: ts-library",

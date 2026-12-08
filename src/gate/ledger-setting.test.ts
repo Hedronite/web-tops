@@ -4,7 +4,7 @@ import { toGateConfig } from "./adapter.ts";
 import type { GateConfig } from "./types.ts";
 
 function adapt(yaml: string): GateConfig {
-  const parsed = parseConfig(`protocol: "0.3.0"\nversion: "0.1.0"\npackage: pkg\n${yaml}`);
+  const parsed = parseConfig(`protocol: "0.4.0"\nversion: "0.1.0"\npackage: pkg\n${yaml}`);
   if (!parsed.ok) {
     throw new Error(JSON.stringify(parsed.problems));
   }

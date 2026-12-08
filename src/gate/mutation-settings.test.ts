@@ -9,7 +9,7 @@ import type { GateConfig } from "./types.ts";
 /** G7b, G7c: the layer's settings reach it, and the registry holds it. */
 
 function adapt(yaml: string): GateConfig {
-  const parsed = parseConfig(`protocol: "0.3.0"\nversion: "0.1.0"\npackage: pkg\n${yaml}`);
+  const parsed = parseConfig(`protocol: "0.4.0"\nversion: "0.1.0"\npackage: pkg\n${yaml}`);
   if (!parsed.ok) {
     throw new Error(JSON.stringify(parsed.problems));
   }
@@ -43,7 +43,7 @@ describe("G7b the survivor maximum, the scope and the time budget", () => {
 
   it.each([0, -1, "ten"])("refuses a time_budget_minutes of %j", (value) => {
     const parsed = parseConfig(
-      `protocol: "0.3.0"\nversion: "0.1.0"\npackage: pkg\nclass: ts-library\ngates:\n  mutation: { time_budget_minutes: ${JSON.stringify(value)} }\n`,
+      `protocol: "0.4.0"\nversion: "0.1.0"\npackage: pkg\nclass: ts-library\ngates:\n  mutation: { time_budget_minutes: ${JSON.stringify(value)} }\n`,
     );
     expect(parsed.ok).toBe(false);
   });

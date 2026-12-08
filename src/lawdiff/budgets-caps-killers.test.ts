@@ -11,7 +11,7 @@ import {
 } from "./budgets.ts";
 import { settingsOf } from "./settings.ts";
 
-const HEAD = 'protocol: "0.3.0"\nversion: "1"\npackage: fixture\n';
+const HEAD = 'protocol: "0.4.0"\nversion: "1"\npackage: fixture\n';
 
 function config(extra = "", className = "web-app"): WebTopsConfig {
   const read = parseConfig(`${HEAD}class: ${className}\n${extra}`);

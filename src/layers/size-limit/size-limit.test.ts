@@ -185,7 +185,7 @@ describe("M4 G7: export resolution and budget precedence", () => {
     expect(DEFAULT_ENTRY_BYTES).toBe(51_200);
     expect(budgetForEntry(".", { defaultBytes: 4096 })).toBe(4096);
     const merged = configFrom(
-      'protocol: "0.3.0"\nversion: "1"\npackage: p\nclass: ts-library\nbudgets:\n  entries:\n    ".": 2000\n    "./a": 3000\nlayers:\n  size_limit:\n    default_bytes: 5000\n    entries:\n      ".": 1500\n',
+      'protocol: "0.4.0"\nversion: "1"\npackage: p\nclass: ts-library\nbudgets:\n  entries:\n    ".": 2000\n    "./a": 3000\nlayers:\n  size_limit:\n    default_bytes: 5000\n    entries:\n      ".": 1500\n',
     ).sizeLimit;
     expect(budgetForEntry(".", merged)).toBe(1500);
     expect(budgetForEntry("./a", merged)).toBe(3000);
@@ -220,7 +220,7 @@ describe.skipIf(insideStryker)(
         put(dir, "dist/extra.js", "export const extra = 2;\n");
 
         const config = configFrom(
-          'protocol: "0.3.0"\nversion: "1"\npackage: small-lib\nclass: ts-library\nbudgets:\n  entries:\n    "./extra": 2048\nlayers:\n  size_limit:\n    default_bytes: 4096\n',
+          'protocol: "0.4.0"\nversion: "1"\npackage: small-lib\nclass: ts-library\nbudgets:\n  entries:\n    "./extra": 2048\nlayers:\n  size_limit:\n    default_bytes: 4096\n',
         );
         const report = await runWith(config, dir);
         expect(report.passed).toBe(true);
@@ -231,7 +231,7 @@ describe.skipIf(insideStryker)(
         expect(saved).toContain('"skipped": false');
         const exactBudget = firstMeasuredSize(saved);
         const exactCfg = configFrom(
-          `protocol: "0.3.0"\nversion: "1"\npackage: small-lib\nclass: ts-library\nlayers:\n  size_limit:\n    entries:\n      ".": ${String(exactBudget)}\n      "./extra": 2048\n`,
+          `protocol: "0.4.0"\nversion: "1"\npackage: small-lib\nclass: ts-library\nlayers:\n  size_limit:\n    entries:\n      ".": ${String(exactBudget)}\n      "./extra": 2048\n`,
         );
         expect((await runWith(exactCfg, dir)).passed).toBe(true);
       },
@@ -261,7 +261,7 @@ describe.skipIf(insideStryker)(
         put(dir, "dist/big.js", `${noisy}\n`);
 
         const config = configFrom(
-          'protocol: "0.3.0"\nversion: "1"\npackage: fat-lib\nclass: ts-library\nlayers:\n  size_limit:\n    entries:\n      ".": 1024\n      "./big": 40\n',
+          'protocol: "0.4.0"\nversion: "1"\npackage: fat-lib\nclass: ts-library\nlayers:\n  size_limit:\n    entries:\n      ".": 1024\n      "./big": 40\n',
         );
         const report = await runWith(config, dir);
         expect(report.passed).toBe(false);
@@ -584,7 +584,7 @@ describe("M4 G7: skip_private and fail-closed error handling", () => {
     };
 
     const passCfg = configFrom(
-      'protocol: "0.3.0"\nversion: "1"\npackage: fast-lib\nclass: ts-library\nlayers:\n  size_limit:\n    entries:\n      ".": 100\n      "./big": 101\n',
+      'protocol: "0.4.0"\nversion: "1"\npackage: fast-lib\nclass: ts-library\nlayers:\n  size_limit:\n    entries:\n      ".": 100\n      "./big": 101\n',
     );
     expect(passCfg.sizeLimit).toEqual({ entries: { ".": 100, "./big": 101 } });
     const passed = await runWith(passCfg, dir, fakeExec);

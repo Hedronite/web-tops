@@ -3,7 +3,7 @@ import { parseConfig } from "../config/validate.ts";
 import type { WebTopsConfig } from "../config/types.ts";
 import { settingsOf } from "./settings.ts";
 
-const HEAD = 'protocol: "0.3.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n';
+const HEAD = 'protocol: "0.4.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n';
 
 function config(extra = ""): WebTopsConfig {
   const read = parseConfig(`${HEAD}${extra}`);

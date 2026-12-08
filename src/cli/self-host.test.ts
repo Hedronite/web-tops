@@ -33,10 +33,10 @@ function yamlOf(name: string): unknown {
   return parsed.ok ? parsed.value : undefined;
 }
 
-describe("G0c: the kit speaks protocol 0.3.0", () => {
-  it("says 0.3.0 in web-tops.yaml, the id PROTOCOL holds, inside the supported range", () => {
-    expect(PROTOCOL).toBe("0.3.0");
-    expect(get(yamlOf("web-tops.yaml"), "protocol")).toBe("0.3.0");
+describe("G0c: the kit speaks protocol 0.4.0", () => {
+  it("says 0.4.0 in web-tops.yaml, the id PROTOCOL holds, inside the supported range", () => {
+    expect(PROTOCOL).toBe("0.4.0");
+    expect(get(yamlOf("web-tops.yaml"), "protocol")).toBe("0.4.0");
     expect(inProtocolRange(get(yamlOf("web-tops.yaml"), "protocol"))).toBe(true);
   });
 });
@@ -139,7 +139,7 @@ describe("R57: the current release", () => {
       .slice(release)
       .split("\n")
       .find((line, i) => i > 0 && line.trim() !== "");
-    expect(first).toMatch(/implements protocol 0\.3\.0/);
+    expect(first).toMatch(/implements protocol 0\.4\.0/);
   });
 
   it("leaves the 0.1.0 entry as history: dated, and implementing protocol 0.2.1", () => {
@@ -153,12 +153,14 @@ describe("R57: the current release", () => {
     expect(first).toMatch(/implements protocol 0\.2\.1/);
   });
 
-  it("says in the README and AGENTS.md that the current version implements protocol 0.3.0 and 0.1.0 implemented 0.2.1", () => {
+  it("says in the README and AGENTS.md that the current version implements protocol 0.4.0 and 0.4.0 implemented 0.3.0", () => {
     expect(text("README.md")).toMatch(/this tree implements it/);
-    expect(text("README.md")).toContain(`version ${version} (the 0.1.0 release implements 0.2.1)`);
+    expect(text("README.md")).toContain(
+      `version ${version} (the 0.4.0 release implemented protocol 0.3.0)`,
+    );
     expect(text("README.md")).not.toContain("unreleased (0.0.0)");
     expect(text("AGENTS.md")).toContain(
-      `Version ${version} implements protocol 0.3.0 (the 0.1.0 release implements 0.2.1)`,
+      `Version ${version} implements protocol 0.4.0 (the 0.4.0 release implemented protocol 0.3.0)`,
     );
     expect(text("AGENTS.md")).not.toContain("not yet implemented");
   });
@@ -175,14 +177,14 @@ describe("R57: the current release", () => {
     expect(steps).toEqual(["G0", "G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9"]);
   });
 
-  it("no longer calls protocol 0.3.0 proposed, in the spec, the README or the license line", () => {
+  it("no longer calls protocol 0.4.0 proposed or draft, in the spec, the README or the license line", () => {
     const spec = text("WEB_TOPS.md");
     const lines = spec.split("\n");
-    expect(lines[2]).toMatch(/^\*\*Spec status:\*\* Draft 0\.3\.0 · /);
-    expect(spec).not.toMatch(/0\.3\.0 \((draft, )?proposed\)/);
+    expect(lines[2]).toMatch(/^\*\*Spec status:\*\* 0\.4\.0 \(frozen\) · /);
+    expect(spec).not.toMatch(/0\.4\.0 \((draft, )?proposed\)/);
     expect(spec).not.toContain("License (proposed)");
-    expect(text("README.md")).toContain("The protocol, draft 0.3.0 |");
-    expect(text("README.md")).not.toMatch(/0\.3\.0 \(proposed\)/);
+    expect(text("README.md")).toContain("The protocol, 0.4.0 (frozen) |");
+    expect(text("README.md")).not.toMatch(/0\.4\.0 \(proposed\)/);
   });
 
   it("records the migration decision (27) as resolved for 0.3.0, in number order", () => {
@@ -245,7 +247,7 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
     expect(existsSync(join(root, ".github/workflows/web-tops.yml"))).toBe(true);
   });
 
-  it("runs on every pull request, whatever its base branch, so one into protocol/0.3.0 is gated", () => {
+  it("runs on every pull request, whatever its base branch, so one into protocol/0.4.0 is gated", () => {
     const on = get(workflow(), "on");
     expect(keys(on)).toContain("pull_request");
     expect(get(get(on, "pull_request"), "branches")).toBeUndefined();

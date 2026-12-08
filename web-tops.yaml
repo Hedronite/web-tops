@@ -1,7 +1,7 @@
 # The kit gates itself: class ts-library, enforce hard (WEB_TOPS.md section 6.7). The layers that
 # this tree does not map are off, each with a reason that says why.
-protocol: "0.3.0"
-version: "0.4.0"
+protocol: "0.4.0"
+version: "0.5.0"
 package: web-tops
 class: ts-library
 enforce: hard

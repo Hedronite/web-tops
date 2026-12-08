@@ -91,7 +91,7 @@ describe("the text report", () => {
   it("prints the laws mapping, the count and the end of a run that failed", () => {
     expect(formatText(report("shape/laws.json"))).toBe(
       [
-        "webtops gate  ts-library  hard  protocol 0.3.0",
+        "webtops gate  ts-library  hard  protocol 0.4.0",
         "",
         "  1      hygiene        tier 1  pass",
         "  2      tests          tier 1  pass",
@@ -118,7 +118,7 @@ describe("the text report", () => {
   it("has no laws mapping or count when the laws layer found nothing, and prints a reason after the verdict", () => {
     expect(formatText(report("not-run.json"))).toBe(
       [
-        "webtops gate  ts-library  hard  protocol 0.3.0",
+        "webtops gate  ts-library  hard  protocol 0.4.0",
         "",
         "  1      hygiene        tier 1  pass",
         "  2      tests          tier 1  pass",

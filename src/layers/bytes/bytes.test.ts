@@ -146,7 +146,7 @@ describe("M4 G4: inline JS, data script exclusion, static ESM closure, and Node 
     );
     const report = await runBytesGate(
       dir,
-      configFrom('protocol: "0.3.0"\nversion: "1"\npackage: site\nclass: astro-site\n'),
+      configFrom('protocol: "0.4.0"\nversion: "1"\npackage: site\nclass: astro-site\n'),
     );
     expect(report.passed).toBe(true);
     const layer = report.layers.find((l) => l.id === "bytes");
@@ -219,7 +219,7 @@ describe("M4 G4: inline JS, data script exclusion, static ESM closure, and Node 
 
       const report = await runBytesGate(
         dir,
-        configFrom('protocol: "0.3.0"\nversion: "1"\npackage: site\nclass: astro-site\n'),
+        configFrom('protocol: "0.4.0"\nversion: "1"\npackage: site\nclass: astro-site\n'),
       );
       expect(report.passed).toBe(true);
       const pages = readBytesReport(dir);
@@ -286,7 +286,7 @@ describe("M4 G4: inline JS, data script exclusion, static ESM closure, and Node 
     const report = await runBytesGate(
       dir,
       configFrom(
-        'protocol: "0.3.0"\nversion: "1"\npackage: site\nclass: astro-site\nbudgets:\n  static_page_js_bytes: 0\n  page_js_bytes: 40\n',
+        'protocol: "0.4.0"\nversion: "1"\npackage: site\nclass: astro-site\nbudgets:\n  static_page_js_bytes: 0\n  page_js_bytes: 40\n',
       ),
     );
     expect(report.passed).toBe(false);
@@ -307,7 +307,7 @@ describe("M4 G4: inline JS, data script exclusion, static ESM closure, and Node 
     put(missingMod, "dist/index.html", '<script type="module" src="/missing.js"></script>');
     const report = await runBytesGate(
       missingMod,
-      configFrom('protocol: "0.3.0"\nversion: "1"\npackage: site\nclass: web-app\n'),
+      configFrom('protocol: "0.4.0"\nversion: "1"\npackage: site\nclass: web-app\n'),
     );
     expect(report.passed).toBe(false);
     const layer = report.layers.find((l) => l.id === "bytes");
@@ -326,7 +326,7 @@ describe("M4 G4: inline JS, data script exclusion, static ESM closure, and Node 
     const missingDist = makeProject().dir;
     const r1 = await runBytesGate(
       missingDist,
-      configFrom('protocol: "0.3.0"\nversion: "1"\npackage: site\nclass: astro-site\n'),
+      configFrom('protocol: "0.4.0"\nversion: "1"\npackage: site\nclass: astro-site\n'),
     );
     expect(r1.passed).toBe(false);
     expect(r1.layers.find((l) => l.id === "bytes")?.verdict).toBe("not-run");
@@ -336,7 +336,7 @@ describe("M4 G4: inline JS, data script exclusion, static ESM closure, and Node 
     put(zeroDist, "dist/app.css", "body {}");
     const zeroReport = await runBytesGate(
       zeroDist,
-      configFrom('protocol: "0.3.0"\nversion: "1"\npackage: site\nclass: web-app\n'),
+      configFrom('protocol: "0.4.0"\nversion: "1"\npackage: site\nclass: web-app\n'),
     );
     const zeroEntry = zeroReport.layers.find((l) => l.id === "bytes");
     if (zeroEntry === undefined) throw new Error("missing bytes layer");
@@ -358,7 +358,7 @@ describe("M4 G4: inline JS, data script exclusion, static ESM closure, and Node 
     const nestedOut = join(zeroDist, "fresh/nested/out");
     const directCtx: LayerContext = {
       cwd: zeroDist,
-      config: configFrom('protocol: "0.3.0"\nversion: "1"\npackage: site\nclass: astro-site\n'),
+      config: configFrom('protocol: "0.4.0"\nversion: "1"\npackage: site\nclass: astro-site\n'),
       base: "origin/main",
       enforce: "hard",
       env: process.env,

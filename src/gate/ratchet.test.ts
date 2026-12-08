@@ -219,7 +219,7 @@ describe("G9b: a run above its baseline is refused, layer by layer", () => {
 });
 
 describe("G9c: the gate asks for the baseline's history before it runs a layer", () => {
-  const YAML = `protocol: "0.3.0"\nversion: "1"\npackage: fixture\nclass: ts-library\nenforce: ratchet\nbaseline: ${BASELINE}\ngates:\n  mutation:\n    base: main\n`;
+  const YAML = `protocol: "0.4.0"\nversion: "1"\npackage: fixture\nclass: ts-library\nenforce: ratchet\nbaseline: ${BASELINE}\ngates:\n  mutation:\n    base: main\n`;
 
   function branched(head: Baseline): string {
     const dir = makeRepo({

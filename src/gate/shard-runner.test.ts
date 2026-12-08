@@ -14,7 +14,7 @@ afterEach(() => {
 const noExec: Exec = () => Promise.resolve({ code: 0, stdout: "", stderr: "" });
 
 const baseConfig: GateConfig = {
-  protocol: "0.3.0",
+  protocol: "0.4.0",
   package: "fixture",
   class: "ts-library",
   enforce: "hard",

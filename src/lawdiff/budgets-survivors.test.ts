@@ -3,7 +3,7 @@ import { parseConfig } from "../config/validate.ts";
 import type { WebTopsConfig } from "../config/types.ts";
 import { budgetEntriesOf } from "./budgets.ts";
 
-const HEAD = 'protocol: "0.3.0"\nversion: "1"\npackage: fixture\n';
+const HEAD = 'protocol: "0.4.0"\nversion: "1"\npackage: fixture\n';
 
 function config(extra = "", className = "web-app"): WebTopsConfig {
   const read = parseConfig(`${HEAD}class: ${className}\n${extra}`);

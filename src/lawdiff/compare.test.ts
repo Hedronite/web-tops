@@ -34,7 +34,7 @@ const rulesAt = (level: number): Snapshot["levels"] => ({
 
 const minimalConfig = (): WebTopsConfig => {
   const read = parseConfig(
-    'protocol: "0.3.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n',
+    'protocol: "0.4.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n',
   );
   if (!read.ok) throw new Error("fixture config");
   return read.value;

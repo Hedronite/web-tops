@@ -206,7 +206,7 @@ function projectStartingItsGate(): string {
   writeFileSync(
     join(dir, "web-tops.yaml"),
     [
-      'protocol: "0.3.0"',
+      'protocol: "0.4.0"',
       'version: "0.1.0"',
       "package: pkg",
       "class: ts-library",

@@ -81,7 +81,7 @@ describe("G9a: webtops baseline is the only writer, from a passing report on a c
     [
       "a report that is not valid",
       (dir: string) => {
-        write(dir, { [REPORT]: '{"protocol": "0.3.0"}\n' });
+        write(dir, { [REPORT]: '{"protocol": "0.4.0"}\n' });
       },
       /not a valid report|invalid/,
     ],

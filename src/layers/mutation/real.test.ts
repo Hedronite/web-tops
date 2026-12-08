@@ -59,7 +59,7 @@ const FAILS =
 
 /** The project's config: only the tests and mutation layers, so a run judges the shard and nothing else. */
 const CONFIG = `${[
-  'protocol: "0.3.0"',
+  'protocol: "0.4.0"',
   'version: "0.1.0"',
   "package: rw16",
   "class: ts-library",
