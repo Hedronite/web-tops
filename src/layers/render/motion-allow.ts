@@ -11,7 +11,7 @@ interface Launched {
   close: () => Promise<void>;
 }
 interface Probe {
-  evaluate: (ask: (selector: string) => string, selector: string) => Promise<string>;
+  evaluate: (expression: string) => Promise<unknown>;
 }
 interface Playwright {
   chromium: Launchable;
@@ -26,13 +26,13 @@ const memberOf = (value: unknown, key: string): unknown =>
   (typeof value === "object" || typeof value === "function") && value !== null
     ? Reflect.get(value, key)
     : undefined;
-const isProbe = (value: unknown): value is Probe => carries(value, "evaluate");
 const isLaunchable = (value: unknown): value is Launchable => carries(value, "launch");
 const isPlaywright = (value: unknown): value is Playwright =>
   isLaunchable(memberOf(value, "chromium"));
-/** The DOM the probe runs in: this module runs in Node, and only the page function sees it. */
-declare const document: { readonly querySelector: (selector: string) => unknown };
 /** The browser's own answer for one selector: empty when Chromium parses it, else the engine's message. */
+/** The page expression: parse one selector with the engine, and answer its refusal or the empty string. */
+const expressionOf = (selector: string): string =>
+  `(() => { try { document.querySelector(${JSON.stringify(selector)}); return ""; } catch (error) { return error instanceof Error ? error.message : String(error); } })()`;
 const engineProbe =
   (cwd: string) =>
   async (selector: string): Promise<string> => {
@@ -43,15 +43,7 @@ const engineProbe =
     const browser = await loaded.chromium.launch();
     try {
       const page = await browser.newPage();
-      if (!isProbe(page)) return "";
-      return await page.evaluate((asked) => {
-        try {
-          document.querySelector(asked);
-          return "";
-        } catch (error) {
-          return error instanceof Error ? error.message : String(error);
-        }
-      }, selector);
+      return String(await page.evaluate(expressionOf(selector)));
     } finally {
       await browser.close();
     }
