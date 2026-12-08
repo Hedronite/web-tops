@@ -297,10 +297,12 @@ const FOCUS_HELPERS = () => {
    * page's `host.shadowRoot` stays null for a closed root: the map is the only way in.
    */
   const kept = new WeakMap();
+  const attached = new Set();
   const attach = globalThis.Element.prototype.attachShadow;
   globalThis.Element.prototype.attachShadow = function keptAttached(init) {
     const root = attach.call(this, init);
     kept.set(this, root);
+    attached.add(root);
     return root;
   };
   /** A node's root: the one kept from attachShadow, else the one the page can still see. */
@@ -379,7 +381,15 @@ const FOCUS_HELPERS = () => {
     if (node !== null && node !== document.body) return { kind: "element", node };
     return document.hasFocus() ? { kind: "body" } : { kind: "none" };
   }
-  globalThis.__wt = { deepest, name, index, isFrame, spot, held: null };
+  globalThis.__wt = {
+    deepest,
+    name,
+    index,
+    isFrame,
+    spot,
+    held: null,
+    roots: () => [...attached],
+  };
 };
 /**
  * Whether the focused element carries a closed shadow root, read with a read-only CDP call: the DOM is described, never
@@ -523,10 +533,18 @@ const adoptCaretSheet = (page) =>
     // The caret as the page has it before the sheet hides it. A page that later hides a visible caret with a
     // caret-color transition starts none under the sheet, so the read here is what the page would have shown.
     globalThis.__webtopsActivity?.caret();
-    /** Every root the sheet goes into: the document, the recorder's (closed roots included), and parser-made roots. */
-    const rootsNow = () => {
+    /**
+     * Every root the sheet goes into: the document, the roots the recorder watched (reduced cells), the roots the focus
+     * helpers kept (every cell, closed ones included), and any open root nested inside any of them.
+     */
+    const recorderRoots = () => {
       const state = globalThis.__webtopsActivity;
-      const seen = state === undefined ? [document] : [...state.roots];
+      return state === undefined ? [] : [...state.roots];
+    };
+    const helperRoots = () => globalThis.__wt?.roots?.() ?? [];
+    const knownRoots = () => [document, ...recorderRoots(), ...helperRoots()];
+    const rootsNow = () => {
+      const known = knownRoots();
       const open = [];
       const take = (one) => {
         if (one === null || open.includes(one)) return;
@@ -538,8 +556,8 @@ const adoptCaretSheet = (page) =>
           if (one.shadowRoot !== null) walk(one.shadowRoot);
         }
       };
-      walk(document);
-      return [...new Set([document, ...seen, ...open])];
+      for (const root of new Set(known)) walk(root);
+      return [...new Set([...known, ...open])];
     };
     const keeper = () => {
       const known = globalThis.__wtCaret;
@@ -2008,6 +2026,7 @@ const tracedContrast = async (page, cell, request) =>
 /** What a reduce cell records from before the page's scripts: the recorder first, so its frames are not in the count. */
 async function motionScripts(context, cell) {
   if (!cell.reducedMotion) return;
+  await context.addInitScript(ACTIVITY_RECORDER);
   await context.addInitScript(RAF_COUNTER);
 }
 
@@ -2022,8 +2041,6 @@ async function renderOnce(browser, cell, request) {
     await applyTheme(context, cell.theme);
     await context.addInitScript(BLANK_CANVAS);
     await context.addInitScript(CONTEXT_RECORDER);
-    // The recorder keeps every shadow root the page attaches, so the walk reaches inside a closed one too.
-    await context.addInitScript(ACTIVITY_RECORDER);
     await motionScripts(context, cell);
     await context.addInitScript(FOCUS_HELPERS);
     const page = await context.newPage();

@@ -182,6 +182,17 @@ const PLANTS: readonly Plant[] = [
     closed(field('style="caret-color: red; transition: caret-color 2s"')) + focusField,
     "not-evaluated",
   ],
+  // An open root inside a closed one gets the sheet too: a caret transition there moves no pixel.
+  [
+    "closed-open-caret",
+    page(
+      '<div id="host"></div>' +
+        script(
+          'const root = document.getElementById("host").attachShadow({ mode: "closed" }); root.innerHTML = \'<div id="open"></div>\'; const open = root.getElementById("open").attachShadow({ mode: "open" }); open.innerHTML = \'<input id="f" style="caret-color: red">\'; open.getElementById("f").focus();',
+        ),
+    ),
+    "not-evaluated",
+  ],
   // Controls outside a shadow root, and an open root's own, are unaffected.
   [
     "light-button",
@@ -231,7 +242,9 @@ describe.skipIf(insideStryker)("a closed shadow root is read as an open one", ()
     // One answer from each of the two renders: the page's shadowRoot stayed null.
     expect(beacons.length).toBeGreaterThan(0);
     expect(beacons.every((one) => one === "private=true")).toBe(true);
-    // The sheet's own switching moves no pixel on a closed root either.
+    // The sheet's own switching moves no pixel on a closed root, nor in an open root nested inside one.
     expect(cellAt(cells, "/closed-transition").motion?.pageChanged).toBe(false);
+    expect(cellAt(cells, "/closed-open-caret").motion?.pageChanged).toBe(false);
+    expect(reasonAt(cells, "/closed-open-caret")).toContain("caret blinks");
   }, 300_000);
 });
