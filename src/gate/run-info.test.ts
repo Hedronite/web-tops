@@ -104,6 +104,69 @@ describe("G2a describeRun reads the SHA, the runtimes and the tool versions", ()
     });
   });
 
+  it("strips every trailing slash from the prefix, and a leading v from the node version only", async () => {
+    const made = project();
+    const exec = answering({
+      ...ALL,
+      "git rev-parse --show-prefix": ok("packages/fixture//\n"),
+      "node --version": ok("26v.12.1\n"),
+    });
+    const description = await describeRun({ cwd: made.dir, env: {}, exec, used: [] });
+    expect(description.root).toBe("packages/fixture");
+    expect(description.node).toBe("26v.12.1");
+  });
+  it("records no tool for a runtime other than node", async () => {
+    const recorded = recordTools(() => Promise.resolve({ code: 0, stdout: "", stderr: "" }));
+    await recorded.exec("bun", ["node_modules/eslint/bin/eslint.js"], {});
+    expect(recorded.used()).toEqual([]);
+  });
+  it("leaves a blank version out of the tool table", async () => {
+    const made = project();
+    install(made.dir, "blank-version", "");
+    const description = await describeRun({
+      cwd: made.dir,
+      env: {},
+      exec: answering(ALL),
+      used: ["blank-version"],
+    });
+    expect(description.tools).toEqual({});
+  });
+  it("refuses a SHA with a character before or after the forty hex", async () => {
+    for (const sha of [`x${SHA}`, `${SHA}x`]) {
+      const made = project();
+      const exec = answering({ ...ALL, "git rev-parse HEAD": ok(`${sha}\n`) });
+      expect((await describeRun({ cwd: made.dir, env: {}, exec, used: [] })).sha).toBeNull();
+    }
+  });
+  it("names the innermost package, a scope alone, and nothing for a path without a package", async () => {
+    const recorded = recordTools(() => Promise.resolve({ code: 0, stdout: "", stderr: "" }));
+    for (const entry of [
+      "a/node_modules/x/node_modules/@scope/pkg/index.js",
+      "a/node_modules/x/node_modules/@scope",
+      "a/node_modules/x/node_modules//index.js",
+      "node_modules/x.js",
+    ]) {
+      await recorded.exec("node", [entry], {});
+    }
+    expect(recorded.used()).toEqual(["@scope", "@scope/pkg", "x.js"]);
+  });
+  it("passes the project cwd to every command, and gives null for an empty version", async () => {
+    const made = project();
+    const seen: unknown[] = [];
+    const exec = answering({
+      ...ALL,
+      "node --version": ok("\n"),
+      "bun --version": ok("\n"),
+    });
+    const recording: Exec = (command, args, options) => {
+      seen.push(options);
+      return exec(command, args, options);
+    };
+    const description = await describeRun({ cwd: made.dir, env: {}, exec: recording, used: [] });
+    expect(description.node).toBeNull();
+    expect(description.bun).toBeNull();
+    expect(seen[0]).toEqual({ cwd: made.dir });
+  });
   it("the root is . when git prints no prefix", async () => {
     const made = project();
     const exec = answering({ ...ALL, "git rev-parse --show-prefix": ok("\n") });
