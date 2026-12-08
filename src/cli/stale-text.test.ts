@@ -31,7 +31,7 @@ function trackedText(): readonly (readonly [string, string])[] {
   const names = listed.stdout
     .toString("utf8")
     .split("\0")
-    .filter((name) => name !== "");
+    .filter((name) => name !== "" && name !== "src/cli/stale-text.test.ts");
   return names.flatMap(textOf);
 }
 /** One file's lines that promise future work, worded as `file:line: text`. */
