@@ -23,3 +23,13 @@ describe("G4c gate flags that take a value", () => {
     });
   });
 });
+
+describe("--base needs a value", () => {
+  it("refuses an empty value, and keeps a ref", () => {
+    expect(parseGateArgs(["--base", ""])).toEqual({ ok: false, error: "--base takes a git ref" });
+    expect(parseGateArgs(["--base", "origin/main"])).toMatchObject({
+      ok: true,
+      options: { base: "origin/main" },
+    });
+  });
+});
