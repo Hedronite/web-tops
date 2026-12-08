@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, symlinkSync } from "node:fs";
+import { readFileSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect } from "vitest";
 import { spawnSync } from "node:child_process";
@@ -117,9 +117,6 @@ function files(ui: boolean): Record<string, string> {
 export function adopter(edit: Edit = unchanged, ui = false): string {
   const dir = tempDir();
   symlinkSync(join(KIT, "node_modules"), join(dir, "node_modules"));
-  // The copied config imports the kit's repo-local guard; an adopter's copy needs that module to load.
-  mkdirSync(join(dir, "src"));
-  symlinkSync(join(KIT, "src/lint"), join(dir, "src", "lint"));
   const written = Object.entries(files(ui)).map(
     ([name, text]) => [name, edit(name, text)] as const,
   );
