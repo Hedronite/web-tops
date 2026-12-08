@@ -10,6 +10,21 @@ import { URL } from "node:url";
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 import {
+  FOCUS_MAX_TABS,
+  blockOf,
+  blocked,
+  clipOf,
+  endedAt,
+  failedWalk,
+  midWalk,
+  orphaned,
+  painted,
+  reachedStep,
+  record,
+  walksFocus,
+  whereOf,
+} from "./walk.ts";
+import {
   ACTIVITY_RECORDER,
   MOTION_STEPS,
   READ_ACTIVITY,
@@ -29,14 +44,10 @@ const chromiumLaunchOptions = () => {
 };
 
 const SETTLE = request.settle;
-/** Pixels a keyboard-reachable element's region is padded by, so a ring drawn outside its box is compared too. */
-const FOCUS_PAD = 4;
 /** Elements that take focus but hold content the walk does not enter (WEB_TOPS.md section 7). */
 export const FOCUS_FRAME_TAGS = ["iframe", "frame", "object", "embed"].map((one) =>
   one.toUpperCase(),
 );
-/** A walk that has not come back to its start after this many Tabs is a trap, not a pass (W-45). */
-const FOCUS_MAX_TABS = 200;
 /** The window W-43 watches: with reduce emulated and no input, nothing may visibly change across it. */
 const MOTION_WINDOW_MS = 2000;
 /** Eleven samples across the window, at the uneven steps of `MOTION_STEPS`. */
@@ -437,13 +448,6 @@ const focusedNow = (page) =>
     };
   }, FOCUS_FRAME_TAGS);
 /** The region to compare: the element's box grown by the padding, clamped to the viewport it is painted in. */
-function clipOf(box, viewport) {
-  const left = Math.max(0, Math.floor(box.x - FOCUS_PAD));
-  const top = Math.max(0, Math.floor(box.y - FOCUS_PAD));
-  const right = Math.min(viewport.width, Math.ceil(box.x + box.width + FOCUS_PAD));
-  const bottom = Math.min(viewport.height, Math.ceil(box.y + box.height + FOCUS_PAD));
-  return { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
-}
 /**
  * A screenshot of the region. The caret is left as the page paints it: the walk hides it with a stylesheet it adopts
  * itself, because the screenshot's own caret handling writes to the focused element's style attribute.
@@ -483,45 +487,8 @@ async function focusPixels(page, clip) {
   await refocusHeld(page);
   return pixelmatch(focused.data, blurred.data, null, focused.width, focused.height);
 }
-/** True when the keyboard has come back to the element the walk started from: the whole tab order was walked. */
-const sameElement = (one, other) => other !== undefined && one === other;
-/**
- * What one Tab did: a step on the document itself is not an element, so the walk keeps going (the browser puts focus on
- * the document between the last element and the first); a return or a trap ends it, and anything else continues.
- */
-const stepOf = (now, state) => reachedStep(now, state);
-/** What a reached element does to the walk: a frame ends it, a return ends it, a repeat is a trap. */
-function reachedStep(now, state) {
-  if (now.frame) return "frame";
-  if (scriptFocus(now)) return "script";
-  return orderStep(now, state);
-}
-/** A scroller and an editable reachable by Tab report -1: only a target the tab order cannot hold is script focus. */
-function scriptFocus(now) {
-  if (now.tabIndex >= 0) return false;
-  if (now.contentEditable === true) return false;
-  return now.scroller !== true;
-}
-/** What an element that is not a frame or a closed root does to the walk: a return, a trap, or nothing. */
-const orderStep = (now, state) => {
-  if (sameElement(now.index, state.firstIndex)) return "returned";
-  return sameElement(now.index, state.previousIndex) ? "trap" : "continue";
-};
-/** One measured element joins the walk: the first one becomes the start the return is looked for. */
-function record(state, element, index) {
-  state.elements.push({ ...element, index });
-  if (state.first === null) state.first = element.selector;
-  if (state.firstIndex === undefined) state.firstIndex = index;
-  state.previous = element.selector;
-  state.previousIndex = index;
-  state.tabs += 1;
-}
+/** The viewport a page reports, or a zero box when it reports none. */
 const viewportOf = (page) => page.viewportSize() ?? { width: 0, height: 0 };
-/** Where a step ended: on this element, or nowhere when the keyboard left the page. */
-const whereOf = (now) => (now === null ? null : now.path);
-/** A walk that ended early, with the element it ended on when there is one. */
-const endedAt = (state, step, where) => ({ state, step, ...(where === null ? {} : { where }) });
-
 /** Adopt one constructed sheet into every root, so the caret is hidden without a node, an attribute or a style write. */
 /**
  * Hide the caret, and verify it rather than assume it: one constructed sheet is adopted into the document and into
@@ -667,9 +634,6 @@ async function tabStep(page, state, viewport, moved, session) {
   if (await moved()) return { state, step: "navigated" };
   return ended;
 }
-/** The body holds focus after an element: the tab order was left, not wrapped. */
-const orphaned = (state) =>
-  state.previous === null ? undefined : endedAt(state, "orphaned", state.previous);
 /** One Tab, measured; the walk ends when the step says so, and otherwise the element is recorded. */
 async function tabOnce(page, state, viewport, session) {
   const now = await focusedNow(page);
@@ -682,25 +646,14 @@ async function tabOnce(page, state, viewport, session) {
 }
 /** The step a reached element takes, or the measurement when the walk continues. */
 async function settled(page, state, now, viewport) {
-  const step = stepOf(now, state);
+  const step = reachedStep(now, state);
   if (step !== "continue") return endedAt(state, step, whereOf(now));
   return now === null ? undefined : measured(page, state, now, viewport);
 }
-/** True when a caret colour is painted: `transparent` computes to zero alpha, and so does `rgba(0, 0, 0, 0)`. */
-const painted = (colour) =>
-  colour !== "transparent" && !/^rgba\(\s*0,\s*0,\s*0,\s*0\s*\)$/u.test(colour);
 /** True when the focused element can show a caret and that caret is still painted: it cannot be read fairly. */
 async function caretShows(page) {
   const seen = await caretState(page);
   return seen.kind === "element" && seen.editable === true && painted(seen.caret);
-}
-function blocked(state, now) {
-  state.caretBlocked.push(now.path);
-  if (state.firstIndex === undefined) state.firstIndex = now.index;
-  state.previous = now.path;
-  state.previousIndex = now.index;
-  state.tabs += 1;
-  return undefined;
 }
 /** The pixels of one element, and its place in the walk unless the blur it needs was refused. */
 async function measured(page, state, now, viewport) {
@@ -717,37 +670,6 @@ async function measured(page, state, now, viewport) {
   return undefined;
 }
 
-/** The element a trap held or the frame the walk met, named on the step that ended the walk. */
-const NAMED_BY = new Map([
-  ["trap", "trapAt"],
-  ["refocus", "refocusLost"],
-  ["frame", "frame"],
-  ["closed", "closedShadow"],
-  ["script", "orphanedAfter"],
-  ["orphaned", "orphanedAfter"],
-]);
-function namedBy(walked) {
-  const key = NAMED_BY.get(walked.step);
-  return key === undefined || walked.where === undefined ? {} : { [key]: walked.where };
-}
-/** A walk that threw: the block says so with its real message, so the cell is never silently passed. */
-function failedWalk(error) {
-  const message = error instanceof Error ? error.message : String(error);
-  return {
-    returned: false,
-    trap: false,
-    tabs: 0,
-    first: null,
-    elements: [],
-    walkFailed: message.slice(0, 300),
-  };
-}
-/** The walk index a trap holds, when the walk ended in one: the judge filters that element out of the findings. */
-const trappedAt = (walked) => (walked.step === "trap" ? walked.state.previousIndex : undefined);
-/** The error a walk threw, named for what it is: a navigation under the walk is that, whatever the browser said. */
-function midWalk(error, stayed) {
-  return stayed ? error : new Error("the page navigated during the walk");
-}
 /** The focus block a cell carries: a walk, or the reasons it could not be walked. */
 async function focusFacts(page, session) {
   const startedAt = page.url();
@@ -771,24 +693,6 @@ async function walkedFacts(page, session, startedAt) {
     return failedWalk(new Error("the caret could not be hidden on the page"));
   return blockOf(walked);
 }
-/** The focus block a completed walk carries: its ending, its elements, and the names of what it met. */
-function blockOf(walked) {
-  const { state } = walked;
-  const trapIndex = trappedAt(walked);
-  return {
-    returned: walked.step === "returned",
-    trap: walked.step === "trap",
-    tabs: state.tabs,
-    first: state.first,
-    ...(trapIndex === undefined ? {} : { trapIndex }),
-    ...namedBy(walked),
-    ...(state.caretBlocked.length === 0 ? {} : { caretBlocked: state.caretBlocked }),
-    elements: state.elements,
-  };
-}
-
-const walksFocus = (cell) =>
-  cell.reducedMotion === false && (cell.theme === null || cell.theme === undefined);
 /** The focus block a render's cell carries: the walk runs for the plain cell only (no reduce, no theme). */
 const focusOf = async (page, cell) =>
   walksFocus(cell) ? { focus: await focusFacts(page, await sessionFor(page)) } : {};
