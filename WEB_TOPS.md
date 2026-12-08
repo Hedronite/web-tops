@@ -744,9 +744,15 @@ both. The load ends once the network has been quiet for 500 ms: a chunk requeste
 interaction, or after that quiet, is not counted.
 
 **axe.** The run is limited to the tags `wcag2a`, `wcag2aa`, `wcag21aa` and `wcag22aa`.
-`target-size` (impact `serious`, tag `wcag22aa`) is off by default, so the run enables it by id. A
-result axe lists under `incomplete` is one it could not decide: it is `not-evaluated`, counted in the
-report, and never `pass`.
+`target-size` (impact `serious`, tag `wcag22aa`) is off by default, so the run enables it by id. Each
+rule refuses exactly one law: `target-size` is W-44, the contrast rules (`color-contrast`,
+`color-contrast-enhanced`) are W-42 and are never read as W-22, the semantic rules — alt text, accessible
+names, tied labels and ARIA — are W-22, and every other rule axe runs is the catch-all W-21. The mapping
+covers every rule the axe-core catalogue `@axe-core/playwright` installs ships (pinned against its
+`getRules()`), and the
+best-practice review items axe does not run (`frame-tested`, `hidden-content`) are named as unmapped rather
+than dropped. A result axe lists under `incomplete` is one it could not decide: it is `not-evaluated`,
+counted in the report, and never `pass`.
 
 Project-specific budgets, such as polygon counts and texture sizes for 3D assets, are custom
 layers (§20).
