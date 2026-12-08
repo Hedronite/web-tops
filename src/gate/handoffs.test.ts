@@ -102,6 +102,19 @@ describe("G2c hand-offs: produces, consumes and a missing input (R29 N5)", () =>
     expect(report.passed).toBe(true);
   });
 
+  it("names an input whose producer never ran, without reading anything from it", async () => {
+    const box = fixture();
+    const consumer = fakeLayer({
+      id: "coverage",
+      gate: 3,
+      consumes: [{ artifact: "results", from: "tests" }],
+    });
+    const report = await box.run([consumer]);
+    expect(entryOf(report, "coverage")).toMatchObject({
+      verdict: "not-run",
+      reason: "input results missing: tests not-run",
+    });
+  });
   it("hands a later layer the path of the artifact an earlier layer wrote this run", async () => {
     const box = fixture();
     let seen: string | undefined;

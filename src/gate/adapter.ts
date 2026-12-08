@@ -324,7 +324,14 @@ function assignDefined<K extends keyof BudgetsSettings>(
   key: K,
   value: BudgetsSettings[K],
 ): void {
-  if (value !== undefined) out[key] = value;
+  if (value !== undefined) {
+    Object.defineProperty(out, key, {
+      value,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+  }
 }
 
 function budgetsSettings(config: WebTopsConfig): { readonly budgets?: BudgetsSettings } {

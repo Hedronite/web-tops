@@ -238,7 +238,12 @@ describe("the ESLint preset", () => {
   });
 
   it("sets the kit's own law rules, and no more, to error in every variant", async () => {
-    const kit = writtenRules(KIT_CONFIG);
+    const written_ = writtenRules(KIT_CONFIG);
+    // The repo's own config adds its typed own-key guard: a kit check, not a law, so not in the preset.
+    expect([...written_].filter((rule) => rule.startsWith("webtops/"))).toEqual([
+      "webtops/own-lookups",
+    ]);
+    const kit = new Set([...written_].filter((rule) => !rule.startsWith("webtops/")));
     expect(kit.size).toBeGreaterThanOrEqual(15);
     // The hooks rules belong to the react variant alone; the rest is the kit's own set.
     const written = [...writtenRules(PRESET_SOURCE)].filter(

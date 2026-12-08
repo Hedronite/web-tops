@@ -2,7 +2,16 @@ import eslintComments from "@eslint-community/eslint-plugin-eslint-comments";
 import js from "@eslint/js";
 import vitest from "@vitest/eslint-plugin";
 import { defineConfig } from "eslint/config";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import tseslint from "typescript-eslint";
+// The repo's own typed guard. A config copied out of the kit (an adopter's fixture, say) has no such
+// module and keeps the law rules alone; the repo always does, and the preset test pins the rule here.
+const guardPath = join(import.meta.dirname, "src/config/own-lookups.mjs");
+const ownLookups = existsSync(guardPath)
+  ? (await import(pathToFileURL(guardPath).href)).default
+  : undefined;
 
 // Every rule below is the reader behind a judged law (WEB_TOPS.md section 8.2) and stays at
 // "error". Presets are repeated here so the mapping survives a preset change.
@@ -104,6 +113,19 @@ export default defineConfig(
       },
     },
   },
+  ...(ownLookups === undefined
+    ? []
+    : [
+        {
+          // The kit's own typed guard: a computed key on a plain object must be pinned by its type, an
+          // array index, a Map, or read inside ownValue. Product code only; the tests and fixtures
+          // break rules on purpose.
+          files: ["src/**/*.ts", "packages/eslint-plugin-webtops/src/**/*.ts"],
+          ignores: ["**/*.test.ts", "**/test-support*.ts", "**/testkit.ts"],
+          plugins: { webtops: { rules: { "own-lookups": ownLookups } } },
+          rules: { "webtops/own-lookups": "error" },
+        },
+      ]),
   {
     // CommonJS config files, such as .dependency-cruiser.cjs.
     files: ["**/*.cjs"],
