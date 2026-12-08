@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { validateReport } from "../config/report.ts";
-import { runGateCli } from "./gate.ts";
+import { runGateCli, versionsOf } from "./gate.ts";
 import type { Io } from "./io.ts";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -139,5 +139,12 @@ describe("webtops gate, through runGateCli and G1's config", () => {
     });
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('unknown option "--nope"');
+  });
+});
+
+describe("the versions the gate is given", () => {
+  it("carries Bun only when a Bun version is present", () => {
+    expect(versionsOf(undefined)).toEqual({});
+    expect(versionsOf("1.4.4")).toEqual({ bun: "1.4.4" });
   });
 });
