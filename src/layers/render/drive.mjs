@@ -109,12 +109,16 @@ const CONTEXT_RECORDER = () => {
     "multiDrawElementsWEBGL",
   ];
   const wrapDraw = (context, name, node) => {
-    const call = context[name];
+    const call = name in context ? context[name] : undefined;
     if (typeof call !== "function") return;
-    context[name] = function counted(...args) {
-      draws.set(node, (draws.get(node) ?? 0) + 1);
-      return call.apply(this, args);
-    };
+    Object.defineProperty(context, name, {
+      value: function counted(...args) {
+        draws.set(node, (draws.get(node) ?? 0) + 1);
+        return call.apply(this, args);
+      },
+      writable: true,
+      configurable: true,
+    });
   };
   const unmasked = (context, info, name, fallback) =>
     (info === null ? null : context.getParameter(info[name])) ??
@@ -1624,7 +1628,8 @@ const backgroundTokenPart = (trace) =>
 const pairWithBackground = (culori, pair, traces) => {
   const back = backgroundOf(culori, pair.background);
   const lookup = pair.traceKey ?? pair.selector;
-  const trace = traces[traceKeyOf(pair.kind, lookup)] ?? {};
+  const traceKey = traceKeyOf(pair.kind, lookup);
+  const trace = (Object.hasOwn(traces, traceKey) ? traces[traceKey] : undefined) ?? {};
   const tokens = { ...tokenPart(trace), ...backgroundTokenPart(trace) };
   return {
     selector: pair.selector,
