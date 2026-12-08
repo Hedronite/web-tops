@@ -166,6 +166,19 @@ describe.skipIf(insideStryker)("W-45 walks into same-origin frames", () => {
     expect(judged(block).verdict).toBe("refuse");
     expect(judged(block).findings).toContain("iframe#outer >> iframe#inner >> button#b");
   }, 240_000);
+  it("walks a closed shadow root inside a same-origin frame, and passes its ringed control", async () => {
+    // Both features on one chain: the frame is followed, then the closed root inside it.
+    const inner =
+      "<style>input:focus-visible { outline: 3px solid #000 }</style>" +
+      '<div id="h"></div>' +
+      script(
+        'const root = document.getElementById("h").attachShadow({ mode: "closed" }); root.innerHTML = \'<input id="f">\'; root.getElementById("f").focus();',
+      );
+    const served = await serve();
+    const block = await walk(served, "frame-closed", page(frame("f", inner)));
+    expect(judged(block).verdict).toBe("pass");
+    expect(selectors(block)).toEqual(["iframe#f >> div#h >> input#f"]);
+  }, 240_000);
   it("leaves a cross-origin frame unread and names it", async () => {
     const served = await serve();
     served.otherPages.set("/cross", page('<button id="c">c</button>'));

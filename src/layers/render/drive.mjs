@@ -292,10 +292,24 @@ const colorScheme = (theme) =>
  * finding points at, and an identity index so two elements that print the same path are never confused.
  */
 const FOCUS_HELPERS = () => {
-  const nested = (node) => {
-    if (node === null || node === undefined) return null;
-    return node.shadowRoot == null ? null : node.shadowRoot.activeElement;
+  /**
+   * Every shadow root the page attaches, closed or open, by its host. The native call stays in this closure, and the
+   * page's `host.shadowRoot` stays null for a closed root: the map is the only way in.
+   */
+  const kept = new WeakMap();
+  const attached = new Set();
+  const attach = globalThis.Element.prototype.attachShadow;
+  globalThis.Element.prototype.attachShadow = function keptAttached(init) {
+    const root = attach.call(this, init);
+    kept.set(this, root);
+    attached.add(root);
+    return root;
   };
+  /** A node's root: the one kept from attachShadow, else the one the page can still see. */
+  const shadowOf = (node) => kept.get(node) ?? node.shadowRoot;
+  const absent = (node) => node === null || node === undefined;
+  /** A host's focused node inside its root, from inside a closed one too. */
+  const nested = (node) => (absent(node) ? null : (shadowOf(node)?.activeElement ?? null));
   const deepest = (element) => {
     let node = element;
     let inner = nested(node);
@@ -367,7 +381,15 @@ const FOCUS_HELPERS = () => {
     if (node !== null && node !== document.body) return { kind: "element", node };
     return document.hasFocus() ? { kind: "body" } : { kind: "none" };
   }
-  globalThis.__wt = { deepest, name, index, isFrame, spot, held: null };
+  globalThis.__wt = {
+    deepest,
+    name,
+    index,
+    isFrame,
+    spot,
+    held: null,
+    roots: () => [...attached],
+  };
 };
 /**
  * Whether the focused element carries a closed shadow root, read with a read-only CDP call: the DOM is described, never
@@ -577,19 +599,41 @@ const adoptCaretSheet = (context) =>
     // The caret as the page has it before the sheet hides it. A page that later hides a visible caret with a
     // caret-color transition starts none under the sheet, so the read here is what the page would have shown.
     globalThis.__webtopsActivity?.caret();
-    const known = globalThis.__wtCaret;
-    const sheet = known === undefined ? new globalThis.CSSStyleSheet() : known.sheet;
-    sheet.replaceSync(rule);
-    const roots = [document];
-    const walk = (root) => {
-      for (const one of root.querySelectorAll("*")) {
-        if (one.shadowRoot === null) continue;
-        roots.push(one.shadowRoot);
-        walk(one.shadowRoot);
-      }
+    /**
+     * Every root the sheet goes into: the document, the roots the recorder watched (reduced cells), the roots the focus
+     * helpers kept (every cell, closed ones included), and any open root nested inside any of them.
+     */
+    const recorderRoots = () => {
+      const state = globalThis.__webtopsActivity;
+      return state === undefined ? [] : [...state.roots];
     };
-    walk(document);
-    const kept = known ?? { sheet, before: new Map() };
+    const helperRoots = () => globalThis.__wt?.roots?.() ?? [];
+    const knownRoots = () => [document, ...recorderRoots(), ...helperRoots()];
+    const rootsNow = () => {
+      const known = knownRoots();
+      const open = [];
+      const take = (one) => {
+        if (one === null || open.includes(one)) return;
+        open.push(one);
+      };
+      const walk = (root) => {
+        for (const one of root.querySelectorAll("*")) {
+          take(one.shadowRoot);
+          if (one.shadowRoot !== null) walk(one.shadowRoot);
+        }
+      };
+      for (const root of new Set(known)) walk(root);
+      return [...new Set([...known, ...open])];
+    };
+    const keeper = () => {
+      const known = globalThis.__wtCaret;
+      if (known !== undefined) return known;
+      return { sheet: new globalThis.CSSStyleSheet(), before: new Map() };
+    };
+    const kept = keeper();
+    const sheet = kept.sheet;
+    sheet.replaceSync(rule);
+    const roots = rootsNow();
     globalThis.__wtCaret = kept;
     const remember = (root) => {
       if (!kept.before.has(root)) kept.before.set(root, [...root.adoptedStyleSheets]);
@@ -2064,15 +2108,12 @@ const TRAILING_STEPS = 4;
 const changedSteps = (boxes) =>
   [...new Set(boxes.map((one) => one.last))].sort((one, other) => one - other);
 /**
- * Ruling B, tightened: a change settles only when nothing runs at the end, it started with the window and never
- * stopped and restarted, and it went quiet for the trailing four steps. A gap, a late start or a running animation
- * refuses, at every phase.
+ * Ruling B, tightened to one change: a region settles only when it changed in one step, nothing runs at the end, that
+ * one change was first seen in the first step, and it went quiet for the trailing four steps. A second change, an
+ * intro that paints several pictures early, a gap, a late start or a running animation refuses, at every phase.
  */
 const settlesEarly = (steps, runningAtEnd, total) =>
-  !runningAtEnd &&
-  steps[0] <= 1 &&
-  steps.every((step, at) => at === 0 || step - steps[at - 1] === 1) &&
-  steps.at(-1) < total - TRAILING_STEPS;
+  !runningAtEnd && steps.length === 1 && steps[0] <= 1 && steps[0] < total - TRAILING_STEPS;
 /**
  * W-42's trace, last in a render so its sentinels never reach the motion window or the focus walk. A reduced
  * motion cell is read by the motion window alone; the trace belongs to the theme cells.

@@ -47,8 +47,12 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
     expect(paragraph).toContain("exact pixels it saw");
     expect(paragraph).toContain("read by its own kind");
     expect(paragraph).toContain("explanation only");
-    expect(paragraph).toContain("never stopped and restarted");
-    expect(paragraph).toContain("quiet for the last four steps");
+    expect(paragraph).toContain("a page region settles early on one change only");
+    expect(paragraph).toContain(
+      "a final picture first seen at the first step, and nothing changed in the last four steps",
+    );
+    expect(paragraph).toContain("that paints several pictures early refuses");
+    expect(paragraph).toContain("for under 200 ms between two samples");
   });
   it("lets a canvas change once, early, and says what a late first paint has", () => {
     const paragraph = motionParagraph();
@@ -104,6 +108,14 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
     expect(text).toContain("offset by each enclosing frame element's content origin");
     expect(text).toContain("A frame whose content is another origin is not walked");
     expect(text).toContain("The Tab cap counts across the whole walk, parent and frames alike");
+  });
+  it("keeps a closed root the page attaches, and names the declared one as a limit", () => {
+    const text = section7();
+    expect(text).toContain("the init script keeps every root the page attaches");
+    expect(text).toContain("`host.shadowRoot` stays null");
+    expect(text).toContain('<template shadowrootmode="closed">');
+    expect(text).toContain("bypasses `attachShadow`");
+    expect(text).toContain("fails closed through the refocus check");
   });
   it("names the allowlist as the one door essential motion passes through, with its reason as the ack", () => {
     const paragraph = motionParagraph();

@@ -73,7 +73,7 @@ const SHADOW_PAIR =
   '<!doctype html><html><head><style>button { outline: 3px solid #000; }</style></head><body><div id="host"></div><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "open" }); for (const id of ["s1", "s2"]) { const one = document.createElement("button"); one.id = id; one.textContent = id; root.append(one); }</script></body></html>';
 /** QA's closed shadow root: a host whose root holds an iframe, then a ringless o2 behind it. */
 const CLOSED_FRAMED =
-  '<!doctype html><html><head><style>#o2 { outline: none; }</style></head><body><div id="host"></div><button id="o2">two</button><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "closed" }); const frame = document.createElement("iframe"); frame.id = "f"; frame.srcdoc = "<button style=\'outline: 3px solid #000\'>inside</button>"; root.append(frame);</script></body></html>';
+  '<!doctype html><html><head><style>#o2 { outline: none; }</style></head><body><div id="host"></div><button id="o2">two</button><script>const host = document.getElementById("host"); const root = host.attachShadow({ mode: "closed" }); const frame = document.createElement("iframe"); frame.id = "f"; frame.srcdoc = "<style>button:focus-visible { outline: 3px solid #000 }</style><button>inside</button>"; root.append(frame);</script></body></html>';
 /** A page whose frames are never reached: a hidden one and a tabindex=-1 one, beside two ringed links. */
 const UNREACHED_FRAMES =
   '<!doctype html><html><head><style>a:focus { outline: 3px solid #000; } iframe { width: 10px; height: 10px; }</style></head><body><a id="one" href="#one">one</a><iframe hidden srcdoc="<button>hidden</button>"></iframe><iframe tabindex="-1" srcdoc="<button>sidelined</button>"></iframe><a id="two" href="#two">two</a></body></html>';
@@ -279,6 +279,7 @@ const NO_MOTION: MotionFacts = {
   runningAtEnd: false,
   unmatchedAllow: [],
   media: [],
+  activity: [],
 };
 /** The motion blocks the rig wrote, read through the guard so a mistyped block fails here first. */
 /** One verdict per motion block, each judged on its own cell. */
@@ -863,23 +864,27 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     ]);
     expect(both.trap).toBe(false);
   }, 240_000);
-  it("is not-evaluated when a closed shadow root hides a frame: focus never comes back, and the host is named", async () => {
+  it("walks a frame inside a closed shadow root, and judges the control in its document", async () => {
     const run = await drive([
       { route: "/closed-framed", width: 640, height: 480, reducedMotion: false },
     ]);
     expect(run.code, run.stderr).toBe(0);
     const block = at(walkedBlocks(run), 0);
-    expect(block.returned).toBe(false);
+    expect(block.returned).toBe(true);
+    // The kept root leads to the frame, and the frame is entered: the ringed button inside it is measured.
+    expect(block.elements.map((one) => one.selector)).toContain(
+      "div#host >> iframe#f >> body:nth-of-type(1) > button:nth-of-type(1)",
+    );
     const judged = judgeFocus({
       version: 1,
       cells: [{ route: "/", width: 640, status: 200, agreed: true, focus: block }],
     });
-    expect(judged.verdict).toBe("not-evaluated");
-    const reason = judged.verdict === "not-evaluated" ? judged.reason : "";
-    // Focus went inside a root the walk cannot read, and the host it sat on is named either way.
-    expect(reason).toMatch(
-      /(refocus did not return to|focus is inside a closed shadow root of) div#host/u,
-    );
+    // The ringless o2 after the host is still refused; the frame's own control is not.
+    expect(judged.verdict).toBe("refuse");
+    const said =
+      judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
+    expect(said).toContain("button#o2");
+    expect(said).not.toContain("iframe#f");
   }, 120_000);
   it("walks normally past frames no Tab reaches: a hidden one and a tabindex=-1 one", async () => {
     const run = await drive([
@@ -1097,13 +1102,16 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     expect(said).toContain("pre#code");
     expect(said).not.toContain("div#box");
   }, 120_000);
-  it("sees a closed root nested inside an open one, where activeElement names the open host", async () => {
+  it("walks through an open root into the closed root it hosts, to the field inside", async () => {
     const run = await drive([
       { route: "/closed-in-open", width: 640, height: 480, reducedMotion: false },
     ]);
     expect(run.code, run.stderr).toBe(0);
     const cell = reportOf(run).cells[0];
-    expect(cell?.focus?.closedShadow).toBe("div#outer >> x-f#field");
+    if (cell === undefined) throw new Error("the rig wrote no cell");
+    expect(cell.focus?.closedShadow).toBeUndefined();
+    expect(cell.focus?.first).toBe("div#outer >> x-f#field >> input#inner");
+    expect(judgeFocus({ version: 1, cells: [cell] }).verdict).toBe("pass");
   }, 120_000);
   it("judges a scroller reached at a negative tabindex by its ring, instead of ending the walk", async () => {
     const run = await drive([
@@ -1127,12 +1135,13 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
     ]);
     expect(run.code, run.stderr).toBe(0);
     const cells = reportOf(run).cells;
-    expect(cells.map((cell) => cell.focus?.closedShadow)).toEqual(["div#field", "my-field#field"]);
-    const judged = judgeFocus({ version: 1, cells });
-    expect(judged.verdict).toBe("not-evaluated");
-    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
-      "focus is inside a closed shadow root of",
-    );
+    // The kept root names the field inside it: no closed-root marker, and each input judged on its own ring.
+    expect(cells.map((cell) => cell.focus?.closedShadow)).toEqual([undefined, undefined]);
+    expect(cells.map((cell) => cell.focus?.first)).toEqual([
+      "div#field >> input#inner",
+      "my-field#field >> input#inner",
+    ]);
+    expect(judgeFocus({ version: 1, cells }).verdict).toBe("pass");
   }, 120_000);
   it("calls script focus outside the tab order what it is", async () => {
     const run = await drive([
@@ -1209,19 +1218,16 @@ describe.skipIf(insideStryker)("G1 the render driver", () => {
       judged.verdict === "refuse" ? judged.findings.map((one) => one.message).join("\n") : "";
     expect(said).toContain("input#t");
   }, 120_000);
-  it("is not-evaluated when focus sits inside a closed root it cannot read", async () => {
+  it("reads a field inside a closed root on a host no Tab reaches, and judges its ring", async () => {
     const run = await drive([
       { route: "/closed-host", width: 640, height: 480, reducedMotion: false },
     ]);
     expect(run.code, run.stderr).toBe(0);
     const cell = reportOf(run).cells[0];
     if (cell === undefined) throw new Error("the rig wrote no cell");
-    expect(cell.focus?.closedShadow).toBeDefined();
-    const judged = judgeFocus({ version: 1, cells: [cell] });
-    expect(judged.verdict).toBe("not-evaluated");
-    expect(judged.verdict === "not-evaluated" ? judged.reason : "").toContain(
-      "focus is inside a closed shadow root of",
-    );
+    expect(cell.focus?.closedShadow).toBeUndefined();
+    expect(cell.focus?.first).toBe("div#host >> input:nth-of-type(1)");
+    expect(judgeFocus({ version: 1, cells: [cell] }).verdict).toBe("pass");
   }, 120_000);
   it("changes nothing the page can see: a watch over the walked zone records no mutation", async () => {
     const run = await drive([
