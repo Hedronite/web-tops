@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### motion_allow selectors are checked by the browser before anything renders
+- Each `layers.rendered.motion_allow` selector is checked once, in Chromium, before any motion window opens. A
+  selector the engine refuses is a config error (`webtops gate` exits 2), naming the entry and the engine's own
+  message; it is not a `not-evaluated` cell. Valid selectors, and valid ones that match nothing, behave as before,
+  with an unmatched entry still reported as a note. No CSS parser is added: the check is the browser's own
+  `querySelector` (section 7).
 ### W-43 settles a page region on one change only
 - A page region settles early only when it changed once: one transition from its first sampled picture to a final
   picture first seen at the first step that then holds for every later step, with nothing running at the end and no

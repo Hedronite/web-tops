@@ -51,6 +51,7 @@ interface HarnessOptions {
   readonly config: LoadedConfig;
   readonly env: Record<string, string | undefined>;
   readonly versions: { bun?: string; node?: string };
+  readonly motionAllowProblems?: GateDeps["motionAllowProblems"];
 }
 
 function harness(options: Partial<HarnessOptions> = {}): Harness {
@@ -72,6 +73,9 @@ function harness(options: Partial<HarnessOptions> = {}): Harness {
     versions: full.versions,
     loadConfig: () => Promise.resolve(full.config),
     layers: full.layers,
+    ...(full.motionAllowProblems === undefined
+      ? {}
+      : { motionAllowProblems: full.motionAllowProblems }),
     now: () => 1000,
   };
   return {
@@ -97,6 +101,28 @@ describe("G2c cli: --dry-run under CI=true exits 4; every §12 exit code", () =>
     expect(h.io.stdout()).toContain("gate failed");
   });
 
+  it("exits 2 and runs no layer when Chromium refuses a motion_allow selector", async () => {
+    const calls: string[] = [];
+    const message =
+      'layers.rendered.motion_allow[0].selector: ".bad(" is not a CSS selector (SyntaxError)';
+    const h = harness({
+      layers: () => fakeBuiltins(calls),
+      config: {
+        ok: true,
+        config: cfg({
+          rendered: {
+            reducedMotion: true,
+            motionAllow: [{ selector: ".bad(", reason: "a spinner must turn" }],
+            exempt: [],
+          },
+        }),
+      },
+      motionAllowProblems: () => Promise.resolve([message]),
+    });
+    expect(await h.go([])).toBe(2);
+    expect(h.io.stderr()).toContain(message);
+    expect(calls).toEqual([]);
+  });
   it("exits 2 for an invalid config and prints the JSON-pointer paths on stderr", async () => {
     const h = harness({ config: { ok: false, errors: ["/gates/crap/cap: must be >= 1"] } });
     expect(await h.go([])).toBe(2);

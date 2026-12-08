@@ -1,6 +1,7 @@
 import { gateCommand } from "../gate/command.ts";
 import { realExec } from "../gate/exec.ts";
 import { loadGateConfig } from "../gate/load.ts";
+import { motionAllowProblems } from "../layers/render/motion-allow.ts";
 import { buildRegistry } from "../gate/registry.ts";
 import type { Io } from "./io.ts";
 
@@ -16,6 +17,7 @@ export function runGateCli(argv: readonly string[], io: Io): Promise<number> {
     versions: bunVersion === undefined ? {} : { bun: bunVersion },
     loadConfig: loadGateConfig,
     layers: buildRegistry,
+    motionAllowProblems,
     now: Date.now,
   });
 }

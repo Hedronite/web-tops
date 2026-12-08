@@ -100,6 +100,8 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
     const paragraph = motionParagraph();
     expect(paragraph).toContain("layers.rendered.motion_allow");
     expect(paragraph).toContain("a selector and the reason together");
+    expect(paragraph).toContain("checked once by the browser engine before any window opens");
+    expect(paragraph).toContain("is a config error (exit 2)");
     expect(paragraph).toContain("acknowledgement");
   });
 });
