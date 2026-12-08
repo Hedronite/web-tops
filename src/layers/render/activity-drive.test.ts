@@ -101,24 +101,25 @@ const ticking = (head: string, extra = ""): string =>
   );
 
 /**
- * Runs `code` at the window's third reading of activity: 1 is `adoptCaretSheet`, 2 is `WATCH_SHEETS`, and 3 is
- * sample 0's `READ_ACTIVITY`, which is strictly after sample 0's screenshot. Reading 4 is sample 1's. The code
- * sees `box`, the live `reads` count, and `atRead()`.
+ * Runs `code` at the window's first sample: `state.counts` is read once per sample by `READ_ACTIVITY`, strictly after
+ * that sample's screenshot, and by nothing else, so no other read of activity can move it. The code sees `box`, the
+ * live `samples` count, and `atSample()`.
  */
 const onWindow = (code: string): string =>
   script(`(() => {
   const state = globalThis.__webtopsActivity;
-  let reads = 0;
-  Object.defineProperty(globalThis, "__webtopsActivity", {
+  const counts = state.counts;
+  let samples = 0;
+  Object.defineProperty(state, "counts", {
     configurable: true,
     get() {
-      reads += 1;
-      if (reads === 3) {
+      samples += 1;
+      if (samples === 1) {
         const box = document.getElementById("box");
-        const atRead = () => reads;
+        const atSample = () => samples;
         ${code}
       }
-      return state;
+      return counts;
     },
   });
 })();`);
@@ -136,7 +137,7 @@ ${durationMs <= 300 ? "setTimeout(start, 80);" : "start();"}`,
 const rafIntro = page(
   BOX +
     onWindow(
-      "let f = 0; let afterSample1 = 0; const end = performance.now() + 300; const loop = () => { if (atRead() >= 4) afterSample1 += 1; if (performance.now() >= end && afterSample1 >= 2) return; f += 1; box.style.width = `${Math.min(400, 80 + f * 4)}px`; requestAnimationFrame(loop); }; loop();",
+      "let f = 0; let afterSample1 = 0; const end = performance.now() + 300; const loop = () => { if (atSample() >= 2) afterSample1 += 1; if (performance.now() >= end && afterSample1 >= 2) return; f += 1; box.style.width = `${Math.min(400, 80 + f * 4)}px`; requestAnimationFrame(loop); }; loop();",
     ),
 );
 /** One change, when the window opens, that then holds: a region's one settled change. */

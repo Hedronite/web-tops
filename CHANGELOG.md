@@ -7,6 +7,25 @@ All notable changes to this project are listed here. The protocol version and th
 - Every profile now writes `gates.crap` and `laws` enabled instead of switching them off with a "not turned on yet"
   reason. A new project's config therefore judges CRAP and the law table on its first gate run, the same as the kit
   judges itself; the floors (`gates.crap.cap`) are unchanged per class, and the goldens are regenerated.
+### Each axe rule refuses exactly one law
+- W-21 no longer reads every axe rule: a contrast failure (`color-contrast`, `color-contrast-enhanced`) refuses
+  W-42 and never W-22, `target-size` refuses W-44, the semantic rules (alt text, accessible names, tied labels and
+  ARIA) refuse W-22, and every other rule axe runs is W-21. A failure names the rule in every finding.
+- The mapping is exhaustive over the installed axe-core catalogue and pinned against its `getRules()`: a new rule
+  axe ships lands on W-21 instead of being dropped, the two best-practice review items the WCAG tags never run
+  (`frame-tested`, `hidden-content`) are named as unmapped. The catalogue is read from the `axe-core` that
+  `@axe-core/playwright` already installs, so no dependency is added (`WEB_TOPS.md` section 7).
+
+### W-45 walks into same-origin frames
+- The keyboard walk follows a same-origin `iframe`, `frame`, `object` or `embed` into its document, nested
+  frames included, and measures the controls inside it. A ring missing there refuses W-45, naming the frame
+  chain and the control (`iframe#outer >> iframe#inner >> button#b`); a ringed control passes. The region
+  measured inside a frame is offset by each enclosing frame's content origin, so the ring is read where it is
+  painted, and the 200-Tab cap counts across the whole walk.
+- A frame whose content is another origin stays `not-evaluated` and is named: the page cannot read it, and a
+  ring on the frame element says nothing about the document inside (`WEB_TOPS.md` section 7).
+
+
 ### W-43 settles a page region on one change only
 - A page region settles early only when it changed once: one transition from its first sampled picture to a final
   picture first seen at the first step that then holds for every later step, with nothing running at the end and no
@@ -15,6 +34,15 @@ All notable changes to this project are listed here. The protocol version and th
   first step still passes, and so does a still page (`WEB_TOPS.md` section 7).
 - A named limit is documented: a focus move or a caret shown for under 200 ms between two samples, gone before the
   trailing four steps, is not seen, because the window samples at 173 to 229 ms.
+
+### W-43 reads a field inside a closed shadow root
+- The init script keeps every shadow root the page attaches, closed or open, in a closure the page never sees:
+  `host.shadowRoot` stays null, and the focus walk, the caret read and the rig's caret sheet reach inside a closed
+  root exactly as they reach inside an open one. A focused field inside a closed root that shows its caret is
+  `not-evaluated` with "caret blinks", one whose caret is transparent passes, and a host with nothing focused inside
+  passes (`WEB_TOPS.md` section 7).
+- A named limit is documented: a closed shadow root declared in the markup with `<template
+  shadowrootmode="closed">` bypasses `attachShadow`, so the walk sees only the host and fails closed.
 ### Mutation runs on Ubuntu alone, and joined tests serve one layer
 - The kit's own CI judges mutation on 6 Ubuntu shards and runs 2 macOS test shards with `--only tests`, with no second Stryker run on macOS, so a full gate finishes in a fraction of the wall clock. Both required joins keep `if: ${{ always() }}` and fail closed when any shard failed or was cancelled: `gate (ubuntu-latest)` joins mutation and tests, and `gate (macos-latest)` joins the macOS test partials for coverage and CRAP, then judges the laws.
 - `--join-tests <dir>` is accepted beside `--only <layer>` without `--join`; a lone `--join-tests` and `--join-tests` with `--shard` stay refused. The tests layer takes the joined path whenever a joined tests directory is given, and the write root is cleared only for the directory the run joins.

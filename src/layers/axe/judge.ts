@@ -21,9 +21,12 @@ export function findingOf(
   return {
     tool: "webtops",
     rule: `axe:${entry.rule}`,
-    law: entry.law,
     verdict,
-    message: `axe ${entry.rule} at ${entry.selector}`,
+    message:
+      entry.law === undefined
+        ? `axe ${entry.rule} at ${entry.selector} (no law maps this rule)`
+        : `axe ${entry.rule} at ${entry.selector}`,
+    ...(entry.law === undefined ? {} : { law: entry.law }),
     ...(entry.file === undefined
       ? {}
       : { file: relativeTo(context.cwd, join(distDir, entry.file)) }),
