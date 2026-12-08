@@ -1,9 +1,14 @@
 import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isRecord } from "../hygiene/tooling.ts";
+const KIT = resolve(import.meta.dirname, "../../..");
 import { axeRulesFor, lawOfAxeRule, UNMAPPED_AXE_RULES } from "./scope.ts";
 /** axe's own catalogue, loaded from the package the layer runs, not from a copy of its list. */
-const loaded: unknown = createRequire(import.meta.url)("axe-core");
+/** axe-core is the package @axe-core/playwright already installs: the catalogue is read through its own require. */
+const loaded: unknown = createRequire(
+  join(KIT, "node_modules", "@axe-core", "playwright", "package.json"),
+)("axe-core");
 const getRules = (): unknown => {
   if (!isRecord(loaded)) throw new Error("axe-core did not load");
   const get = loaded["getRules"];

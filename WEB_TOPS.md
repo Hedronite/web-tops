@@ -748,7 +748,8 @@ interaction, or after that quiet, is not counted.
 rule refuses exactly one law: `target-size` is W-44, the contrast rules (`color-contrast`,
 `color-contrast-enhanced`) are W-42 and are never read as W-22, the semantic rules — alt text, accessible
 names, tied labels and ARIA — are W-22, and every other rule axe runs is the catch-all W-21. The mapping
-covers every rule the installed axe-core catalogue ships (pinned against its `getRules()`), and the
+covers every rule the axe-core catalogue `@axe-core/playwright` installs ships (pinned against its
+`getRules()`), and the
 best-practice review items axe does not run (`frame-tested`, `hidden-content`) are named as unmapped rather
 than dropped. A result axe lists under `incomplete` is one it could not decide: it is `not-evaluated`,
 counted in the report, and never `pass`.

@@ -28,7 +28,6 @@
         "@types/pngjs": "6.0.5",
         "@vitest/coverage-v8": "5.1.0",
         "@vitest/eslint-plugin": "1.6.28",
-        "axe-core": "4.14.1",
         "dependency-cruiser": "18.8.0",
         "eslint": "10.15.0",
         "eslint-plugin-astro": "3.2.1",
