@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/validate.ts";
 import type { ClassName } from "../config/profiles.ts";
@@ -5,7 +6,7 @@ import type { WebTopsConfig } from "../config/types.ts";
 import { budgetEntriesOf, compareBudgetSettings, effectiveCapBytes } from "./budgets.ts";
 import { settingsOf } from "./settings.ts";
 
-const HEAD = 'protocol: "0.3.0"\nversion: "1"\npackage: fixture\n';
+const HEAD = 'protocol: "' + PROTOCOL + '"\nversion: "1"\npackage: fixture\n';
 
 function config(extra = "", className: ClassName): WebTopsConfig {
   const read = parseConfig(`${HEAD}class: ${className}\n${extra}`);
