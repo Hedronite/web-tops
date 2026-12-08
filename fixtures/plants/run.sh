@@ -16,8 +16,9 @@ plant() {
     w20-invalid-html) echo "astro-site|W-20|html-validate:element-permitted-content" ;;
     broken-link) echo "astro-site||links" ;; # section 8.2 has no law for links: the layer's rule alone is red
     w29-page-script) echo "astro-site|W-29|W-29" ;;
-    # W-22 reads axe on built pages too (section 8.2), so it is refused beside W-21.
-    a11y-contrast-target) echo "web-app|W-21 W-22 W-42 W-44|axe:target-size" ;;
+    # Each axe rule refuses one law (section 7): contrast refuses W-42, target-size refuses W-44, and neither
+    # refuses W-21 or W-22.
+    a11y-contrast-target) echo "web-app|W-42 W-44|axe:target-size" ;;
     # The M5 plants: each is a defect the render rig sees, so the law is refused beside the reader's own rule.
     w42-contrast) echo "astro-site|W-42|contrast|refuse" ;;
     w43-motion) echo "astro-site|W-43|motion|refuse" ;;
