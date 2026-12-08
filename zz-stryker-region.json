@@ -1,0 +1,12 @@
+{
+  "testRunner": "vitest",
+  "vitest": { "configFile": "/Users/abdul-qadir/tmp/wt-rw-fullstack-rw3/zz-vitest-modules.config.ts" },
+  "checkers": ["typescript"],
+  "tsconfigFile": "/Users/abdul-qadir/tmp/wt-rw-fullstack-rw3/tsconfig.json",
+  "coverageAnalysis": "perTest",
+  "concurrency": 4,
+  "mutate": ["src/layers/render/region.ts"],
+  "reporters": ["clear-text"],
+  "tempDirName": ".stryker-region",
+  "cleanTempDir": true
+}

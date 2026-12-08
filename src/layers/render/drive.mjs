@@ -25,6 +25,25 @@ import {
   whereOf,
 } from "./walk.ts";
 import {
+  attributeCluster,
+  changedBoxes,
+  changedPixels,
+  cropOf,
+  scaleOf,
+  viewportClip,
+} from "./region.ts";
+import {
+  cappedFact,
+  changedSteps,
+  drawnAndColoured,
+  judgedChange,
+  offscreenByKind,
+  ownRises,
+  settlesEarly,
+  stepsOf,
+} from "./motion.ts";
+import { agreedFacts, disagreement, nextStable, ready, singlesOf, statusOf } from "./settle.ts";
+import {
   ACTIVITY_RECORDER,
   MOTION_STEPS,
   READ_ACTIVITY,
@@ -164,13 +183,6 @@ const RAF_COUNTER = () => {
   };
 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-/** The facts two renders must share, with the label a finding gives them. */
-const SHARED = [
-  ["hash", "layout"],
-  ["elements", "elements"],
-  ["scrollWidth", "scrollWidth"],
-  ["scrollHeight", "scrollHeight"],
-];
 
 /** The layout signature of the page, and whether its fonts are loaded. */
 const snapshot = async (page) => ({
@@ -217,15 +229,6 @@ function track(page) {
   return state;
 }
 
-const sameLayout = (left, right) =>
-  SHARED.every(([key]) => Reflect.get(left, key) === Reflect.get(right, key));
-/** How many samples in a row the layout has held: 0 when it moved, else one more than before. */
-const nextStable = (previous, sample, stable) =>
-  previous !== null && sameLayout(previous, sample) ? stable + 1 : 0;
-const quiet = (state) => state.inFlight === 0 && Date.now() - state.last >= SETTLE.quietMs;
-const ready = (sample, stable, state) =>
-  sample.fonts === "loaded" && quiet(state) && stable >= SETTLE.stableSamples;
-
 /** Samples the page until it settles, or reports what was there when the time ran out. */
 
 /** After the page settles, put the matrix theme back when a SPA overwrote it from storage. */
@@ -258,7 +261,8 @@ async function settleTo(page, started) {
   while (Date.now() - started < SETTLE.timeoutMs) {
     const sample = await snapshot(page);
     stable = nextStable(previous, sample, stable);
-    if (ready(sample, stable, state)) return { sample, settled: true, inFlight: state.inFlight };
+    if (ready(sample, stable, state, SETTLE))
+      return { sample, settled: true, inFlight: state.inFlight };
     previous = sample;
     await sleep(SETTLE.sampleMs);
   }
@@ -704,8 +708,6 @@ async function sessionFor(page) {
     return undefined;
   }
 }
-/** The status the server answered with, or 0 when the load failed outright. */
-const statusOf = (response) => (response === null ? 0 : response.status());
 
 /** One render of one cell: a fresh context, the window and media state, the theme, and the settle rule. */
 /** The animations still running, each with the element it runs on and any acknowledgement it carries. */
@@ -829,30 +831,6 @@ const adapterOf = async (page, index) => {
     return { vendor: info.vendor, architecture: info.architecture, description: info.description };
   });
 };
-const sameSize = (before, after) => before.width === after.width && before.height === after.height;
-const differsAt = (a, b, index) =>
-  a[index] !== b[index] || a[index + 1] !== b[index + 1] || a[index + 2] !== b[index + 2];
-/** How many RGBA values differ between two frames of the same size; 0 is a still region. */
-function changedPixels(before, after) {
-  if (!sameSize(before, after)) return Number.MAX_SAFE_INTEGER;
-  let changed = 0;
-  const a = before.data;
-  const b = after.data;
-  for (let index = 0; index < a.length; index += 4) changed += differsAt(a, b, index) ? 1 : 0;
-  return changed;
-}
-/** The RGBA word at a byte index, as a number: a crop is a plain array, so no Buffer method is assumed. */
-const colourAt = (data, index) =>
-  ((data[index] << 24) | (data[index + 1] << 16) | (data[index + 2] << 8) | data[index + 3]) >>> 0;
-/** Distinct colours, capped: one colour is a clear frame, and a clear frame was never painted. */
-function paintedFrame(frame) {
-  const colours = new Set();
-  for (let index = 0; index < frame.data.length; index += 4) {
-    colours.add(colourAt(frame.data, index));
-    if (colours.size > 1) return true;
-  }
-  return false;
-}
 /** A 2d canvas is painted when its pixels differ from a blank canvas of its size; null asks for the screenshot. */
 const paintedByPixels = (page, index) =>
   page.evaluate((at) => {
@@ -880,26 +858,6 @@ async function mediaFact(page, element, samples, { states, opening }) {
     ),
   };
 }
-/** The part of a box the viewport shows, or undefined when the element is entirely off screen. */
-function viewportClip(box, frame) {
-  if (frame === undefined) return undefined;
-  const left = Math.max(0, Math.ceil(box.x));
-  const top = Math.max(0, Math.ceil(box.y));
-  const right = Math.min(frame.width, Math.floor(box.x + box.width));
-  const bottom = Math.min(frame.height, Math.floor(box.y + box.height));
-  return right - left < 1 || bottom - top < 1
-    ? undefined
-    : { x: left, y: top, width: right - left, height: bottom - top };
-}
-/** A viewport frame cropped to a clip, so media is compared without another screenshot. */
-function cropOf(frame, clip) {
-  const data = new Uint8Array(clip.width * clip.height * 4);
-  for (let row = 0; row < clip.height; row += 1) {
-    const from = ((clip.y + row) * frame.width + clip.x) * 4;
-    data.set(frame.data.subarray(from, from + clip.width * 4), row * clip.width * 4);
-  }
-  return { width: clip.width, height: clip.height, data };
-}
 /** The backend at the end of the window, so a canvas created late is not read as none. */
 const backendNow = (page, element) =>
   page.evaluate((at) => {
@@ -925,11 +883,6 @@ async function paintedOf(page, element, frames) {
   if (pixels !== null) return pixels;
   return drawnAndColoured(frames, await drawCountOf(page, element));
 }
-/** A frame counts as painted when it holds more than one colour, and a webgl canvas only after it drew. */
-const drawnAndColoured = (frames, draws) => {
-  const coloured = frames.some((frame) => paintedFrame(frame));
-  return draws === null ? coloured : draws > 0 && coloured;
-};
 /** How many draw calls the page's own context made on this element, or null when it is not a webgl canvas. */
 const drawCountOf = (page, element) =>
   page.evaluate((at) => {
@@ -943,68 +896,6 @@ async function offscreenFact(page, element, states) {
   const series = states.map((one) => one[element.index]).filter((one) => one !== undefined);
   return offscreenByKind(element, backend, adapter, series);
 }
-/** A video passes unless it plays or its clock steps; a canvas is read by its pixels or its draw count. */
-function offscreenByKind(element, backend, adapter, series) {
-  const base = {
-    selector: element.selector,
-    kind: element.kind,
-    backend,
-    adapter,
-    allow: element.allow,
-    offscreen: true,
-  };
-  const last = series.at(-1);
-  if (last === undefined) return { ...base, painted: false, changed: false };
-  if (last.kind === "video") return { ...base, painted: true, changed: videoRan(series) };
-  return { ...base, ...canvasRan(series, backend) };
-}
-/** A video ran when it played at any sample, or its clock stepped. */
-const videoRan = (series) =>
-  series.some((one, at) => one.moved === true || (at > 0 && one.clock !== series[at - 1].clock));
-/** A 2d canvas ran when its pixels stepped; any other canvas ran when it drew more. */
-function canvasRan(series, backend) {
-  if (backend !== "2d") {
-    const draws = series.map((one) => one.draws ?? 0);
-    const drew = stepsOf(draws, (before, after) => after > before);
-    return { painted: draws.at(-1) > 0, changed: movesAgain(drew) };
-  }
-  const pixels = series.map((one) => one.pixels);
-  const shown = series.some((one) => one.painted === true);
-  const moved = stepsOf(pixels, (before, after) => before !== after);
-  return { painted: shown, changed: movesAgain(moved) };
-}
-/** The steps (the first is 1) at which a series differs from the reading before it. */
-const stepsOf = (series, differs) =>
-  series.flatMap((one, at) => (at > 0 && differs(series[at - 1], one) ? [at] : []));
-/** The steps in which a canvas's one change may fall: a scene's first frame, late under load, can pass into the second. */
-const FIRST_PAINT_STEPS = 2;
-/**
- * A canvas may change once: one transition from its first sampled picture to a final picture that then holds for every
- * later step, and that change must fall in the first steps. Two changes move it, and so does any in the last four,
- * since a canvas that runs for a while and stops is motion. (A change in a region is judged by `settlesEarly`.)
- */
-/**
- * The readings after which an element's own activity had risen: its counted draws for a canvas, its media events for a
- * video. Reading 0 follows the window's opening, so a draw before the first sample is there.
- */
-const ownRises = (opening, states, index) => {
-  const series = [opening, ...states].map((one) => one[index]?.own ?? 0);
-  return new Set(series.slice(1).flatMap((count, at) => (count > series[at] ? [at] : [])));
-};
-/** The change first seen at a step is the element's own if it did something in that step or the one before. */
-const owned = (steps, rises) =>
-  steps.length > 0 && steps.every((step) => rises.has(step - 1) || rises.has(step));
-/**
- * A canvas or video may change once only when its own activity made the change. One nothing of its own accounts for is
- * judged as a page region is, except that a change in more than one step always refuses: only a single change at the
- * first step settles as a region does. A frame drawn is shown a moment after it is counted, hence the step before.
- */
-const judgedChange = (steps, rises, total) =>
-  owned(steps, rises)
-    ? movesAgain(steps)
-    : steps.length > 1 || (steps.length === 1 && !settlesEarly(steps, false, total));
-const movesAgain = (steps) =>
-  steps.length > 1 || (steps.length === 1 && steps[0] > FIRST_PAINT_STEPS);
 /** One fact per watched element, and one for every canvas past the cap, which is named and not watched. */
 async function mediaFacts(page, elements, all, samples, readings) {
   const media = [];
@@ -1012,90 +903,6 @@ async function mediaFacts(page, elements, all, samples, readings) {
   for (const beyond of all.slice(elements.length)) media.push(cappedFact(beyond));
   return media;
 }
-/** A canvas past the cap: named, never watched, never silently dropped. */
-const cappedFact = (beyond) => ({
-  selector: beyond.selector,
-  kind: beyond.kind,
-  backend: beyond.backend,
-  adapter: null,
-  allow: beyond.allow,
-  painted: false,
-  changed: false,
-  capped: true,
-});
-/** The side of one cluster cell: the grid decides what touches what, never what a box is. */
-const CLUSTER_CELL = 24;
-/** The changed cells between two frames, each with the exact extents of the pixels it saw. */
-function changedCells(before, after) {
-  const cells = new Map();
-  if (!sameSize(before, after)) {
-    cells.set("0,0", { left: 0, top: 0, right: before.width, bottom: before.height });
-    return cells;
-  }
-  for (let y = 0; y < before.height; y += 1) {
-    for (let x = 0; x < before.width; x += 1) markCell(before, after, x, y, cells);
-  }
-  return cells;
-}
-/** One changed pixel: its cell joins the map and its exact coordinates stretch that cell's extents. */
-function markCell(before, after, x, y, cells) {
-  if (!differsAt(before.data, after.data, (y * before.width + x) * 4)) return;
-  const key = `${Math.floor(x / CLUSTER_CELL)},${Math.floor(y / CLUSTER_CELL)}`;
-  cells.set(key, stretch(cells.get(key), x, y));
-}
-/** A cell's extents with one more pixel folded in; a new cell starts at that pixel. */
-function stretch(known, x, y) {
-  if (known === undefined) return { left: x, top: y, right: x, bottom: y };
-  return {
-    left: Math.min(known.left, x),
-    top: Math.min(known.top, y),
-    right: Math.max(known.right, x),
-    bottom: Math.max(known.bottom, y),
-  };
-}
-/** The exact pixel box of every connected group of changed cells. */
-function clustersOf(cells) {
-  const seen = new Set();
-  const boxes = [];
-  for (const start of cells.keys()) {
-    if (!seen.has(start)) boxes.push(growCluster(start, cells, seen));
-  }
-  return boxes;
-}
-/** One connected cluster from its first cell: the exact box its pixels cover. */
-function growCluster(start, cells, seen) {
-  const queue = [start];
-  const box = { left: Infinity, top: Infinity, right: -1, bottom: -1 };
-  seen.add(start);
-  while (queue.length > 0) spread(queue.pop(), cells, seen, queue, box);
-  return box;
-}
-/** Fold one cell's exact extents into the cluster, and queue the neighbours that join it. */
-function spread(cell, cells, seen, queue, box) {
-  const [gx, gy] = cell.split(",").map(Number);
-  fold(box, cells.get(cell));
-  for (const neighbour of NEIGHBOURS) {
-    const key = `${gx + neighbour[0]},${gy + neighbour[1]}`;
-    if (!cells.has(key) || seen.has(key)) continue;
-    seen.add(key);
-    queue.push(key);
-  }
-}
-/** The box grown to hold one cell's extents. */
-const fold = (box, one) => {
-  box.left = Math.min(box.left, one.left);
-  box.top = Math.min(box.top, one.top);
-  box.right = Math.max(box.right, one.right);
-  box.bottom = Math.max(box.bottom, one.bottom);
-};
-const NEIGHBOURS = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-];
-/** The cluster boxes one step changed; empty when the frames match. */
-const stepBoxes = (before, after) => clustersOf(changedCells(before, after));
 /** The whole viewport as a frame, which is the page a motion window sees. The caret is hidden for the window as a whole. */
 const pageFrame = async (page) =>
   PNG.sync.read(await page.screenshot({ timeout: SETTLE.timeoutMs, caret: "initial" }));
@@ -1823,101 +1630,6 @@ function regionsOf(samples, layouts, motionAllow, runningAtEnd, scale) {
   }
   return [...names.values()];
 }
-/** The smallest element whose box, in either frame of the step, holds the cluster within four pixels. */
-function attributeCluster(box, step, layouts, scale) {
-  const scaled = scaleBox(box, scale);
-  const coverage = [...coverageOf(layouts, step).values()];
-  const holders = coverage.filter((one) => holds(one.box, scaled));
-  if (holders.length === 0) return overlapped(coverage, scaled);
-  const smallest = holders.sort((one, other) => area(one.box) - area(other.box))[0];
-  return { selector: smallest.selector, changed: true, allow: smallest.allow };
-}
-/** The four layouts that bracket a step: both sides of the frame before it and both sides of the frame. */
-function framesAround(layouts, step) {
-  const at = (index) => layouts[index] ?? [];
-  return [...at(step * 2 - 2), ...at(step * 2 - 1), ...at(step * 2), ...at(step * 2 + 1)];
-}
-/** The smallest non-root element whose box overlaps the cluster, or the page when none does. */
-function overlapped(coverage, box) {
-  const sharing = coverage.filter((one) => overlaps(one.box, box));
-  if (sharing.length === 0) return { selector: "body", changed: true, allow: null };
-  const smallest = sharing.sort((one, other) => area(one.box) - area(other.box))[0];
-  return { selector: smallest.selector, changed: true, allow: smallest.allow };
-}
-/** Whether two boxes share any area. */
-const overlaps = (rect, box) => across(rect, box) && down(rect, box);
-/** Their horizontal spans intersect. */
-const across = (rect, box) => rect.left < box.right && rect.right > box.left;
-/** Their vertical spans intersect. */
-const down = (rect, box) => rect.top < box.bottom && rect.bottom > box.top;
-/** One entry per element, its box the union of the boxes it held in either frame of the step. */
-function coverageOf(layouts, step) {
-  const coverage = new Map();
-  for (const one of framesAround(layouts, step)) {
-    coverage.set(one.selector, mergeOne(coverage.get(one.selector), one));
-  }
-  return coverage;
-}
-/** One element's entry, with this frame's box folded into the box it already held. */
-const mergeOne = (known, one) => ({
-  selector: one.selector,
-  allow: known?.allow ?? one.allow,
-  box: known === undefined ? one.box : union(known.box, one.box),
-});
-/** The box that holds both, so an element that moved between frames is covered by one box. */
-const union = (one, other) => ({
-  left: Math.min(one.left, other.left),
-  top: Math.min(one.top, other.top),
-  right: Math.max(one.right, other.right),
-  bottom: Math.max(one.bottom, other.bottom),
-});
-/** Whether a rect holds the cluster, with four pixels of tolerance for rounding and transforms. */
-const holds = (rect, box) =>
-  rect.left <= box.left + CLUSTER_TOLERANCE &&
-  rect.top <= box.top + CLUSTER_TOLERANCE &&
-  rect.right >= box.right - CLUSTER_TOLERANCE &&
-  rect.bottom >= box.bottom - CLUSTER_TOLERANCE;
-/** The tolerance a cluster is attributed with, in CSS pixels. */
-const CLUSTER_TOLERANCE = 6;
-/** The area a rect covers, which decides the smallest holder. */
-const area = (rect) => Math.max(0, rect.right - rect.left) * Math.max(0, rect.bottom - rect.top);
-/** Screenshot pixels to CSS pixels: one to one unless the device pixel ratio differs. */
-const scaleOf = (samples, viewport) => {
-  const first = samples.at(0);
-  return first === undefined || first.width === 0 ? 1 : viewport.width / first.width;
-};
-/** A screenshot box in CSS pixels. */
-const scaleBox = (box, scale) => ({
-  left: box.left * scale,
-  top: box.top * scale,
-  right: box.right * scale,
-  bottom: box.bottom * scale,
-});
-/** Every cluster each step changed, in order: the last step decides whether the motion is still going. */
-function changedBoxes(samples) {
-  const boxes = [];
-  for (let index = 1; index < samples.length; index += 1) {
-    boxes.push(...stepClusters(samples, index, boxes[0]?.first));
-  }
-  return boxes;
-}
-/** One step's clusters, each carrying the step the motion started on. */
-function stepClusters(samples, index, started) {
-  const first = started ?? index;
-  return stepBoxes(samples[index - 1], samples[index]).map((box) => ({ box, first, last: index }));
-}
-/** The last steps of the window: a change seen inside this many is still going, however its period falls. */
-const TRAILING_STEPS = 4;
-/** The distinct steps that changed anything, in order. */
-const changedSteps = (boxes) =>
-  [...new Set(boxes.map((one) => one.last))].sort((one, other) => one - other);
-/**
- * Ruling B, tightened to one change: a region settles only when it changed in one step, nothing runs at the end, that
- * one change was first seen in the first step, and it went quiet for the trailing four steps. A second change, an
- * intro that paints several pictures early, a gap, a late start or a running animation refuses, at every phase.
- */
-const settlesEarly = (steps, runningAtEnd, total) =>
-  !runningAtEnd && steps.length === 1 && steps[0] <= 1 && steps[0] < total - TRAILING_STEPS;
 /**
  * W-42's trace, last in a render so its sentinels never reach the motion window or the focus walk. A reduced
  * motion cell is read by the motion window alone; the trace belongs to the theme cells.
@@ -1976,35 +1688,6 @@ async function renderOnce(browser, cell, request) {
     await context.close();
   }
 }
-
-const agreedFacts = (facts) =>
-  facts.length === 2 && facts.every((one) => one.settled) && sameLayout(facts[0], facts[1]);
-
-/** Which of the two renders' shared facts differ, named for the finding. */
-function signatureDiffs([first, second]) {
-  return SHARED.flatMap(([key, label]) =>
-    Reflect.get(first, key) === Reflect.get(second, key)
-      ? []
-      : [`${label} ${String(Reflect.get(first, key))} vs ${String(Reflect.get(second, key))}`],
-  );
-}
-
-/** Why two renders of one cell disagree: which did not settle, or what differs between them. */
-function disagreement(facts) {
-  const unsettled = facts.filter((one) => !one.settled).length;
-  if (unsettled > 0) {
-    return `${String(unsettled)} of ${String(facts.length)} renders did not settle within ${String(SETTLE.timeoutMs)} ms`;
-  }
-  const diffs = signatureDiffs(facts);
-  return `its two renders disagree (${diffs.length === 0 ? "fonts or network differed" : diffs.join(", ")})`;
-}
-
-/** What one render saw per cell rather than per render: the keyboard walk, the motion window and the contrast trace. */
-const singlesOf = (render) => ({
-  ...(render.focus === undefined ? {} : { focus: render.focus }),
-  ...(render.motion === undefined ? {} : { motion: render.motion }),
-  ...(render.contrast === undefined ? {} : { contrast: render.contrast }),
-});
 /** One cell: two renders, whether they agree, and the full facts either way. */
 async function renderCell(browser, cell, origin) {
   const first = await renderOnce(browser, cell, request);
@@ -2023,7 +1706,7 @@ async function renderCell(browser, cell, origin) {
     // The walk and the motion window are facts about the cell, not about one render: they are written once.
     ...singlesOf(first),
   };
-  return agreed ? row : { ...row, reason: disagreement(facts) };
+  return agreed ? row : { ...row, reason: disagreement(facts, SETTLE.timeoutMs) };
 }
 
 async function renderAll() {
