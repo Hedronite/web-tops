@@ -100,6 +100,23 @@ const ticking = (head: string, extra = ""): string =>
     head,
   );
 
+/** A five-picture CSS intro: one discrete picture per step of `steps(5)`, started after load. */
+const stepsIntro = (duration: string): string =>
+  page(
+    BOX,
+    `<style>@keyframes intro { from { background: #111 } to { background: #999 } } #box { animation: intro ${duration} steps(5) 400ms forwards }</style>`,
+  );
+/** A DOM intro that changes the box every frame for 300 ms, started after load. */
+const rafIntro = page(
+  BOX +
+    script(
+      'setTimeout(() => { let f = 0; const end = performance.now() + 300; const loop = () => { if (performance.now() >= end) return; f += 1; document.getElementById("box").style.background = f % 2 === 0 ? "#222" : "#c00"; requestAnimationFrame(loop); }; loop(); }, 400);',
+    ),
+);
+/** One change, after load, that then holds: a region's one settled change. */
+const oneChange = page(
+  BOX + script('setTimeout(() => { document.getElementById("box").style.width = "200px"; }, 400);'),
+);
 type Expected = "pass" | "never-pass" | "not-evaluated" | "refuse";
 /** A plant: its route, its page (given the server's other origin), what the reader must say, and the signal it needs. */
 type Plant = readonly [string, (other: string) => string, Expected, RegExp?];
@@ -276,6 +293,15 @@ const DOCUMENT_PLANTS: readonly Plant[] = [
     /SVG animation runs/u,
   ],
   ["smil-ended", fixed(smil('dur="50ms" fill="freeze"')), "pass"],
+  // An early intro that paints several pictures moves, whatever its duration, and so does an every-frame one.
+  ["css-steps-300", fixed(stepsIntro("300ms")), "refuse"],
+  ["css-steps-500", fixed(stepsIntro("500ms")), "refuse"],
+  ["css-steps-700", fixed(stepsIntro("700ms")), "refuse"],
+  ["css-steps-900", fixed(stepsIntro("900ms")), "refuse"],
+  ["css-steps-1250", fixed(stepsIntro("1250ms")), "refuse"],
+  ["raf-intro-300", fixed(rafIntro), "refuse"],
+  // One change after the window opened, still thereafter: a region settles early on one change.
+  ["one-change", fixed(oneChange), "pass"],
   ["still", fixed(page(BOX)), "pass"],
   [
     "one-shot",

@@ -42,8 +42,11 @@ describe("M5 G4: section 7 states the motion window the code keeps", () => {
     expect(paragraph).toContain("exact pixels it saw");
     expect(paragraph).toContain("read by its own kind");
     expect(paragraph).toContain("explanation only");
-    expect(paragraph).toContain("never stopped and restarted");
-    expect(paragraph).toContain("quiet for the last four steps");
+    expect(paragraph).toContain("a page region settles early on one change only");
+    expect(paragraph).toContain(
+      "a final picture first seen at the first step, and nothing changed in the last four steps",
+    );
+    expect(paragraph).toContain("that paints several pictures early refuses");
   });
   it("lets a canvas change once, early, and says what a late first paint has", () => {
     const paragraph = motionParagraph();
