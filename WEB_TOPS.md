@@ -773,9 +773,13 @@ changed pixels are grouped into 24 px cells, the grid only deciding what touches
 box is the exact pixels it saw; a group is refused when it differs in the last steps of the window,
 named by the smallest element whose box, in either frame of the step, holds it within four pixels,
 unless an allowlisted element covers it. The `requestAnimationFrame` count, and the names of the
-animations running when the window opened, are explanation only, named in the note; a change settles
-only when nothing runs at the end, it began with the window and never stopped and restarted, and it
-went quiet for the last four steps. A canvas's own frames are judged more strictly, because a canvas
+animations running when the window opened, are explanation only, named in the note; a page region
+settles early on one change only: nothing runs at the end, the change's first sampled picture became
+a final picture first seen at the first step, and nothing changed in the last four steps. A region
+that paints several pictures early refuses, such as a five-step CSS intro over 0.3 to 1.25 s, as does
+one that changes in more than one step or starts after the first. A named limit: a focus move or a
+caret shown for under 200 ms between two samples, and gone before the trailing four steps, is not
+seen, because the window samples at 173 to 229 ms. A canvas's own frames are judged more strictly, because a canvas
 that moves for a while and then stops is motion: a canvas may change once, meaning one transition from its
 first sampled picture to a final picture that then holds for every later step, and that one change must
 be first seen at the first or second step. Two or more changes refuse, and so does any change in the last four

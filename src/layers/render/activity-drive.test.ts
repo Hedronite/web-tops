@@ -100,6 +100,47 @@ const ticking = (head: string, extra = ""): string =>
     head,
   );
 
+/**
+ * Runs `code` at the window's third reading of activity: 1 is `adoptCaretSheet`, 2 is `WATCH_SHEETS`, and 3 is
+ * sample 0's `READ_ACTIVITY`, which is strictly after sample 0's screenshot. Reading 4 is sample 1's. The code
+ * sees `box`, the live `reads` count, and `atRead()`.
+ */
+const onWindow = (code: string): string =>
+  script(`(() => {
+  const state = globalThis.__webtopsActivity;
+  let reads = 0;
+  Object.defineProperty(globalThis, "__webtopsActivity", {
+    configurable: true,
+    get() {
+      reads += 1;
+      if (reads === 3) {
+        const box = document.getElementById("box");
+        const atRead = () => reads;
+        ${code}
+      }
+      return state;
+    },
+  });
+})();`);
+/** A five-picture CSS intro: five backgrounds with `steps(5)` timing, started at sample 0's read. */
+const stepsIntro = (durationMs: number): string =>
+  page(
+    BOX +
+      onWindow(
+        `const start = () => box.classList.add("intro");
+${durationMs <= 300 ? "setTimeout(start, 80);" : "start();"}`,
+      ),
+    `<style>@keyframes intro { 0% { background: #111 } 20% { background: #222 } 40% { background: #333 } 60% { background: #444 } 80% { background: #555 } 100% { background: #666 } } #box.intro { animation: intro ${String(durationMs)}ms steps(5) forwards }</style>`,
+  );
+/** A DOM intro that changes the box every frame for 300 ms, and past sample 1 so a slow host cannot hide it. */
+const rafIntro = page(
+  BOX +
+    onWindow(
+      "let f = 0; let afterSample1 = 0; const end = performance.now() + 300; const loop = () => { if (atRead() >= 4) afterSample1 += 1; if (performance.now() >= end && afterSample1 >= 2) return; f += 1; box.style.width = `${Math.min(400, 80 + f * 4)}px`; requestAnimationFrame(loop); }; loop();",
+    ),
+);
+/** One change, when the window opens, that then holds: a region's one settled change. */
+const oneChange = page(BOX + onWindow('box.style.width = "200px";'));
 type Expected = "pass" | "never-pass" | "not-evaluated" | "refuse";
 /** A plant: its route, its page (given the server's other origin), what the reader must say, and the signal it needs. */
 type Plant = readonly [string, (other: string) => string, Expected, RegExp?];
@@ -276,6 +317,15 @@ const DOCUMENT_PLANTS: readonly Plant[] = [
     /SVG animation runs/u,
   ],
   ["smil-ended", fixed(smil('dur="50ms" fill="freeze"')), "pass"],
+  // An early intro that paints several pictures moves, whatever its duration, and so does an every-frame one.
+  ["css-steps-300", fixed(stepsIntro(300)), "refuse"],
+  ["css-steps-500", fixed(stepsIntro(500)), "refuse"],
+  ["css-steps-700", fixed(stepsIntro(700)), "refuse"],
+  ["css-steps-900", fixed(stepsIntro(900)), "refuse"],
+  ["css-steps-1250", fixed(stepsIntro(1250)), "refuse"],
+  ["raf-intro-300", fixed(rafIntro), "refuse"],
+  // One change after the window opened, still thereafter: a region settles early on one change.
+  ["one-change", fixed(oneChange), "pass"],
   ["still", fixed(page(BOX)), "pass"],
   [
     "one-shot",
