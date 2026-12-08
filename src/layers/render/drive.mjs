@@ -38,11 +38,15 @@ import {
   changedSteps,
   drawnAndColoured,
   judgedChange,
+  MOTION_MAX_MEDIA,
+  MOTION_SAMPLES,
+  MOTION_WINDOW_MS,
   offscreenByKind,
   ownRises,
   settlesEarly,
   stepsOf,
 } from "./motion.ts";
+import { pairWithBackground, tokensOf } from "./colour.ts";
 import { agreedFacts, disagreement, nextStable, ready, singlesOf, statusOf } from "./settle.ts";
 import {
   ACTIVITY_RECORDER,
@@ -69,11 +73,8 @@ export const FOCUS_FRAME_TAGS = ["iframe", "frame", "object", "embed"].map((one)
   one.toUpperCase(),
 );
 /** The window W-43 watches: with reduce emulated and no input, nothing may visibly change across it. */
-const MOTION_WINDOW_MS = 2000;
 /** Eleven samples across the window, at the uneven steps of `MOTION_STEPS`. */
-const MOTION_SAMPLES = 11;
 /** Canvas and video elements beyond this count are not watched; a cell with more is a page to split. */
-const MOTION_MAX_MEDIA = 8;
 /** An init script that counts requestAnimationFrame callbacks, so a loop that paints is seen (W-43). */
 /** Record the context type each canvas asks for, and never change the answer. Read only, by construction. */
 /** A blank PNG of a canvas's own size, as a data URL: a 2d canvas equal to it never painted. */
@@ -1292,9 +1293,6 @@ const contrastInPage = (page) =>
     };
   }, UNPAINTED);
 
-/** The colours a token trace maps: kind and selector to the token each pair kind was painted with. */
-const traceKeyOf = (kind, selector) => `${kind}\u001e${selector}`;
-
 const tokenTraceInPage = (page, sentinels) =>
   page.evaluate((painted) => {
     const g = globalThis;
@@ -1458,85 +1456,6 @@ const tokenTraceInPage = (page, sentinels) =>
     traceRings();
     return traces;
   }, sentinels);
-
-/** A colour as culori reads it, in sRGB with its alpha, or undefined. */
-const parsedColour = (culori, text) => {
-  const parsed = culori.parse(text);
-  if (parsed === undefined) return undefined;
-  const rgb = culori.converter("rgb")(parsed);
-  return { r: rgb.r, g: rgb.g, b: rgb.b, a: rgb.alpha ?? 1 };
-};
-
-/** One colour over another, source-over, in sRGB channels. */
-const overColour = (above, below) => ({
-  r: above.r * above.a + below.r * (1 - above.a),
-  g: above.g * above.a + below.g * (1 - above.a),
-  b: above.b * above.a + below.b * (1 - above.a),
-  a: above.a + below.a * (1 - above.a),
-});
-
-/** A colour as the CSS the report carries. */
-const cssColour = (colour) => {
-  const channel = (value) => Math.round(Math.min(1, Math.max(0, value)) * 255);
-  return `rgb(${String(channel(colour.r))}, ${String(channel(colour.g))}, ${String(channel(colour.b))})`;
-};
-
-/**
- * The painted background behind a pair: the stack the page read, composited from the bottom up with source-over,
- * stopping at the first opaque layer. A single layer is kept verbatim.
- */
-const WHITE = "rgb(255, 255, 255)";
-
-/** The parsed layers of a stack that paint anything at all. */
-const paintedLayers = (culori, stack) =>
-  stack.map((one) => parsedColour(culori, one)).filter((one) => one !== undefined && one.a > 0);
-
-/**
- * The stack composited bottom-up: layers below the first opaque one are irrelevant, and every layer above it lands
- * over what is under it, which is what a translucent card over a page background paints.
- */
-const blendStack = (painted) => {
-  const floor = painted.findIndex((one) => one.a >= 1);
-  const relevant =
-    floor === -1 ? [...painted, { r: 1, g: 1, b: 1, a: 1 }] : painted.slice(0, floor + 1);
-  const bottom = relevant[relevant.length - 1] ?? { r: 1, g: 1, b: 1, a: 1 };
-  return relevant
-    .slice(0, -1)
-    .reverse()
-    .reduce((under, layer) => overColour(layer, under), bottom);
-};
-
-const backgroundOf = (culori, stack) => {
-  const painted = paintedLayers(culori, stack);
-  if (painted.length === 0) return { colour: WHITE };
-  if (stack.length === 1) return { colour: stack[0] ?? WHITE };
-  return { colour: cssColour(blendStack(painted)) };
-};
-
-/** A pair with its composited background, and the token each side was painted with when the trace ran. */
-const tokenPart = (trace) => (trace.token === undefined ? {} : { token: trace.token });
-/** The background token, when the trace found one: it already names the nearest painted layer. */
-const backgroundTokenPart = (trace) =>
-  trace.backgroundToken === undefined ? {} : { backgroundToken: trace.backgroundToken };
-
-const pairWithBackground = (culori, pair, traces) => {
-  const back = backgroundOf(culori, pair.background);
-  const lookup = pair.traceKey ?? pair.selector;
-  const traceKey = traceKeyOf(pair.kind, lookup);
-  const trace = (Object.hasOwn(traces, traceKey) ? Reflect.get(traces, traceKey) : undefined) ?? {};
-  const tokens = { ...tokenPart(trace), ...backgroundTokenPart(trace) };
-  return {
-    selector: pair.selector,
-    kind: pair.kind,
-    large: pair.large,
-    foreground: pair.foreground,
-    background: back.colour,
-    ...tokens,
-  };
-};
-
-/** The tokens a request asks the trace to paint, or none, which runs the render mode. */
-const tokensOf = (request) => request.tokens ?? [];
 
 /**
  * The contrast trace (WEB_TOPS.md sections 7 and 9): every text node, focus ring and UI boundary with the nearest

@@ -7,6 +7,9 @@ import {
   changedSteps,
   drawnAndColoured,
   judgedChange,
+  MOTION_MAX_MEDIA,
+  MOTION_SAMPLES,
+  MOTION_WINDOW_MS,
   movesAgain,
   offscreenByKind,
   ownRises,
@@ -151,5 +154,13 @@ describe("media facts", () => {
       changed: false,
       capped: true,
     });
+  });
+});
+
+describe("the motion window constants", () => {
+  it("holds the window, its samples and the media cap", () => {
+    expect(MOTION_WINDOW_MS).toBe(2000);
+    expect(MOTION_SAMPLES).toBe(11);
+    expect(MOTION_MAX_MEDIA).toBe(8);
   });
 });

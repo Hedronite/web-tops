@@ -148,3 +148,8 @@ export const settlesEarly = (
   runningAtEnd: boolean,
   total: number,
 ): boolean => !runningAtEnd && steps.length === 1 && within(steps[0] ?? Infinity, total);
+
+/** The motion window the rig watches, and the samples it takes inside it (WEB_TOPS.md section 7). */
+export const MOTION_WINDOW_MS = 2000;
+export const MOTION_SAMPLES = 11;
+export const MOTION_MAX_MEDIA = 8;
