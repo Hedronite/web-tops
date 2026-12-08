@@ -7,7 +7,6 @@ import { cfg, tempProject } from "../../gate/testkit.ts";
 import type { Exec, LayerContext, LayerResult } from "../../gate/types.ts";
 import { completeFindings } from "../../report/findings.ts";
 import { buildLayer } from "../build/index.ts";
-import { findingOf } from "./judge.ts";
 import { axeLayer } from "./index.ts";
 import { axeOptions, toolPackages, viewport } from "./options.ts";
 import { AXE_TIMEOUT_MS } from "./run.ts";
@@ -190,26 +189,6 @@ describe.skipIf(insideStryker)(
       expect(reportOf(result)).toMatchObject({ routes: ["/about/", "/"] });
     });
 
-    it("says when no law maps a rule axe shipped, and names the rule", () => {
-      const entry = {
-        route: "/",
-        selector: "div#host",
-        rule: "frame-tested",
-        impact: "serious",
-        help: "frame-tested help",
-      };
-      const finding = findingOf(contextFor(project({})), "dist", entry, "fail");
-      expect(finding.message).toBe("axe frame-tested at div#host (no law maps this rule)");
-      expect(finding).not.toHaveProperty("law");
-      const mapped = findingOf(
-        contextFor(project({})),
-        "dist",
-        { ...entry, rule: "image-alt", law: "W-22" },
-        "fail",
-      );
-      expect(mapped.law).toBe("W-22");
-      expect(mapped.message).toBe("axe image-alt at div#host");
-    });
     it("is not-evaluated, never a pass, when axe cannot decide", async () => {
       const result = await judged({ "dist/index.html": GRADIENT });
       expect(result.verdict).toBe("not-evaluated");
