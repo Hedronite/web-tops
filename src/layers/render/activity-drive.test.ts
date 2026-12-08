@@ -101,9 +101,9 @@ const ticking = (head: string, extra = ""): string =>
   );
 
 /**
- * Runs `code` 100 ms after the window takes its first sample, so a 300 ms intro runs over [100 ms, 400 ms]: it
- * straddles the second sample on an idle host and on a loaded one, and ends long before the trailing four steps.
- * The window reads activity once for its opening still and then once per sample; the second read is the first sample.
+ * Runs `code` at the window's third reading of activity: 1 is `adoptCaretSheet`, 2 is `WATCH_SHEETS`, and 3 is
+ * sample 0's `READ_ACTIVITY`, which is strictly after sample 0's screenshot. Reading 4 is sample 1's. The code
+ * sees `box`, the live `reads` count, and `atRead()`.
  */
 const onWindow = (code: string): string =>
   script(`(() => {
@@ -113,27 +113,30 @@ const onWindow = (code: string): string =>
     configurable: true,
     get() {
       reads += 1;
-      if (reads === 2) {
-        setTimeout(() => {
-          const box = document.getElementById("box");
-          ${code}
-        }, 100);
+      if (reads === 3) {
+        const box = document.getElementById("box");
+        const atRead = () => reads;
+        ${code}
       }
       return state;
     },
   });
 })();`);
-/** A five-picture CSS intro: five backgrounds with `steps(5)` timing, started when the window opens. */
+/** A five-picture CSS intro: five backgrounds with `steps(5)` timing, started at sample 0's read. */
 const stepsIntro = (durationMs: number): string =>
   page(
-    BOX + onWindow('box.classList.add("intro");'),
+    BOX +
+      onWindow(
+        `const start = () => box.classList.add("intro");
+${durationMs <= 300 ? "setTimeout(start, 80);" : "start();"}`,
+      ),
     `<style>@keyframes intro { 0% { background: #111 } 20% { background: #222 } 40% { background: #333 } 60% { background: #444 } 80% { background: #555 } 100% { background: #666 } } #box.intro { animation: intro ${String(durationMs)}ms steps(5) forwards }</style>`,
   );
-/** A DOM intro that changes the box every frame for 300 ms, starting when the window opens. */
+/** A DOM intro that changes the box every frame for 300 ms, and past sample 1 so a slow host cannot hide it. */
 const rafIntro = page(
   BOX +
     onWindow(
-      "let f = 0; const end = performance.now() + 300; const loop = () => { if (performance.now() >= end) return; f += 1; box.style.width = `${Math.min(400, 80 + f * 4)}px`; requestAnimationFrame(loop); }; loop();",
+      "let f = 0; let afterSample1 = 0; const end = performance.now() + 300; const loop = () => { if (atRead() >= 4) afterSample1 += 1; if (performance.now() >= end && afterSample1 >= 2) return; f += 1; box.style.width = `${Math.min(400, 80 + f * 4)}px`; requestAnimationFrame(loop); }; loop();",
     ),
 );
 /** One change, when the window opens, that then holds: a region's one settled change. */
