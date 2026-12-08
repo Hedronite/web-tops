@@ -61,6 +61,20 @@ describe("the audit step's findings", () => {
     expect(result.findings[0]).toMatchObject({ tool: "audit", verdict: "not-evaluated" });
   });
 
+  it("reads a severity named for a prototype member as below the floor", async () => {
+    const prepared = prepare();
+    const stdout = JSON.stringify({
+      pkg: [
+        { severity: "toString", title: "a" },
+        { severity: "constructor", title: "b" },
+        { severity: "__proto__", title: "c" },
+      ],
+    });
+    const fake = fakeExec(prepared.project.dir, {
+      "bun audit": () => ({ code: 1, stdout, stderr: "" }),
+    });
+    expect((await audit(stepOf(prepared, fake))).findings).toEqual([]);
+  });
   it("fails an empty result that says nothing about the registry, quoting its exit and stderr", async () => {
     const prepared = prepare();
     const fake = fakeExec(prepared.project.dir, {

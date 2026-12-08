@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import { ackedFiles, ledgerOf, type AckedFiles } from "../../acks/files.ts";
 import { catalogSeverity } from "../../acks/severity.ts";
 import { utcDate } from "../../survivors/dates.ts";
@@ -83,7 +84,7 @@ function pickBin(bin: unknown, name: string): string | undefined {
   if (typeof bin === "string") {
     return bin;
   }
-  const entry = isRecord(bin) ? bin[name] : undefined;
+  const entry = isRecord(bin) ? ownValue(bin, name) : undefined;
   return typeof entry === "string" ? entry : undefined;
 }
 
@@ -182,7 +183,7 @@ const toolNames = (): Readonly<Record<string, Tool>> => ({
 
 /** `webtops` for anything that is not one of the named tools: the gate's own checks. */
 export function toolOf(name: string): Tool {
-  return toolNames()[name] ?? "webtops";
+  return ownValue(toolNames(), name) ?? "webtops";
 }
 
 export function failFinding(

@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import type { Ts } from "../../complexity/index.ts";
 import type { MutationMetric } from "../../config/report.ts";
 import { keyMutants } from "../../survivors/key.ts";
@@ -95,7 +96,7 @@ function recordOf(value: unknown, what: string): Readonly<Record<string, unknown
 }
 
 function stringOf(fields: Readonly<Record<string, unknown>>, key: string): string {
-  const found = fields[key];
+  const found = ownValue(fields, key);
   if (typeof found !== "string") {
     throw bad(`a mutant has no ${key}`);
   }
