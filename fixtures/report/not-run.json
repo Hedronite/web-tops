@@ -71,7 +71,7 @@
       "tier": 1,
       "verdict": "not-run",
       "required": true,
-      "reason": "mutation lands in M2",
+      "reason": "mutation is off in this profile",
       "findings": [],
       "metrics": {}
     },

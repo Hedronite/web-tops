@@ -124,7 +124,7 @@ describe("the text report", () => {
         "  2      tests          tier 1  pass",
         "  3      coverage       tier 1  pass",
         "  4      crap           tier 1  pass",
-        "  5      mutation       tier 1  not-run       mutation lands in M2",
+        "  5      mutation       tier 1  not-run       mutation is off in this profile",
         "  6      build-output   tier 1  pass",
         "  laws   laws           tier 1  pass",
         "",

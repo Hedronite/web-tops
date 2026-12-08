@@ -1021,7 +1021,7 @@ These tables are generated from `laws/W-NN.yaml` (§8.3). Edit the file, not the
 | W-40 | `bun.lock` is committed and installs with `--frozen-lockfile` | R | tl | ✓ |
 | W-41 | Installed tool versions match `web-tops.lock` | R | an | ✓ |
 
-**Rendered interface** (added in 0.2.0; judged once M5's rendered layer and theme reader land)
+**Rendered interface** (added in 0.2.0; judged by the render rig and the theme readers, §7)
 
 | ID | Law | Sev | Reader | v0.1 |
 |---|---|---|---|---|
@@ -1149,7 +1149,7 @@ chooses which laws run and `enabled: false` turns the layer off.
   `web-tops.yaml` says `"private": true`, the layer is `skip` with that reason, and `hard` does not
   refuse it. Any other package cannot set it: `check` exits 2 at that key. It is for adopters whose
   package is never published; this kit keeps both checks live.
-- `layers.rendered` and `layers.themes` are read by the render rig and the M5 readers (§7).
+- `layers.rendered` and `layers.themes` are read by the render rig and the theme readers (§7).
   `rendered` takes `routes` (paths starting `/`), `widths` (CSS px, each at least 320, and 320 among
   them when any are declared: W-46 is judged there), `reduced_motion` (boolean) and `exempt`
   (`{selector, reason}` pairs naming content that may scroll sideways at 320 px, over the protocol's
@@ -1158,7 +1158,7 @@ chooses which laws run and `enabled: false` turns the layer off.
   `schemes`, both required when the layer is on, and `tokens` (custom properties starting `--`),
   optional (decision 33: with tokens W-42 runs the sentinel trace, without them it renders each
   theme). An unknown key under either layer is refused.
-- `layers.rendered` and `layers.themes` have reserved shapes, validated now and read from M5 (§7).
+- `layers.rendered` and `layers.themes` are read by the render rig and the theme readers (§7).
   `rendered` takes `routes` (paths starting `/`), `widths` (CSS px, each at least 320) and
   `reduced_motion` (boolean) and `motion_allow` (an array of `{ selector, reason }`: the motion W-43
   lets run, each entry the allowlist and the acknowledgement in one; an entry may set
@@ -1569,7 +1569,7 @@ also takes `enabled` and `reason`, and `enabled: false` requires `reason`.)
 | **M6** | Workspaces and adoption: the `workspace-root` and `cli` profiles; distribution; the adopter PRs (libraries under ratchet, mutation on the diff, build output, rendered checks); the gate swap | The first adopter's required status is `webtops gate` under ratchet, for every package and both apps |
 | **M7** | Calibration and 1.0: a second adopter; caps, floors and budgets set from data; tier 2 nightly and tier 3 release checks; agent skills; engine legs; SARIF; a red-team pass | Two adopters across at least four classes; caps and budgets set from their data; law ids and schemas frozen |
 
-**Status.** M0 to M5 are done. M4's exit criterion holds in the `web-tops-examples` workflow: `examples/astro-site` and `examples/web-app` pass at `hard`, and the planted defects in `fixtures/plants/` fail with W-20, W-29, W-21 and W-44, and on the `links` rule. M3's holds on this repo: `webtops gate` prints `laws: 22 of 22 judged (ts-library)` for the kit and `21 of 21 judged (node-service)` for `examples/node-service`, and a planted override that turns `@typescript-eslint/no-explicit-any` off fails W-01 with `refuse` at the line of the override. M5's exit criterion holds: on the first adopter at `570304bddabb8f882b0131cdc36ef0d70365f21d` and at `04cc3a334f8233c00ffba9fe3ac4ae55a3dca903`, the parity check on hosted Chromium with SwiftShader WebGL and on Apple Metal WebGPU reports W-43 (Effects motion under reduce), W-44 (16 small checkbox `target-size` violations), and both failing Rosé Pine pairs under W-42 at the bad commit and none at the good commit. `examples/astro-site` and `examples/web-app` pass with `layers.rendered` and `layers.themes` enabled, and the M5 plants refuse W-42, W-43, W-45 and W-46 beside each reader's rule.
+**Status.** M0 to M5 are done; **0.5.0** is the M5 release. M4's exit criterion holds in the `web-tops-examples` workflow: `examples/astro-site` and `examples/web-app` pass at `hard`, and the planted defects in `fixtures/plants/` fail with W-20, W-29, W-21 and W-44, and on the `links` rule. M3's holds on this repo: `webtops gate` prints `laws: 22 of 22 judged (ts-library)` for the kit and `21 of 21 judged (node-service)` for `examples/node-service`, and a planted override that turns `@typescript-eslint/no-explicit-any` off fails W-01 with `refuse` at the line of the override. M5's exit criterion holds: on the first adopter at `570304bddabb8f882b0131cdc36ef0d70365f21d` and at `04cc3a334f8233c00ffba9fe3ac4ae55a3dca903`, the parity check on hosted Chromium with SwiftShader WebGL and on Apple Metal WebGPU reports W-43 (Effects motion under reduce), W-44 (16 small checkbox `target-size` violations), and both failing Rosé Pine pairs under W-42 at the bad commit and none at the good commit. `examples/astro-site` and `examples/web-app` pass with `layers.rendered` and `layers.themes` enabled, and the M5 plants refuse W-42, W-43, W-45 and W-46 beside each reader's rule.
 
 An adopter PR (M6, M7) is written by this protocol's maintainers and approved and merged by the
 adopter's own maintainers under its own gate.

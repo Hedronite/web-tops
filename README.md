@@ -42,8 +42,8 @@ The `webtops` CLI in this tree runs from source on Bun and gates this repository
 | Plane | Pin | Where |
 | --- | --- | --- |
 | Protocol | 0.3.0 | [`WEB_TOPS.md`](WEB_TOPS.md) and `PROTOCOL` in [`src/config/protocol.ts`](src/config/protocol.ts) |
-| Package | 0.4.0, private | [`package.json`](package.json). Not published to npm |
-| GitHub release | v0.4.0 | Implements protocol 0.3.0 |
+| Package | 0.4.0 in `package.json`; **0.5.0** is the M5 release | [`package.json`](package.json). Not published to npm |
+| GitHub release | **v0.5.0** (M5) | Implements protocol 0.3.0 |
 | Runtime | Bun >= 1.4.0; Node 22.23.4, 24.15.0, or 26 and later | [`package.json`](package.json) `engines` |
 | TypeScript | 6.0.x | Pinned because `typescript-eslint` and `@astrojs/check` do not yet accept TypeScript 7. See [§2](WEB_TOPS.md#2-pins) |
 
@@ -109,8 +109,8 @@ This tree holds milestones M1 to M5: the `webtops` CLI (`init`, `check`, `gate`,
 | **P3** | Protocol 0.3.0, the truth pass: one verdict set, required layers and laws per class, the report shape, risk definitions, the protocol id by range, ESLint 10 (this repo) |
 | **M2** | The risk engine, shipped: native CRAP, the Stryker adapter, the survivor ledger, baseline and ratchet; the kit runs CRAP and mutation on itself at `hard` |
 | **M3** | Laws v1, shipped: `laws/W-NN.yaml`, law fixtures, `eslint-plugin-webtops`, the non-lint readers, the ack ledger, `law-diff`; the kit and `examples/node-service` run the laws layer at `hard` |
-| **M4** | Build output, in the tree: HTML validity, links, page and route bytes, axe, `size-limit` per entry; the `astro-site` and `web-app` examples pass, and four planted defects are red |
-| **M5** | Rendered interface and themes, in the tree: the render rig, reflow, focus, motion, theme contrast, `report --format html`, and custom layers |
+| **M4** | Build output, shipped in 0.4.0: HTML validity, links, page and route bytes, axe, `size-limit` per entry; the `astro-site` and `web-app` examples pass, and four planted defects are red |
+| **M5** | Rendered interface and themes, shipped in 0.5.0: the render rig, reflow, focus, motion, theme contrast, `report --format html`, and custom layers |
 | **M6** | Workspaces and adoption: the `workspace-root` and `cli` profiles, the adopter PRs |
 | **M7** | Calibration and 1.0 |
 

@@ -1,5 +1,5 @@
 # The kit gates itself: class ts-library, enforce hard (WEB_TOPS.md section 6.7). The layers that
-# land after M1 are off, each with the milestone that turns it on.
+# this tree does not map are off, each with a reason that says why.
 protocol: "0.3.0"
 version: "0.4.0"
 package: web-tops
