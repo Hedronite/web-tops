@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import type { GateRef } from "../report/types.ts";
 import { compareGates } from "./order.ts";
 import type { GateConfig, GateOptions, Layer, Tier } from "./types.ts";
@@ -63,7 +64,7 @@ function selectedBy(only: string | undefined, layers: readonly Layer[]): Selecti
 type SkipCheck = (subject: Subject, scope: Scope) => string | undefined;
 
 const disabled: SkipCheck = (subject, scope) => {
-  const toggle = scope.config.toggles[subject.id];
+  const toggle = ownValue(scope.config.toggles, subject.id);
   return toggle?.enabled === false ? (toggle.reason ?? "disabled in web-tops.yaml") : undefined;
 };
 
