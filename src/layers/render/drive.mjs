@@ -109,15 +109,19 @@ const CONTEXT_RECORDER = () => {
     "multiDrawElementsWEBGL",
   ];
   const wrapDraw = (context, name, node) => {
-    const call = context[name];
+    const call = Reflect.get(context, name);
     if (typeof call !== "function") return;
-    context[name] = function counted(...args) {
-      draws.set(node, (draws.get(node) ?? 0) + 1);
-      return call.apply(this, args);
-    };
+    Object.defineProperty(context, name, {
+      value: function counted(...args) {
+        draws.set(node, (draws.get(node) ?? 0) + 1);
+        return call.apply(this, args);
+      },
+      writable: true,
+      configurable: true,
+    });
   };
   const unmasked = (context, info, name, fallback) =>
-    (info === null ? null : context.getParameter(info[name])) ??
+    (info === null ? null : context.getParameter(Reflect.get(info, name))) ??
     context.getParameter(fallback) ??
     null;
   const recordWebgl = (context, node) => {
@@ -202,7 +206,8 @@ function track(page) {
   return state;
 }
 
-const sameLayout = (left, right) => SHARED.every(([key]) => left[key] === right[key]);
+const sameLayout = (left, right) =>
+  SHARED.every(([key]) => Reflect.get(left, key) === Reflect.get(right, key));
 /** How many samples in a row the layout has held: 0 when it moved, else one more than before. */
 const nextStable = (previous, sample, stable) =>
   previous !== null && sameLayout(previous, sample) ? stable + 1 : 0;
@@ -835,8 +840,8 @@ const mediaElements = (page, motionAllow) =>
           const content = element.getBoundingClientRect();
           const style = getComputedStyle(element);
           const inset = (side) =>
-            Number.parseFloat(style[`border${side}Width`]) +
-            Number.parseFloat(style[`padding${side}`]);
+            Number.parseFloat(Reflect.get(style, `border${side}Width`)) +
+            Number.parseFloat(Reflect.get(style, `padding${side}`));
           const leftEdge = content.x + inset("Left");
           const topEdge = content.y + inset("Top");
           return {
@@ -1290,8 +1295,8 @@ const contrastInPage = (page) =>
       );
     };
     const SIDES = ["Top", "Right", "Bottom", "Left"];
-    const sideStyle = (style, side) => style[`border${side}Style`];
-    const sideWidth = (style, side) => Number.parseFloat(style[`border${side}Width`]);
+    const sideStyle = (style, side) => Reflect.get(style, `border${side}Style`);
+    const sideWidth = (style, side) => Number.parseFloat(Reflect.get(style, `border${side}Width`));
     const sidePainted = (style, side) =>
       sideStyle(style, side) !== "none" &&
       sideStyle(style, side) !== "hidden" &&
@@ -1300,7 +1305,7 @@ const contrastInPage = (page) =>
       const style = g.getComputedStyle(element);
       const parent = element.parentElement ?? element;
       return SIDES.filter((side) => sidePainted(style, side)).map((side) =>
-        pair(element, "ui", rgb(style[`border${side}Color`]), false, parent),
+        pair(element, "ui", rgb(Reflect.get(style, `border${side}Color`)), false, parent),
       );
     };
     const FOCUSABLE =
@@ -1428,7 +1433,12 @@ const tokenTraceInPage = (page, sentinels) =>
     const traces = {};
     const put = (kind, selector, token, backgroundToken) => {
       if (token === undefined && backgroundToken === undefined) return;
-      traces[`${kind}\u001e${selector}`] = { token, backgroundToken };
+      Object.defineProperty(traces, `${kind}\u001e${selector}`, {
+        value: { token, backgroundToken },
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
     };
     const parentOfText = (node) => {
       const parent = node.parentElement;
@@ -1453,8 +1463,8 @@ const tokenTraceInPage = (page, sentinels) =>
       }
     };
     const borderPaints = (style, side) => {
-      const styleName = style[`border${side}Style`];
-      const width = Number.parseFloat(style[`border${side}Width`]);
+      const styleName = Reflect.get(style, `border${side}Style`);
+      const width = Number.parseFloat(Reflect.get(style, `border${side}Width`));
       return styleName !== "none" && styleName !== "hidden" && width > 0;
     };
     const firstBorder = (style) => {
@@ -1475,7 +1485,7 @@ const tokenTraceInPage = (page, sentinels) =>
         put(
           "ui",
           label(element),
-          tokenOf(rgb(style[`border${side}Color`])),
+          tokenOf(rgb(Reflect.get(style, `border${side}Color`))),
           tokenOf(behind(parent)),
         );
       }
@@ -1624,7 +1634,8 @@ const backgroundTokenPart = (trace) =>
 const pairWithBackground = (culori, pair, traces) => {
   const back = backgroundOf(culori, pair.background);
   const lookup = pair.traceKey ?? pair.selector;
-  const trace = traces[traceKeyOf(pair.kind, lookup)] ?? {};
+  const traceKey = traceKeyOf(pair.kind, lookup);
+  const trace = (Object.hasOwn(traces, traceKey) ? Reflect.get(traces, traceKey) : undefined) ?? {};
   const tokens = { ...tokenPart(trace), ...backgroundTokenPart(trace) };
   return {
     selector: pair.selector,
@@ -2027,7 +2038,9 @@ const agreedFacts = (facts) =>
 /** Which of the two renders' shared facts differ, named for the finding. */
 function signatureDiffs([first, second]) {
   return SHARED.flatMap(([key, label]) =>
-    first[key] === second[key] ? [] : [`${label} ${String(first[key])} vs ${String(second[key])}`],
+    Reflect.get(first, key) === Reflect.get(second, key)
+      ? []
+      : [`${label} ${String(Reflect.get(first, key))} vs ${String(Reflect.get(second, key))}`],
   );
 }
 

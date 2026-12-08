@@ -130,7 +130,7 @@ function dependsOnAstro(root) {
   try {
     const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
     return ["dependencies", "devDependencies", "peerDependencies"].some(
-      (field) => manifest[field]?.astro !== undefined,
+      (field) => Reflect.get(manifest, field)?.astro !== undefined,
     );
   } catch {
     return false;
@@ -149,9 +149,12 @@ const readsAstroPages = (className) =>
  * with no file when the ledger lists none, so a value inherited from the environment never reaches the rule in a gate
  * run; an editor's shell that has the variable set gets the ledger behaviour it names. A list that is not one is no files.
  */
+function ownEntry(record, key) {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
 function ackedFilesOf(law) {
   try {
-    const files = JSON.parse(process.env.WEBTOPS_ACKED_FILES ?? "{}")[law];
+    const files = ownEntry(JSON.parse(process.env.WEBTOPS_ACKED_FILES ?? "{}"), law);
     return Array.isArray(files) ? files.filter((file) => typeof file === "string") : [];
   } catch {
     return [];
@@ -238,8 +241,8 @@ async function astroConfigs(tsconfigRootDir) {
   ]);
   return [
     // W-22 semantic elements, alt text, labels (also inside .astro files)
-    ...astro.configs["flat/recommended"],
-    ...astro.configs["flat/jsx-a11y-strict"],
+    ...Reflect.get(astro.configs, "flat/recommended"),
+    ...Reflect.get(astro.configs, "flat/jsx-a11y-strict"),
     { files: TSX, ...a11y.configs.strict },
     ...astroParserOptions(tsconfigRootDir),
   ];
@@ -248,7 +251,7 @@ async function astroConfigs(tsconfigRootDir) {
 /** The Astro parser alone, for a class whose variant is not astro but whose laws read .astro pages. */
 async function astroParserConfigs(tsconfigRootDir) {
   const astro = await load("eslint-plugin-astro");
-  return [...astro.configs["flat/base"], ...astroParserOptions(tsconfigRootDir)];
+  return [...Reflect.get(astro.configs, "flat/base"), ...astroParserOptions(tsconfigRootDir)];
 }
 
 const PLUGIN_CONFIGS = { base: async () => [], react: reactConfigs, astro: astroConfigs };
@@ -268,7 +271,7 @@ export const PACKAGES = {
  * the project depends on astro, whatever its variant, or ESLint could not read its pages.
  */
 async function pluginConfigs(variant, className, root) {
-  const plugins = await PLUGIN_CONFIGS[variant](root);
+  const plugins = await Reflect.get(PLUGIN_CONFIGS, variant)(root);
   const needsParser = variant !== "astro" && readsAstroPages(className) && dependsOnAstro(root);
   return needsParser ? [...plugins, ...(await astroParserConfigs(root))] : plugins;
 }

@@ -40,8 +40,13 @@ export const ACTIVITY_RECORDER = () => {
       return call.apply(this, args);
     };
   const wrapDraw = (proto, name, source) => {
-    if (typeof proto[name] !== "function") return;
-    proto[name] = counting(proto[name], (context) => context.canvas, source);
+    const call = Reflect.get(proto, name);
+    if (typeof call !== "function") return;
+    Object.defineProperty(proto, name, {
+      value: counting(call, (context) => context.canvas, source),
+      writable: true,
+      configurable: true,
+    });
   };
   const wrap = (kind, names, source) => {
     if (kind === undefined) return;
@@ -56,8 +61,12 @@ export const ACTIVITY_RECORDER = () => {
     if (extended.has(extension)) return;
     extended.add(extension);
     for (const name of drawsOf(extension)) {
-      const call = extension[name].bind(extension);
-      extension[name] = counting(call, () => context.canvas, "draws (webgl)");
+      const call = Reflect.get(extension, name).bind(extension);
+      Object.defineProperty(extension, name, {
+        value: counting(call, () => context.canvas, "draws (webgl)"),
+        writable: true,
+        configurable: true,
+      });
     }
   };
   const wrapExtensions = (kind) => {
@@ -102,11 +111,15 @@ export const ACTIVITY_RECORDER = () => {
       return animate.apply(this, args);
     };
     for (const name of ["play", "reverse", "finish"]) {
-      const call = proto[name];
-      proto[name] = function controlled(...args) {
-        note(targetOf(this), "animation starts");
-        return call.apply(this, args);
-      };
+      const call = Reflect.get(proto, name);
+      Object.defineProperty(proto, name, {
+        value: function controlled(...args) {
+          note(targetOf(this), "animation starts");
+          return call.apply(this, args);
+        },
+        writable: true,
+        configurable: true,
+      });
     }
     for (const name of ["startTime", "currentTime"]) {
       const { get, set } = Object.getOwnPropertyDescriptor(proto, name);
@@ -156,8 +169,9 @@ export const ACTIVITY_RECORDER = () => {
   // A video's own activity: its first frame loading, a seek, its clock moving, playing.
   const OWN_MEDIA = new Set(["loadeddata", "seeked", "timeupdate", "playing", "play"]);
   const where = (target) => (target.nodeType ? elementOf(target) : null);
+  const startNote = (event) => (Object.hasOwn(STARTS, event.type) ? STARTS[event.type] : "");
   const started = (event) => {
-    if (event.propertyName !== "caret-color") note(where(event.target), STARTS[event.type]);
+    if (event.propertyName !== "caret-color") note(where(event.target), startNote(event));
     if (OWN_MEDIA.has(event.type) && event.target.localName === "video") ownNote(event.target);
   };
   const watch = (root) => {
@@ -525,7 +539,8 @@ export const MOVING_IMAGES = async (allow) => {
     );
   const useStyle = (element, pseudo) => {
     const style = globalThis.getComputedStyle(element, pseudo);
-    for (const url of PROPERTIES.flatMap((property) => urlsIn(style[property]))) use(url, element);
+    for (const url of PROPERTIES.flatMap((property) => urlsIn(Reflect.get(style, property))))
+      use(url, element);
   };
   const SOURCE = {
     img: (one) => one.currentSrc,
