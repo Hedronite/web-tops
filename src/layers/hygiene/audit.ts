@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import { writeFileSync } from "node:fs";
 import type { RawFinding } from "../../report/findings.ts";
 import type { AuditLevel, ExecResult } from "../../gate/types.ts";
@@ -19,7 +20,7 @@ import {
 const RANK: Readonly<Record<string, number>> = { low: 1, moderate: 2, high: 3, critical: 4 };
 
 function rankOf(level: string): number {
-  return RANK[level] ?? 0;
+  return ownValue(RANK, level) ?? 0;
 }
 
 /** Output that says the advisory registry could not be reached, as opposed to a clean or vulnerable result. */
