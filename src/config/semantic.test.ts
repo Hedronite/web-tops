@@ -75,7 +75,7 @@ describe("ts-library keeps unexplained_survivors_max = 0", () => {
       mutation:
         enabled === undefined
           ? { unexplained_survivors_max: max }
-          : { unexplained_survivors_max: max, enabled, reason: "M2" },
+          : { unexplained_survivors_max: max, enabled, reason: "disabled for this test" },
     },
   });
 

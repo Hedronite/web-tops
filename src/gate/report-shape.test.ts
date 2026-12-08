@@ -107,7 +107,7 @@ describe("G2b required comes from the class profile", () => {
   it("a skipped or not-run layer carries required too, and a custom layer is required", async () => {
     const config = cfg({
       optionalLayers: ["crap"],
-      toggles: { mutation: { enabled: false, reason: "M2" } },
+      toggles: { mutation: { enabled: false, reason: "disabled for this test" } },
       custom: [
         { id: "budgets", tier: 1, command: "true", report: ".web-tops/out/budgets/report.json" },
       ],

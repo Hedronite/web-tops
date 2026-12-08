@@ -206,7 +206,7 @@ export interface Finding {
   readonly tool: Tool;
   /** The tool's rule id, or a kit id for one of the gate's own checks. */
   readonly rule: string;
-  /** The law the finding maps to, or null until a reader maps it (M3). */
+  /** The law the finding maps to, or null when no reader maps it. */
   readonly law: string | null;
   /** A `skip` finding records a step the class does not map, or one switched off; its reason is the message. */
   readonly verdict: Verdict;

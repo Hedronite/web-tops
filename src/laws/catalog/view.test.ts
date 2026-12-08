@@ -95,8 +95,8 @@ describe("explainText", () => {
       "severity:  A (a break needs an acknowledgement, or is ack-missing)",
     );
     expect(explainText(law("W-03"))).toContain("judged:    no (not judged yet)");
-    expect(explainText(law("W-36"))).toContain("judged:    m3 (gets a reader in M3)");
-    expect(explainText(law("W-44"))).toContain("judged:    m4 (gets a reader in M4)");
+    expect(explainText(law("W-36"))).toContain("judged:    m3 (a reader from M3)");
+    expect(explainText(law("W-44"))).toContain("judged:    m4 (a reader from M4)");
   });
 
   it("says none for a law with no tool rules, and prints a note only when there is one", () => {

@@ -48,7 +48,7 @@ export function defaultReaders(): ReadonlyMap<string, LawReader> {
 
 /**
  * The artifact of gate 1 or gate 6 each tool's reader reads. The laws layer consumes each as optional (R92): the step
- * or sub-layer that writes it can be off for a class, or not built yet. A law that maps one of these rules while its
+ * or sub-layer that writes it can be off for a class, or have no reader. A law that maps one of these rules while its
  * artifact is missing is `not-evaluated`, so a required law whose input is missing ends the run instead of passing on
  * nothing. `bun` runs two checks, so its artifact follows the rule: the audit, or the frozen install.
  */

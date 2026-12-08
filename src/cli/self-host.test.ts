@@ -229,7 +229,7 @@ describe("G7d: AGENTS.md says where the repo stands", () => {
     for (const command of ["baseline", "survivors", "laws", "acks", "law-diff"]) {
       expect(state()).toContain(command);
     }
-    expect(state()).not.toMatch(/off until M[23]|not built yet/);
+    expect(state()).not.toMatch(/off until M[23]|not\s+built\s+yet/);
   });
 });
 
@@ -310,11 +310,16 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
     ]);
   });
 
-  it("pins every action in both jobs by full commit SHA", () => {
-    const used = [...stepsOf("gate-shard"), ...stepsOf("gate")]
+  it("pins every action in all four jobs by full commit SHA", () => {
+    const used = [
+      ...stepsOf("gate-shard"),
+      ...stepsOf("gate-macos-shard"),
+      ...stepsOf("gate"),
+      ...stepsOf("gate-macos"),
+    ]
       .map((step) => get(step, "uses"))
       .filter((value) => value !== undefined);
-    expect(used).toHaveLength(11);
+    expect(used.length).toBeGreaterThan(11);
     for (const action of used) expect(action).toEqual(matching(/^[\w./-]+@[0-9a-f]{40}$/));
   });
 

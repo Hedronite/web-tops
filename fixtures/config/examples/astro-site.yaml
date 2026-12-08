@@ -63,13 +63,13 @@ layers:
     reason: "not set up by `webtops init`: it writes no `build` and installs no @axe-core/playwright"
   rendered:
     enabled: false
-    reason: "not built yet: there is no reader for rendered checks"
+    reason: "not set up by `webtops init`: it writes no `build` or `routes`"
     routes: ["/"]
     widths: [1280, 320]
     reduced_motion: true
   themes:
     enabled: false
-    reason: "not built yet: there is no theme reader"
+    reason: "not set up by `webtops init`: it configures no `themes`"
     switch: { mechanism: attribute, name: data-theme }
     schemes: [light, dark]
     tokens: ["--color-bg", "--color-fg"]

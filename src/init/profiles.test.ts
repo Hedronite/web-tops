@@ -35,9 +35,10 @@ describe("drop-in profiles agree with the class table", () => {
 
     it("says why a layer the class maps is left off, and never that a landed milestone will add it", () => {
       const why =
-        /^(not set up by `webtops init`: |not turned on by `webtops init` yet; |not built yet: |ui-components fixture pages are deferred)/;
+        /^(not set up by `webtops init`: |not turned on by `webtops init` yet; |ui-components fixture pages are deferred)/;
       for (const key of LAYER_KEYS.filter((layer) => table.layers.includes(layer))) {
-        expect(profile.disabled[key] ?? "not built yet: on", key).toMatch(why);
+        const reason = profile.disabled[key];
+        if (reason !== undefined) expect(reason, key).toMatch(why);
       }
       for (const reason of Object.values(profile.disabled)) expect(reason).not.toMatch(/\bM\d\b/);
     });

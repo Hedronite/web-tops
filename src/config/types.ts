@@ -33,7 +33,7 @@ export interface SizeLimitLayer extends PackageExportsLayer {
   readonly entries?: Readonly<Record<string, number>>;
 }
 
-/** Reserved for M4 and M5: validated, not read yet (section 9). */
+/** The reserved shape of a layer section: validated, and read by the layer that owns it (section 9). */
 /** Motion a project declares essential (WCAG 2.2.2): the selector, and why it must move (W-43). */
 export interface EssentialMotion {
   readonly selector: string;

@@ -31,13 +31,13 @@ gates:
       - { glob: "src/generated/**", reason: "written by the schema compiler" }
   crap:
     enabled: false
-    reason: "M2: native CRAP is not built yet"
+    reason: "disabled in this fixture: CRAP is judged in its own fixture"
     cap: 4
     scope: diff
     complexity: { nullish_discount: true }
   mutation:
     enabled: false
-    reason: "M2: mutation is not built yet"
+    reason: "disabled in this fixture: no Stryker is installed"
     engine: stryker
     scope: diff
     base: origin/main
@@ -69,7 +69,7 @@ layers:
     - { id: bundle-check, tier: 1, command: "bun run bundle-check", report: .web-tops/out/bundle.json }
 laws:
   enabled: false
-  reason: "M3: laws are not built yet"
+  reason: "disabled in this fixture: laws are judged in their own fixture"
   select: default
   ack_ledger: .web-tops/acks.yaml
 report:

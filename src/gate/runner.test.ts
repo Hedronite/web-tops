@@ -160,11 +160,11 @@ describe("G2a runner: §3.1 order, stop on failure, --keep-going, --max-tier, --
       fakeLayer({ id: "crap", gate: 4, calls }),
       fakeLayer({ id: "build-output", gate: 6, calls, classes: ["astro-site"] }),
     ];
-    const report = await run(layers, cfg({ toggles: { crap: off("M2: native CRAP") } }));
+    const report = await run(layers, cfg({ toggles: { crap: off("disabled for this test") } }));
     expect(calls).toEqual(["hygiene"]);
     expect(report.layers.find((layer) => layer.id === "crap")).toMatchObject({
       verdict: "skip",
-      reason: "M2: native CRAP",
+      reason: "disabled for this test",
     });
     expect(report.layers.find((layer) => layer.id === "build-output")).toMatchObject({
       verdict: "skip",

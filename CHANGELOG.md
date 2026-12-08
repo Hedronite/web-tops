@@ -3,6 +3,15 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### The tree no longer promises M1 to M5 work, and reads 0.5.0
+- Every tracked file is swept of text promising that unfinished work lands later, or that a finished feature is still
+  read "from M5": section 7's rendered-interface rows, the probe fixture, the `not-run` report example, the kit's own
+  config comment, the law `judged:` wording and two code comments now describe the readers that own the data. A
+  regression test reads `git ls-files` and fails any tracked file that promises future milestone work again.
+- `README.md` and `WEB_TOPS.md` §19 state that M0 to M5 are done and **0.5.0** is the M5 release, with M4 shipped in
+  0.4.0. `package.json` stays at 0.4.0 and the protocol at 0.3.0 (draft) until the release commit.
+- The CI SHA pin in `self-host.test.ts` now covers all four jobs (`gate-shard`, `gate-macos-shard`, `gate`,
+  `gate-macos`), not just the two shard-join pairs.
 ### `webtops init` turns on crap and laws by default
 - Every profile now writes `gates.crap` enabled instead of switching it off, so a new project judges CRAP on its
   first gate run; the floors (`gates.crap.cap`) are unchanged per class.

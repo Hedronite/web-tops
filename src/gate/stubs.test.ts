@@ -5,7 +5,7 @@ import { buildRegistry } from "./registry.ts";
 import { runGate } from "./runner.ts";
 import { stubLayer, unmappedCustomLayer } from "./stubs.ts";
 
-function runReal(config: GateConfig, extra = stubLayer("later", 6, 1, "M4")) {
+function runReal(config: GateConfig, extra = stubLayer("later", 6, 1, "a later layer")) {
   return runGate({
     layers: [...buildRegistry(config), extra],
     config,
@@ -41,7 +41,7 @@ describe("G2e stubs and custom layers: unbuilt stubs report not-run when enabled
     );
     const layer = report.layers.find((entry) => entry.id === "later");
     expect(layer?.verdict).toBe("not-run");
-    expect(layer?.reason).toContain("M4");
+    expect(layer?.reason).toContain("a later layer");
     expect(report.exit_code).toBe(1);
     expect(report.layers.filter((entry) => entry.verdict === "not-run")).toHaveLength(1);
     expect(report.counts.ran).toBe(0);
