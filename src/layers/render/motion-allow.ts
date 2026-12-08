@@ -1,5 +1,4 @@
 import type { EssentialMotion } from "../../config/types.ts";
-import { engineProbe } from "./motion-probe.mjs";
 /** The selector probe: the page function that asks the browser to parse one selector, and its argument. */
 export type SelectorProbe = (selector: string) => Promise<string>;
 /** One invalid entry, worded as the config error the gate prints: the entry, and the engine's own message. */
@@ -16,6 +15,11 @@ const checked = async (
   }
   return problems;
 };
+/** Load the Chromium probe lazily: its module carries the browser closures and is not a published .ts source. */
+async function probeIn(cwd: string, selector: string): Promise<string> {
+  const { engineProbe } = await import("./motion-probe.mjs");
+  return engineProbe(cwd, selector);
+}
 /**
  * The invalid `motion_allow` selectors, each checked once by the browser engine before any motion window opens
  * (WEB_TOPS.md section 7). Empty when every selector parses. The probe is injectable so a unit test never launches a
@@ -24,7 +28,7 @@ const checked = async (
 export async function motionAllowProblems(
   cwd: string,
   entries: readonly EssentialMotion[],
-  probe: SelectorProbe = (selector) => engineProbe(cwd, selector),
+  probe: SelectorProbe = (selector) => probeIn(cwd, selector),
 ): Promise<readonly string[]> {
   return checked(probe, entries);
 }
