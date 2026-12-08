@@ -100,23 +100,42 @@ const ticking = (head: string, extra = ""): string =>
     head,
   );
 
-/** A five-picture CSS intro: one discrete picture per step of `steps(5)`, started after load. */
-const stepsIntro = (duration: string): string =>
+/**
+ * Runs `code` when the window takes its first sample, so a plant's steps follow the window and not the host's
+ * clock: a slow gate host cannot move the change out of the window. The window reads activity once for its
+ * opening still and then once per sample; the second read is the first sample.
+ */
+const onWindow = (code: string): string =>
+  script(`(() => {
+  const state = globalThis.__webtopsActivity;
+  let reads = 0;
+  Object.defineProperty(globalThis, "__webtopsActivity", {
+    configurable: true,
+    get() {
+      reads += 1;
+      if (reads === 2) {
+        const box = document.getElementById("box");
+        ${code}
+      }
+      return state;
+    },
+  });
+})();`);
+/** A five-picture CSS intro: five backgrounds with `steps(5)` timing, started when the window opens. */
+const stepsIntro = (durationMs: number): string =>
   page(
-    BOX,
-    `<style>@keyframes intro { from { background: #111 } to { background: #999 } } #box { animation: intro ${duration} steps(5) 400ms forwards }</style>`,
+    BOX + onWindow('box.classList.add("intro");'),
+    `<style>@keyframes intro { 0% { background: #111 } 20% { background: #222 } 40% { background: #333 } 60% { background: #444 } 80% { background: #555 } 100% { background: #666 } } #box.intro { animation: intro ${String(durationMs)}ms steps(5) forwards }</style>`,
   );
-/** A DOM intro that changes the box every frame for 300 ms, started after load. */
+/** A DOM intro that changes the box every frame for 300 ms, starting when the window opens. */
 const rafIntro = page(
   BOX +
-    script(
-      'setTimeout(() => { let f = 0; const end = performance.now() + 300; const loop = () => { if (performance.now() >= end) return; f += 1; document.getElementById("box").style.background = f % 2 === 0 ? "#222" : "#c00"; requestAnimationFrame(loop); }; loop(); }, 400);',
+    onWindow(
+      "let f = 0; const end = performance.now() + 300; const loop = () => { if (performance.now() >= end) return; f += 1; box.style.width = `${80 + (f % 40)}px`; requestAnimationFrame(loop); }; loop();",
     ),
 );
-/** One change, after load, that then holds: a region's one settled change. */
-const oneChange = page(
-  BOX + script('setTimeout(() => { document.getElementById("box").style.width = "200px"; }, 400);'),
-);
+/** One change, when the window opens, that then holds: a region's one settled change. */
+const oneChange = page(BOX + onWindow('box.style.width = "200px";'));
 type Expected = "pass" | "never-pass" | "not-evaluated" | "refuse";
 /** A plant: its route, its page (given the server's other origin), what the reader must say, and the signal it needs. */
 type Plant = readonly [string, (other: string) => string, Expected, RegExp?];
@@ -294,11 +313,11 @@ const DOCUMENT_PLANTS: readonly Plant[] = [
   ],
   ["smil-ended", fixed(smil('dur="50ms" fill="freeze"')), "pass"],
   // An early intro that paints several pictures moves, whatever its duration, and so does an every-frame one.
-  ["css-steps-300", fixed(stepsIntro("300ms")), "refuse"],
-  ["css-steps-500", fixed(stepsIntro("500ms")), "refuse"],
-  ["css-steps-700", fixed(stepsIntro("700ms")), "refuse"],
-  ["css-steps-900", fixed(stepsIntro("900ms")), "refuse"],
-  ["css-steps-1250", fixed(stepsIntro("1250ms")), "refuse"],
+  ["css-steps-300", fixed(stepsIntro(300)), "refuse"],
+  ["css-steps-500", fixed(stepsIntro(500)), "refuse"],
+  ["css-steps-700", fixed(stepsIntro(700)), "refuse"],
+  ["css-steps-900", fixed(stepsIntro(900)), "refuse"],
+  ["css-steps-1250", fixed(stepsIntro(1250)), "refuse"],
   ["raf-intro-300", fixed(rafIntro), "refuse"],
   // One change after the window opened, still thereafter: a region settles early on one change.
   ["one-change", fixed(oneChange), "pass"],
