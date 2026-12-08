@@ -63,5 +63,7 @@ layers:
 laws:
   select: default
   ack_ledger: .web-tops/acks.yaml
+  enabled: false
+  reason: "not set up by `webtops init`: ui-components fixture pages are deferred, so W-22 has no axe report, and it installs no secretlint or knip"
 report:
   path: .web-tops/report.json

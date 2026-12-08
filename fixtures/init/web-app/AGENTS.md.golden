@@ -29,7 +29,7 @@ The rules every change is held to are Web-TOPS §3.4, "Stated rules" ([WEB_TOPS.
 
 ## Standards, with the check behind each
 
-**[review]** means no tool catches it; the reviewer must.
+**[review]** means no tool catches it; the reviewer must. Law IDs name the rule; while laws is disabled, these are checked in review, not by the gate.
 
 ### Types
 
@@ -85,7 +85,7 @@ The rules every change is held to are Web-TOPS §3.4, "Stated rules" ([WEB_TOPS.
 bunx webtops gate
 ```
 
-It runs type checks, lint, tests with coverage, CRAP, and the laws. Running `tsc` or `eslint` by hand is not done. A green gate is.
+It runs type checks, lint, tests with coverage, and CRAP. Running `tsc` or `eslint` by hand is not done. A green gate is.
 
 ---
 

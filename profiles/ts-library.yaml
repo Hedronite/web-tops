@@ -8,6 +8,9 @@ js_budget: "n/a"
 playwright: false
 eslint: base
 tools:
+  - "@secretlint/secretlint-rule-preset-recommend"
+  - "knip"
+  - "secretlint"
   - "@arethetypeswrong/cli"
   - "@eslint-community/eslint-plugin-eslint-comments"
   - "@eslint/js"

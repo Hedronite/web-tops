@@ -216,3 +216,28 @@ export function webTopsYaml(profile: DropIn, subject: Subject, astroCheck: Astro
   };
   return HEADER + stringify(doc, { lineWidth: 0 });
 }
+
+/**
+ * The knip config init writes (W-48): the tooling dependencies it installs are not imports the project uses, and the
+ * files init writes are the kit's, so both are named here rather than reported as dead.
+ */
+export function knipConfig(profile: DropIn): string {
+  const generated = [
+    ".dependency-cruiser.cjs",
+    ".secretlintrc.json",
+    "eslint.config.js",
+    "knip.json",
+    "stylelint.config.js",
+    "tsconfig.strict.json",
+  ];
+  return `${JSON.stringify(
+    {
+      $schema: "https://unpkg.com/knip@6/schema.json",
+      ignore: [".web-tops/**", "coverage/**", "dist/**", ...generated],
+      ignoreDependencies: [...profile.tools, "web-tops"].sort(),
+      ignoreExportsUsedInFile: true,
+    },
+    null,
+    2,
+  )}\n`;
+}

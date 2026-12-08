@@ -31,3 +31,4 @@ disabled:
   axe: "ui-components fixture pages are deferred, so there is no page to judge"
   rendered: "not mapped for class: components are judged on fixture pages, not routes"
   themes: "not mapped for class: components declare no themes of their own"
+  laws: "not set up by `webtops init`: ui-components fixture pages are deferred, so W-22 has no axe report, and it installs no secretlint or knip"

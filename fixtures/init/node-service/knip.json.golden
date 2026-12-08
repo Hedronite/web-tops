@@ -1,0 +1,31 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": [
+    ".web-tops/**",
+    "coverage/**",
+    "dist/**",
+    ".dependency-cruiser.cjs",
+    ".secretlintrc.json",
+    "eslint.config.js",
+    "knip.json",
+    "stylelint.config.js",
+    "tsconfig.strict.json"
+  ],
+  "ignoreDependencies": [
+    "@eslint-community/eslint-plugin-eslint-comments",
+    "@eslint/js",
+    "@secretlint/secretlint-rule-preset-recommend",
+    "@vitest/coverage-v8",
+    "@vitest/eslint-plugin",
+    "dependency-cruiser",
+    "eslint",
+    "knip",
+    "prettier",
+    "secretlint",
+    "typescript",
+    "typescript-eslint",
+    "vitest",
+    "web-tops"
+  ],
+  "ignoreExportsUsedInFile": true
+}

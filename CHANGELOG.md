@@ -4,9 +4,16 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 ### `webtops init` turns on crap and laws by default
-- Every profile now writes `gates.crap` and `laws` enabled instead of switching them off with a "not turned on yet"
-  reason. A new project's config therefore judges CRAP and the law table on its first gate run, the same as the kit
-  judges itself; the floors (`gates.crap.cap`) are unchanged per class, and the goldens are regenerated.
+- Every profile now writes `gates.crap` enabled instead of switching it off, so a new project judges CRAP on its
+  first gate run; the floors (`gates.crap.cap`) are unchanged per class.
+- `ts-library` and `node-service` also write `laws` enabled, and install `secretlint` and `knip` so W-39 and W-48
+  can judge the new project; init writes `.secretlintrc.json`, `knip.json` and `.prettierignore` so a fresh project
+  passes those readers and the formatter without hand-written config.
+- `ui-components`, `astro-site` and `web-app` keep `laws` off with a true reason. Their default law set needs inputs
+  init does not configure: ui-components fixture pages are deferred so W-22 has no axe report, and the sites write no
+  `build` or `routes` and install no @axe-core/playwright, html-validate, secretlint or knip. The `rendered` and
+  `themes` off reasons now say what `init` does not set up instead of claiming the readers do not exist. The goldens
+  are regenerated.
 ### Each axe rule refuses exactly one law
 - W-21 no longer reads every axe rule: a contrast failure (`color-contrast`, `color-contrast-enhanced`) refuses
   W-42 and never W-22, `target-size` refuses W-44, the semantic rules (alt text, accessible names, tied labels and

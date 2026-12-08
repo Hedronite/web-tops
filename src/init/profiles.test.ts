@@ -55,8 +55,11 @@ describe("drop-in profiles agree with the class table", () => {
       expect(profile.disabled["astro_check"]).toBeUndefined();
     });
 
-    it("turns crap and laws on, leaves mutation off with its reason, and no tier-1 gate off", () => {
-      expect(["crap", "laws"].map((key) => profile.disabled[key])).toEqual([undefined, undefined]);
+    it("turns crap on, leaves mutation off with its reason, and laws off only with a true reason", () => {
+      expect(profile.disabled["crap"]).toBeUndefined();
+      if (profile.disabled["laws"] !== undefined) {
+        expect(profile.disabled["laws"]).toMatch(/^not set up by `webtops init`: \S/);
+      }
       expect(profile.disabled["mutation"]).toBe(
         "not set up by `webtops init`: it installs no Stryker",
       );

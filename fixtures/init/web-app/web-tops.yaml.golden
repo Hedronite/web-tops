@@ -57,13 +57,15 @@ layers:
     reason: "not set up by `webtops init`: it writes no `build` and installs no @axe-core/playwright"
   rendered:
     enabled: false
-    reason: "not built yet: there is no reader for rendered checks"
+    reason: "not set up by `webtops init`: it writes no `build` or `routes`"
   themes:
     enabled: false
-    reason: "not built yet: there is no theme reader"
+    reason: "not set up by `webtops init`: it configures no `themes`"
   custom: []
 laws:
   select: default
   ack_ledger: .web-tops/acks.yaml
+  enabled: false
+  reason: "not set up by `webtops init`: it writes no `build` or `routes`, and installs no @axe-core/playwright, html-validate, secretlint or knip"
 report:
   path: .web-tops/report.json
