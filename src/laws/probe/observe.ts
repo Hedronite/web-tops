@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { isRecord } from "../../layers/hygiene/tooling.ts";
 import type { Observed } from "./types.ts";
@@ -57,7 +58,7 @@ function collect(
 
 /** The records under a key of a file result: none when it holds no array, and a value that is no record is not one. */
 const recordsUnder = (entry: Item, key: string): Item[] => {
-  const items = entry[key];
+  const items = ownValue(entry, key);
   return Array.isArray(items) ? items.filter(isRecord) : [];
 };
 
