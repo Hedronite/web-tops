@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { spawnSync } from "node:child_process";
 import { symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -10,7 +11,7 @@ import { cleanTemp, put, tempDir } from "../laws/probe/testkit.ts";
 
 afterAll(cleanTemp);
 
-const HEAD = 'protocol: "0.3.0"\nversion: "1"\npackage: fixture\n';
+const HEAD = 'protocol: "' + PROTOCOL + '"\nversion: "1"\npackage: fixture\n';
 
 function parse(extra: string, className: string): WebTopsConfig {
   const read = parseConfig(`${HEAD}class: ${className}\n${extra}`);
@@ -151,7 +152,7 @@ function budgetScratchRepo(baseYaml: string, headYaml: string): string {
 }
 
 describe("webtops law-diff on scratch repos (byte budgets)", () => {
-  const astroB2Base = `protocol: "0.3.0"
+  const astroB2Base = `protocol: "${PROTOCOL}"
 version: "1"
 package: fixture
 class: astro-site
@@ -160,7 +161,7 @@ budgets:
   pages:
     "/x/": 1000
 `;
-  const astroB2Head = `protocol: "0.3.0"
+  const astroB2Head = `protocol: "${PROTOCOL}"
 version: "1"
 package: fixture
 class: astro-site
@@ -180,7 +181,7 @@ budgets:
     SLOW,
   );
 
-  const webAppRoutesB2Base = `protocol: "0.3.0"
+  const webAppRoutesB2Base = `protocol: "${PROTOCOL}"
 version: "1"
 package: fixture
 class: web-app
@@ -189,7 +190,7 @@ budgets:
   routes:
     "/docs": 1000
 `;
-  const webAppRoutesB2Head = `protocol: "0.3.0"
+  const webAppRoutesB2Head = `protocol: "${PROTOCOL}"
 version: "1"
 package: fixture
 class: web-app
@@ -209,7 +210,7 @@ budgets:
     SLOW,
   );
 
-  const entryB2Base = `protocol: "0.3.0"
+  const entryB2Base = `protocol: "${PROTOCOL}"
 version: "1"
 package: fixture
 class: ts-library
@@ -219,7 +220,7 @@ layers:
     entries:
       "./x": 1000
 `;
-  const entryB2Head = `protocol: "0.3.0"
+  const entryB2Head = `protocol: "${PROTOCOL}"
 version: "1"
 package: fixture
 class: ts-library
@@ -240,12 +241,12 @@ layers:
     SLOW,
   );
 
-  const b4Base = `protocol: "0.3.0"
+  const b4Base = `protocol: "${PROTOCOL}"
 version: "1"
 package: fixture
 class: ui-components
 `;
-  const b4Head = `protocol: "0.3.0"
+  const b4Head = `protocol: "${PROTOCOL}"
 version: "1"
 package: fixture
 class: web-app
