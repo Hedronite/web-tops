@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,7 +14,7 @@ const source: unknown = JSON.parse(
 );
 
 const YAML = (enforce: string): string =>
-  `protocol: "0.3.0"\nversion: "1"\npackage: fixture\nclass: ts-library\nenforce: ${enforce}\nbaseline: .web-tops/baseline.json\n`;
+  `protocol: "${PROTOCOL}"\nversion: "1"\npackage: fixture\nclass: ts-library\nenforce: ${enforce}\nbaseline: .web-tops/baseline.json\n`;
 
 function runOf(base: object): object {
   const run: unknown = Reflect.get(base, "run");
@@ -89,8 +90,21 @@ describe("G9a: the baseline command", () => {
     const args = io(project());
     expect(await runBaselineCli(["--force"], args.io)).toBe(2);
     expect(args.err()).toMatch(/usage/);
+    const helpExtra = io(project());
+    expect(await runBaselineCli(["--help", "extra"], helpExtra.io)).toBe(2);
+    expect(helpExtra.err()).toContain("unexpected argument --help");
+    expect(helpExtra.err()).toMatch(/usage/);
   });
 
+  it("names the config problem and every schema problem it found", async () => {
+    const dir = project();
+    write(dir, { "web-tops.yaml": 'protocol: "0.4.0"\n' });
+    const streams = io(dir);
+    expect(await runBaselineCli([], streams.io)).toBe(2);
+    expect(streams.err()).toContain("webtops baseline: web-tops.yaml:");
+    expect(streams.err()).toContain("must have required property 'version'");
+    expect(streams.err()).toContain("; ");
+  });
   it("prints its usage for --help, and is a command of webtops", async () => {
     const help = io(project());
     expect(await runBaselineCli(["--help"], help.io)).toBe(0);
