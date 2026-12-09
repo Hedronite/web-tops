@@ -1,11 +1,10 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { validateReport } from "../config/report.ts";
-import { runGateCli } from "./gate.ts";
-import type { Io } from "./io.ts";
 
 const root = resolve(import.meta.dirname, "../..");
 const dirs: string[] = [];
@@ -16,7 +15,7 @@ afterEach(() => {
   }
 });
 
-const HEAD = 'protocol: "0.3.0"\nversion: "0.1.0"\npackage: pkg\nclass: ts-library\n';
+const HEAD = 'protocol: "' + PROTOCOL + '"\nversion: "0.1.0"\npackage: pkg\nclass: ts-library\n';
 const HARD = `${HEAD}enforce: hard\n`;
 const ADVISORY = `${HEAD}enforce: advisory\nexemption: { until: "2099-12-31", reason: "the gate runs on a bare project" }\n`;
 
@@ -30,19 +29,16 @@ function project(yaml: string | undefined): string {
 }
 
 function run(dir: string, argv: string[], env: Record<string, string | undefined> = {}) {
-  let out = "";
-  let err = "";
-  const io: Io = {
-    out: (text) => {
-      out += text;
-    },
-    err: (text) => {
-      err += text;
-    },
+  const result = spawnSync("bun", [join(root, "src/cli/main.ts"), "gate", ...argv], {
     cwd: dir,
-    env,
-  };
-  return runGateCli(argv, io).then((code) => ({ code, out, err }));
+    encoding: "utf8",
+    env: { ...process.env, ...env },
+  });
+  return Promise.resolve({
+    code: result.status ?? 1,
+    out: result.stdout,
+    err: result.stderr,
+  });
 }
 
 describe("webtops gate, through runGateCli and G1's config", () => {
