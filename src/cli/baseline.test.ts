@@ -90,8 +90,21 @@ describe("G9a: the baseline command", () => {
     const args = io(project());
     expect(await runBaselineCli(["--force"], args.io)).toBe(2);
     expect(args.err()).toMatch(/usage/);
+    const helpExtra = io(project());
+    expect(await runBaselineCli(["--help", "extra"], helpExtra.io)).toBe(2);
+    expect(helpExtra.err()).toContain("unexpected argument --help");
+    expect(helpExtra.err()).toMatch(/usage/);
   });
 
+  it("names the config problem and every schema problem it found", async () => {
+    const dir = project();
+    write(dir, { "web-tops.yaml": 'protocol: "0.4.0"\n' });
+    const streams = io(dir);
+    expect(await runBaselineCli([], streams.io)).toBe(2);
+    expect(streams.err()).toContain("webtops baseline: web-tops.yaml:");
+    expect(streams.err()).toContain("must have required property 'version'");
+    expect(streams.err()).toContain("; ");
+  });
   it("prints its usage for --help, and is a command of webtops", async () => {
     const help = io(project());
     expect(await runBaselineCli(["--help"], help.io)).toBe(0);
