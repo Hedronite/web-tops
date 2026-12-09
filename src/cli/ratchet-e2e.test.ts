@@ -1,4 +1,3 @@
-import { PROTOCOL } from "../config/protocol.ts";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -7,8 +6,9 @@ import { cleanRepos, commit, git, write } from "../diff/test-support.ts";
 import { REAL_TOOL_TIMEOUT } from "../gate/test-support-timeouts.ts";
 import { realProject } from "../layers/tests/testkit.ts";
 import { readBaseline } from "../baseline/read.ts";
-import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+import { runBaselineCli } from "./baseline.ts";
+import { runCheckCli } from "./check.ts";
+import { runGateCli } from "./gate.ts";
 import type { Io } from "./io.ts";
 
 /**
@@ -23,7 +23,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const YAML = `protocol: "${PROTOCOL}"
+const YAML = `protocol: "0.3.0"
 version: "1"
 package: fixture
 class: ts-library
@@ -81,28 +81,6 @@ function adopter(yaml = YAML, files: Readonly<Record<string, string>> = DEBT_FIL
   return project.dir;
 }
 
-const root = resolve(import.meta.dirname, "../..");
-function child(
-  argv: readonly string[],
-  io: {
-    readonly cwd: string;
-    readonly env: Readonly<Record<string, string | undefined>>;
-    out: (text: string) => void;
-    err: (text: string) => void;
-  },
-): Promise<number> {
-  const result = spawnSync("bun", [join(root, "src/cli/main.ts"), ...argv], {
-    cwd: io.cwd,
-    encoding: "utf8",
-    env: { ...process.env, ...io.env },
-  });
-  if (result.stdout !== "") io.out(result.stdout);
-  if (result.stderr !== "") io.err(result.stderr);
-  return Promise.resolve(result.status ?? 1);
-}
-const runGateCli = (argv: readonly string[], io: Io) => child(["gate", ...argv], io);
-const runCheckCli = (argv: readonly string[], io: Io) => child(["check", ...argv], io);
-const runBaselineCli = (argv: readonly string[], io: Io) => child(["baseline", ...argv], io);
 function streams(cwd: string): { io: Io; out: () => string; err: () => string } {
   let out = "";
   let err = "";

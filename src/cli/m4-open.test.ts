@@ -19,7 +19,9 @@ import knipConfig from "../../knip.json" with { type: "json" };
 import vitestConfig from "../../vitest.config.ts";
 import { checkConfigFile, loadConfig, parseConfig } from "../config/validate.ts";
 import { TOOL_PINS } from "../lock/pins.ts";
-import { diagnose } from "./doctor.ts";
+import { diagnose, runDoctorCli } from "./doctor.ts";
+import type { Io } from "./io.ts";
+import { runLockCli } from "./lock.ts";
 
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
 const root = resolve(import.meta.dirname, "../..");
@@ -62,18 +64,20 @@ describe("M4 G0a: M4 build-output tools are pinned exactly", () => {
     expect(pins).not.toContain("chosen in M3");
   });
 
-  it("lock --verify and doctor exit 0, and doctor checks Playwright for browser classes", () => {
-    const run = (command: string) => {
-      const result = spawnSync("bun", [join(root, "src/cli/main.ts"), command], {
+  it("lock --verify and doctor exit 0, and doctor checks Playwright for browser classes", async () => {
+    const run = async (cmd: (argv: readonly string[], io: Io) => Promise<number>) => {
+      const lines: string[] = [];
+      const io: Io = {
+        out: (text) => lines.push(text),
+        err: (text) => lines.push(text),
         cwd: root,
-        encoding: "utf8",
         env: process.env,
-      });
-      return { code: result.status ?? 1, text: `${result.stdout}${result.stderr}` };
+      };
+      return { code: await cmd([], io), text: lines.join("") };
     };
-    const locked = run("lock");
+    const locked = await run(runLockCli);
     expect(locked.code, locked.text).toBe(0);
-    const doc = run("doctor");
+    const doc = await run(runDoctorCli);
     expect(doc.code, doc.text).toBe(0);
     const missing = diagnose(
       { bun: "1.4.4", node: "24.22.3", typescript: TOOL_PINS.typescript, chromium: "present" },
