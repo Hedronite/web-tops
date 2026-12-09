@@ -145,7 +145,7 @@ describe("G0c: check reads the protocol id by range", () => {
     expect(await runCheckCli(["valid/protocol-patch.yaml"], streams)).toBe(0);
     expect(out()).toContain("valid/protocol-patch.yaml: ok");
   });
-  it("accepts a later patch of the minor: 0.3.7 exits 0", async () => {
+  it("accepts a later patch of the minor: 0.4.7 exits 0", async () => {
     const { io: streams, out } = io();
     expect(await runCheckCli(["valid/protocol-patch.yaml"], streams)).toBe(0);
     expect(out()).toContain("valid/protocol-patch.yaml: ok");

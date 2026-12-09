@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
 import { fixturesDir } from "../config/test-support.ts";
 import { TOOL_PINS } from "../lock/pins.ts";
-import { runVersionCli } from "./version.ts";
+import { byName, runVersionCli } from "./version.ts";
 
 // The first two lines are the protocol and the package version. Later steps add a line per pinned
 // tool, so nothing here may pin the total line count.
@@ -56,6 +56,25 @@ describe("webtops version", () => {
     expect(names.length).toBe(Object.keys(TOOL_PINS).length);
   });
 
+  it("sorts any pins it is given, including the equal, lower and higher branches", async () => {
+    expect(byName(["a", "1"], ["b", "2"])).toBe(-1);
+    expect(byName(["b", "2"], ["a", "1"])).toBe(1);
+    expect(byName(["a", "1"], ["a", "2"])).toBe(0);
+    let out = "";
+    await runVersionCli(
+      [],
+      {
+        out: (text) => {
+          out += text;
+        },
+        err: () => undefined,
+        cwd: fixturesDir,
+        env: {},
+      },
+      { c: "3", a: "1", b: "2" },
+    );
+    expect(out.split("\n").slice(2, 5)).toEqual(["a 1", "b 2", "c 3"]);
+  });
   it("exits 2 on an argument", async () => {
     let err = "";
     const code = await runVersionCli(["--json"], {
