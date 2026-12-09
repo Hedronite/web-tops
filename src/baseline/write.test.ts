@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanRepos, commit, git, makeRepo, write } from "../diff/test-support.ts";
 import { canonicalJson } from "./canonical.ts";
+import { parseBaseline, readBaseline } from "./read.ts";
 import { projectBaseline } from "./project.ts";
 import { validateReport } from "../config/report.ts";
 import { realExec } from "../gate/exec.ts";
@@ -273,5 +274,132 @@ describe("G9a: webtops baseline is the only writer, from a passing report on a c
   it("refuses a class with no launch profile", async () => {
     const { dir } = repoWithReport({ class: "cli" });
     expect(JSON.stringify(await run(dir))).toContain("has no launch profile");
+  });
+});
+
+/** A git that answers the work-tree checks with the given status, and HEAD with the report's sha. */
+function gitSaying(status: string, head = "0".repeat(40)): Exec {
+  return (command, args, options) =>
+    args[0] === "rev-parse"
+      ? Promise.resolve({ code: 0, stdout: `${head}\n`, stderr: "" })
+      : args[0] === "status"
+        ? Promise.resolve({ code: 0, stdout: status, stderr: "" })
+        : realExec(command, args, options);
+}
+describe("the baseline reader names every problem it finds", () => {
+  it("names the document itself for a root-level problem", () => {
+    const result = parseBaseline("[]", "b.json");
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.reason).toContain("(document): must be object");
+  });
+  it("joins more than one problem with '; ', each with its own pointer", () => {
+    const result = parseBaseline("{}", "b.json");
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.reason).toContain("/report_version: must have required property");
+    expect(!result.ok && result.reason).toContain("/subject: must have required property");
+    expect(!result.ok && result.reason).toContain("; ");
+  });
+  it("keeps a non-root pointer", () => {
+    const result = parseBaseline(
+      JSON.stringify({ report_version: "1.0.0", findings: 2 }),
+      "b.json",
+    );
+    expect(!result.ok && result.reason).toContain("/findings: must be object");
+  });
+});
+describe("what the work tree says, through the git it is given", () => {
+  it("drops the status letters, every space after them, and the kit's own outputs", async () => {
+    const { dir, sha } = repoWithReport();
+    const result = await writeBaseline({
+      cwd: dir,
+      reportPath: REPORT,
+      baselinePath: "base.json",
+      exec: gitSaying(
+        " M  src/a.ts\n   \n?? src/b.ts\n?? .web-tops/x\n M .web-tops/base.json\n M base.json\n",
+        sha,
+      ),
+    });
+    const text = JSON.stringify(result);
+    expect(text).toContain("uncommitted changes (2): src/a.ts, src/b.ts;");
+    expect(text).not.toContain(".web-tops");
+    expect(text).not.toContain("base.json");
+  });
+  it("counts exactly five files without saying 'and 0 more'", async () => {
+    const { dir, sha } = repoWithReport();
+    const status = [1, 2, 3, 4, 5].map((n) => `?? src/n${String(n)}.ts`).join("\n");
+    const result = await writeBaseline({
+      cwd: dir,
+      reportPath: REPORT,
+      baselinePath: BASELINE,
+      exec: gitSaying(status, sha),
+    });
+    const text = JSON.stringify(result);
+    expect(text).toContain("src/n1.ts, src/n2.ts, src/n3.ts, src/n4.ts, src/n5.ts;");
+    expect(text).not.toContain("and 0 more");
+  });
+  it("says why HEAD could not be read", async () => {
+    const { dir } = repoWithReport();
+    const broken: Exec = (command, args, options) =>
+      args[0] === "rev-parse"
+        ? Promise.resolve({ code: 128, stdout: "", stderr: "fatal: no HEAD" })
+        : realExec(command, args, options);
+    const result = await writeBaseline({
+      cwd: dir,
+      reportPath: REPORT,
+      baselinePath: BASELINE,
+      exec: broken,
+    });
+    expect(JSON.stringify(result)).toContain("cannot read HEAD: fatal: no HEAD");
+  });
+  it("names every looser finding, joined with '; '", async () => {
+    const { dir } = repoWithReport();
+    const report = validateReport(JSON.parse(passing("0".repeat(40))));
+    if (!report.ok) throw new Error("fixture");
+    const tighter = {
+      ...projectBaseline(report.value),
+      findings: {
+        "@typescript-eslint/no-explicit-any": { "src/wire.ts": 1 },
+        "no-console": { "src/wire.ts": 2 },
+      },
+    };
+    write(dir, { [BASELINE]: canonicalJson(tighter) });
+    commit(dir, "two tighter findings");
+    const sha = git(dir, "rev-parse", "HEAD");
+    write(dir, { [REPORT]: passing(sha) });
+    const result = await run(dir);
+    expect(result).toMatchObject({ ok: false });
+    const text = JSON.stringify(result);
+    expect(text).toContain("no-console");
+    expect(text).toContain("no-explicit-any");
+    expect(text).toContain("; ");
+  });
+});
+
+describe("the baseline reader says why a file cannot be read", () => {
+  it("names the path for a file that is not a baseline at all", () => {
+    const result = readBaseline(process.cwd(), "fixtures");
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.reason).toContain("fixtures cannot be read");
+    expect(!result.ok && result.reason).not.toContain("missing");
+  });
+  it("marks a missing file, with the path and the missing reason", () => {
+    const result = readBaseline(process.cwd(), "fixtures/no-such-baseline.json");
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.reason).toBe(
+      "fixtures/no-such-baseline.json cannot be read: the baseline is missing",
+    );
+  });
+});
+describe("the baseline path is checked before the report is read", () => {
+  it("refuses a protected baseline path, naming it and the target problem", async () => {
+    const { dir, sha } = repoWithReport();
+    const result = await writeBaseline({
+      cwd: dir,
+      reportPath: REPORT,
+      baselinePath: "web-tops.yaml",
+      exec: gitSaying("", sha),
+    });
+    expect(result.ok).toBe(false);
+    expect(result.ok ? "" : result.reason).toContain('baseline "web-tops.yaml"');
   });
 });
