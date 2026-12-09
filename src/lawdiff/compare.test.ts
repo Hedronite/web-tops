@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/validate.ts";
 import type { WebTopsConfig } from "../config/types.ts";
@@ -34,7 +35,7 @@ const rulesAt = (level: number): Snapshot["levels"] => ({
 
 const minimalConfig = (): WebTopsConfig => {
   const read = parseConfig(
-    'protocol: "0.3.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n',
+    'protocol: "' + PROTOCOL + '"\nversion: "1"\npackage: fixture\nclass: ts-library\n',
   );
   if (!read.ok) throw new Error("fixture config");
   return read.value;

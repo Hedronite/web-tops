@@ -51,7 +51,11 @@ function readReport(cwd: string, path: string): ReportRead {
 
 /** A path git reports that is not the baseline or the gate's own output. */
 /** The path in a porcelain status line: its status letters and the space after them are dropped, whether or not the first line lost its leading space to a trim. */
-const pathOf = (line: string): string => line.replace(/^\s*\S+\s+/, "");
+const pathOf = (line: string): string => {
+  const status = line.trimStart();
+  const after = status.indexOf(" ");
+  return status.slice(after + 1).trimStart();
+};
 
 function isOutside(line: string, baselinePath: string): boolean {
   const path = pathOf(line);

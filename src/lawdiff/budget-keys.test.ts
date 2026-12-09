@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { describe, expect, it } from "vitest";
 import type { WebTopsConfig } from "../config/types.ts";
 import { budgetForPage } from "../layers/bytes/budgets.ts";
@@ -10,7 +11,7 @@ import { effectiveCapBytes } from "./budgets.ts";
 const NAMES = ["constructor", "__proto__", "toString", "hasOwnProperty"];
 
 const config = (rest: Partial<WebTopsConfig>): WebTopsConfig => ({
-  protocol: "0.3.0",
+  protocol: PROTOCOL,
   version: "0.0.0",
   package: "pkg",
   class: "ts-library",

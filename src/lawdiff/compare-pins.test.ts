@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/validate.ts";
 import type { WebTopsConfig } from "../config/types.ts";
@@ -7,7 +8,7 @@ import type { Part, Snapshot } from "./types.ts";
 
 const bareConfig = (): WebTopsConfig => {
   const read = parseConfig(
-    'protocol: "0.3.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n',
+    'protocol: "' + PROTOCOL + '"\nversion: "1"\npackage: fixture\nclass: ts-library\n',
   );
   if (!read.ok) throw new Error("fixture");
   return read.value;
