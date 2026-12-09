@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hedronite.com/schemas/web-tops/0.3/web-tops.schema.json",
+  "$id": "https://hedronite.com/schemas/web-tops/0.4/web-tops.schema.json",
   "title": "web-tops.yaml",
   "type": "object",
   "required": ["protocol", "version", "package", "class"],
@@ -8,7 +8,7 @@
   "properties": {
     "protocol": {
       "type": "string",
-      "pattern": "^0\\.3\\.[0-9]+$"
+      "pattern": "^0\\.4\\.[0-9]+$"
     },
     "version": {
       "type": "string",

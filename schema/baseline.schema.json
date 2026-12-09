@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hedronite.com/schemas/web-tops/0.3/baseline.schema.json",
+  "$id": "https://hedronite.com/schemas/web-tops/0.4/baseline.schema.json",
   "title": "baseline (.web-tops/baseline.json)",
   "type": "object",
   "required": [

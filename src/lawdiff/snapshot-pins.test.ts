@@ -56,7 +56,7 @@ describe("a config or law catalog that cannot be read", () => {
     });
     expect(messageOf(snap.settings).split("; ")).toEqual([
       "/package: must have required property 'package'",
-      '/protocol: protocol "9" is outside the range this webtops supports (0.3.x)',
+      '/protocol: protocol "9" is outside the range this webtops supports (0.4.0, 0.4.x)',
       "/version: must be string",
       '/class: must be equal to one of the allowed values: ["ts-library","ui-components","astro-site","web-app","node-service","cli","workspace-root","config-only"]',
     ]);

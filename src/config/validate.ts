@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { parseDocument } from "yaml";
 import type { ErrorObject } from "ajv";
 import { ajv, fail, toProblems } from "./ajv.ts";
-import { PROTOCOL_RANGE } from "./protocol.ts";
+import { PROTOCOL, PROTOCOL_RANGE } from "./protocol.ts";
 import { runSemanticChecks, type SemanticContext } from "./semantic.ts";
 import schema from "../../schema/web-tops.schema.json" with { type: "json" };
 import type { Validated, WebTopsConfig } from "./types.ts";
@@ -15,12 +15,17 @@ function protocolOf(doc: unknown): unknown {
   return typeof doc === "object" && doc !== null ? Reflect.get(doc, "protocol") : undefined;
 }
 
+const isLegacyProtocol = (id: unknown): id is string =>
+  typeof id === "string" && /^0\.3\.[0-9]+$/u.test(id);
 function protocolMessage(doc: unknown): (error: ErrorObject) => string | undefined {
   const id = protocolOf(doc);
-  return (error) =>
-    error.instancePath === "/protocol" && error.keyword === "pattern"
-      ? `protocol ${JSON.stringify(id)} is outside the range this webtops supports (${PROTOCOL_RANGE})`
-      : undefined;
+  return (error) => {
+    if (error.instancePath !== "/protocol" || error.keyword !== "pattern") return undefined;
+    if (isLegacyProtocol(id)) {
+      return `protocol ${JSON.stringify(id)} is no longer supported: Web-TOPS ${PROTOCOL} is frozen, and the CHANGELOG.md "Protocol 0.4.0" section lists the migration`;
+    }
+    return `protocol ${JSON.stringify(id)} is outside the range this webtops supports (${PROTOCOL}, ${PROTOCOL_RANGE})`;
+  };
 }
 
 /**

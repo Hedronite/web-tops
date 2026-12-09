@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hedronite.com/schemas/web-tops/0.3/core.schema.json",
+  "$id": "https://hedronite.com/schemas/web-tops/0.4/core.schema.json",
   "title": "Web-TOPS shared core: verdicts, enforcement modes and the failure table (WEB_TOPS.md section 3.3)",
   "$comment": "The shared-core seam (X1). This file references no other schema; the gate report and the config schema reference it. WEB_TOPS.md section 3.3 is its prose.",
   "$defs": {

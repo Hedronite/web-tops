@@ -3,6 +3,48 @@
 All notable changes to this project are listed here. The protocol version and the package version are separate (see `WEB_TOPS.md` §2). Package versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+## [0.5.0] - 2026-12-08
+Web-TOPS 0.5.0 implements protocol 0.4.0.
+### Protocol 0.4.0
+Every verdict, config, schema, law and profile change since `v0.4.0`:
+- **Config and schemas.** `build` (`command`, `dir`), `routes`, and `budgets` (`page_js_bytes`,
+  `static_page_js_bytes`, `route_js_bytes`, `pages`, `routes`, `entries`); `size-limit` takes `default_bytes`,
+  `entries`, `skip_private` and `tier`. `layers.rendered` takes `routes`, `widths` (each at least 320),
+  `reduced_motion`, `exempt`, and `motion_allow` entries of `{selector, reason, unseen_activity}`.
+  `layers.themes` takes `switch` (`mechanism`: `attribute`, `class` or `media`, and `name`), `schemes`, `tokens`
+  (`--*` properties) and `tier`. A custom layer now requires `report` as well as `id`, `tier` and `command`.
+- **Schemas.** Every schema `$id` moves to `/schemas/web-tops/0.4/`; `law.schema.json` accepts `judged: m5`;
+  `gate-report.schema.json` carries the rendered `contrast` block (`mode`, `pairs`, `unattributed`, each pair with
+  theme, route, selector, kind, foreground, background, large and optional tokens) and the mutation layer's
+  `stryker_ms`, `budget_ms` and join `shard_times`.
+- **Laws.** W-29 is JavaScript bytes only (`page-js-bytes` for astro-site, `route-js-bytes` for web-app). W-42 reads
+  the rendered contrast trace and axe `color-contrast`. W-43 is “no visible change with reduced motion and no input”:
+  a 2 s window at uneven 173–229 ms samples over animations, rAF callbacks, canvas, media and caret work, with
+  `motion_allow` as the acknowledgement. W-44 reads axe `target-size`; W-45 a focused-versus-unfocused region, not only
+  an outline; W-46 reflow at 320 CSS px. Axe rules map one-to-one: contrast rules to W-42, `target-size` to W-44,
+  semantic/ARIA rules to W-22, and every other rule to W-21; the two review-only rules are named unmapped.
+- **Rendered checks.** One build and one static server feed the declared routes at each declared width (1280 and 320
+  when none are declared); theme contrast is measured against the nearest painted background in every theme and
+  scheme; the keyboard walk follows same-origin nested frames; closed shadow roots are read through the init script;
+  `motion_allow` selectors are checked once in Chromium before any window opens.
+- **Build output.** Internal links, fragment anchors and local assets are checked natively over parsed `dist/`.
+- **Sharding and joins.** `--shard i/n` splits tests by file and mutation by cost, up to 6 shards; `--join` and
+  `--join-tests` judge every layer; `--join-tests` is accepted beside `--only`; a join job must not be skippable and is
+  red when any needed shard fails.
+- **Mutation shards.** A shard slice with no related tests retries once with `vitest.related=false`; zero mutants is
+  vacuous; a slice with mutants and no tests stays red. Partial and joined reports carry `stryker_ms`, `budget_ms` and
+  `shard_times`.
+- **Write targets (CLI enforcement).** `report.path`, the baseline, the survivor ledger and `laws.ack_ledger` are followed through links
+  and must land inside the project; protected files and a target that is itself a link are refused; writes land by
+  rename over the target.
+- **Profiles and `webtops init`.** CRAP is on for all five profiles. `ts-library` and `node-service` run laws and
+  install `secretlint` and `knip`; init writes `.secretlintrc.json`, `knip.json` and `.prettierignore`.
+  `ui-components`, `astro-site` and `web-app` keep laws off with the true missing-input reason, and the rendered and
+  themes off reasons describe what init does not set up.
+- **Frozen protocol.** `0.4.0` is released, not draft. A config naming `0.3.x` exits 2 with a message naming `0.4.0`
+  and pointing at this section; a patch bump covers wording that changes no verdict, and a minor bump covers any
+  verdict, config or schema change, with the schema `$id` following the minor.
+
 ### The tree no longer promises M1 to M5 work, and reads 0.5.0
 - Every tracked file is swept of text promising that unfinished work lands later, or that a finished feature is still
   read "from M5": section 7's rendered-interface rows, the probe fixture, the `not-run` report example, the kit's own
@@ -392,7 +434,8 @@ The `webtops` CLI in this release implements protocol 0.2.1; the 0.3.0 text is m
 - `docs/brand/web-tops-logo.jpg`.
 - Dual license, MIT OR Apache-2.0.
 
-[Unreleased]: https://github.com/Hedronite/web-tops/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Hedronite/web-tops/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Hedronite/web-tops/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Hedronite/web-tops/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Hedronite/web-tops/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Hedronite/web-tops/compare/v0.1.0...v0.2.0

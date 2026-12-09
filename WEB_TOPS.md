@@ -1,6 +1,6 @@
 # Web-TOPS: Web Testing and Optimization Protocol Suite
 
-**Spec status:** Draft 0.3.0 · **Date:** 2026-11-17 · **Owner:** Hedronite
+**Spec status:** 0.4.0 (frozen) · **Date:** 2026-12-08 · **Owner:** Hedronite
 **Supersedes:** the TS-TOPS 0.1.0 sketch (renamed: the protocol covers the web stack, not only TypeScript)
 **Modeled on:** [Rust-TOPS](https://github.com/Hedronite/rust-tops) and [Go-TOPS](https://github.com/Hedronite/go-tops) 0.3.0
 
@@ -74,8 +74,8 @@ Schema (`schema/web-tops.schema.json` plus a gate-report schema), and per-class 
 
 | Item | Value |
 |---|---|
-| Protocol version | **0.3.0** (draft) |
-| Package version | 0.4.0 (private; a GitHub release, not published to npm) |
+| Protocol version | **0.4.0** (frozen) |
+| Package version | 0.5.0 (private; a GitHub release, not published to npm) |
 | TypeScript | **6.0.x** pinned (6.0.3 current); the gate runs the pin, and `erasableSyntaxOnly` needs 5.8 or later. See below |
 | Runtime | Bun ≥ 1.4 installs and runs `webtops`; Node `^22.23.4 \|\| ^24.15.0 \|\| >=26` runs the tools, in every class (where the pinned tools' engine ranges meet). The range is recorded in `web-tops.lock` (§10) and in `engines` of the kit's `package.json`, beside Bun |
 | Tool lock | `web-tops.lock`; dependency lock `bun.lock`, installed with `--frozen-lockfile` |
@@ -89,6 +89,11 @@ Schema (`schema/web-tops.schema.json` plus a gate-report schema), and per-class 
 | Rendered and themes | `culori` 4.0.2 (OKLCH, `color(display-p3)` and alpha, and the WCAG ratio) with `@types/culori` 4.0.1, `pixelmatch` 8.0.0 with `pngjs` 7.0.0 and `@types/pngjs` 6.0.5 (a focused and an unfocused frame for W-45, eleven samples over 2 s for W-43) |
 | Boundaries and packages | `dependency-cruiser` 18, `publint` 0.3, `@arethetypeswrong/cli` 0.18 |
 | Format | Prettier 3.10 or Biome 2.6, one per repo |
+
+**Version bump rule.** A released protocol is never draft. A patch bump covers wording that changes no verdict; a
+minor bump covers any verdict, config or schema change, and the schema `$id` follows the minor. A config that names an
+older minor is refused, not silently accepted, and the refusal points at the `CHANGELOG.md` section that lists the
+migration.
 
 **Why TypeScript 6.0 and not 7.0.** `typescript` 7.0.2 (the native compiler) is npm `latest`.
 But `typescript-eslint` 8.73 declares `typescript >=4.8.4 <6.1.0`, and `@astrojs/check` 0.9
@@ -1084,7 +1089,7 @@ prints them. §8.2 is generated from these files by `webtops laws sync`.
 ## 9. Configuration: `web-tops.yaml`
 
 ```yaml
-protocol: "0.3.0"
+protocol: "0.4.0"
 version: "0.1.0"
 package: "@hedronite/lts-core"      # or the site name
 class: ts-library
@@ -1467,7 +1472,7 @@ Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any rele
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hedronite.com/schemas/web-tops/0.3/web-tops.schema.json",
+  "$id": "https://hedronite.com/schemas/web-tops/0.4/web-tops.schema.json",
   "type": "object",
   "required": ["protocol", "version", "package", "class"],
   "additionalProperties": false,

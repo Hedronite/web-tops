@@ -5,7 +5,7 @@
 This section is the contract between this repository and any AI coding agents (or human reviewers) working on it. `webtops init` replaces only the text between the `web-tops` markers.
 
 **Class:** `astro-site`
-**Protocol:** Web-TOPS 0.3.0
+**Protocol:** Web-TOPS 0.4.0
 **Package:** `astro-site-example`
 **Enforce:** `hard`
 
