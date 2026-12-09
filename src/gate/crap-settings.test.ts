@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { describe, expect, it } from "vitest";
 import { crapLayer } from "../layers/crap/index.ts";
 import { parseConfig } from "../config/validate.ts";
@@ -11,7 +12,7 @@ import type { GateConfig, LayerContext } from "./types.ts";
 /** G4b, G4c: the CRAP layer's settings reach it: the cap and scope from the config, `--all` from the command line. */
 
 function adapt(yaml: string): GateConfig {
-  const parsed = parseConfig(`protocol: "0.3.0"\nversion: "0.1.0"\npackage: pkg\n${yaml}`);
+  const parsed = parseConfig(`protocol: "${PROTOCOL}"\nversion: "0.1.0"\npackage: pkg\n${yaml}`);
   if (!parsed.ok) {
     throw new Error(JSON.stringify(parsed.problems));
   }
