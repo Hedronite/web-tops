@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { canonicalJson } from "../baseline/canonical.ts";
 import type { Baseline } from "../baseline/types.ts";
 import { validateReport } from "../config/report.ts";
-import type { RawFinding } from "../report/findings.ts";
+import { completeFindings, type RawFinding } from "../report/findings.ts";
+import { applyRatchet } from "../baseline/ratchet.ts";
+import type { LayerReport } from "../config/report.ts";
 import type { Report } from "../report/types.ts";
 import { cleanRepos, commit, git, makeRepo, write } from "../diff/test-support.ts";
 import { loadGateConfig } from "./load.ts";
@@ -114,6 +116,9 @@ describe("G9b: a run above its baseline is refused, layer by layer", () => {
       law: null,
     });
     expect(finding?.fingerprint).toMatch(/^fp1:[0-9a-f]{16}$/);
+    expect(layer(report, "hygiene").findings.map((item) => item.rule)).not.toContain(
+      "ratchet-crap-up",
+    );
     expect(report.passed).toBe(false);
     expect(report.exit_code).toBe(1);
     expect(validateReport(report).ok).toBe(true);
@@ -133,10 +138,28 @@ describe("G9b: a run above its baseline is refused, layer by layer", () => {
   it("refuses a rise in a finding count on the hygiene layer, and keeps metrics.findings equal to its findings", async () => {
     const report = await run(
       project(BASE),
-      layersWith(fakeLayer({ id: "hygiene", findings: [eslint(1), eslint(2)] })),
+      layersWith(
+        fakeLayer({
+          id: "hygiene",
+          findings: [eslint(1), eslint(2)],
+          metrics: {
+            findings: [{ rule: "stale", file: "src/a.ts", count: 9 }],
+          },
+        }),
+      ),
     );
     const hygiene = layer(report, "hygiene");
     expect(hygiene.findings.map((item) => item.rule)).toContain("ratchet-findings-up");
+    expect(hygiene.metrics.findings).toContainEqual({
+      rule: "no-console",
+      file: "src/a.ts",
+      count: 2,
+    });
+    expect(hygiene.metrics.findings).not.toContainEqual({
+      rule: "stale",
+      file: "src/a.ts",
+      count: 9,
+    });
     expect(hygiene.verdict).toBe("refuse");
     expect(report.passed).toBe(false);
     expect(validateReport(report).ok).toBe(true);
@@ -156,9 +179,10 @@ describe("G9b: a run above its baseline is refused, layer by layer", () => {
       layersWith(fakeLayer({ id: "coverage", gate: 3, findings: [hint] })),
     );
     expect(layer(report, "coverage").verdict).toBe("refuse");
-    expect(layer(report, "coverage").findings.map((item) => item.rule)).toContain(
-      "ratchet-census-up",
+    const census = layer(report, "coverage").findings.find(
+      (item) => item.rule === "ratchet-census-up",
     );
+    expect(census?.file).toBeNull();
     expect(report.exit_code).toBe(1);
     const held = await run(
       project({
@@ -188,6 +212,91 @@ describe("G9b: a run above its baseline is refused, layer by layer", () => {
     expect(layer(report, "crap").findings.map((item) => item.rule)).toContain("ratchet-crap-up");
   });
 
+  it("drops a stale findings metric when a counted layer gains no file rows", async () => {
+    const census: RawFinding = {
+      tool: "webtops",
+      rule: "census/eslint-disable",
+      verdict: "pass",
+      message: "an eslint-disable directive",
+    };
+    const report = await run(
+      project({
+        ...BASE,
+        census: { "eslint-disable": { count: 1, fingerprints: ["fp1:0000000000000000"] } },
+      }),
+      layersWith(
+        fakeLayer({
+          id: "hygiene",
+          findings: [census, census],
+          metrics: {
+            findings: [{ rule: "stale", file: "src/a.ts", count: 9 }],
+          },
+        }),
+      ),
+    );
+    const hygiene = layer(report, "hygiene");
+    expect(hygiene.findings.map((item) => item.rule)).toContain("ratchet-census-up");
+    expect(hygiene.metrics).not.toHaveProperty("findings");
+  });
+  it("reads no baseline at all under hard", () => {
+    const crap: LayerReport = {
+      id: "crap",
+      gate: 4,
+      tier: 1,
+      required: true,
+      verdict: "pass",
+      findings: [],
+      metrics: {
+        crap: [{ file: "src/a.ts", name: "f", line: 1, complexity: 3, coverage: 1, crap: 99 }],
+      },
+    };
+    const out = applyRatchet({
+      enforce: "hard",
+      baselinePath: BASELINE,
+      cwd: project(BASE),
+      cap: 4,
+      report: { report_version: "2.0.0", subject: { package: "fixture", root: "." } },
+      layers: [crap],
+      read: () => undefined,
+    });
+    expect(out[0]?.findings).toEqual([]);
+  });
+  it("drops a stale findings metric even when the breach has no file rows", () => {
+    const census: RawFinding = {
+      tool: "webtops",
+      rule: "census/eslint-disable",
+      verdict: "pass",
+      message: "an eslint-disable directive",
+    };
+    const findings = completeFindings([census, census], () => undefined);
+    const hygiene: LayerReport = {
+      id: "hygiene",
+      gate: 1,
+      tier: 1,
+      required: true,
+      verdict: "pass",
+      findings,
+      metrics: {
+        findings: [{ rule: "stale", file: "src/a.ts", count: 9 }],
+        pages: [{ route: "/", bytes: 1 }],
+      },
+    };
+    const out = applyRatchet({
+      enforce: "ratchet",
+      baselinePath: BASELINE,
+      cwd: project({
+        ...BASE,
+        census: { "eslint-disable": { count: 1, fingerprints: ["fp1:0000000000000000"] } },
+      }),
+      cap: 4,
+      report: { report_version: "2.0.0", subject: { package: "fixture", root: "." } },
+      layers: [hygiene],
+      read: () => undefined,
+    });
+    expect(out[0]?.findings.map((item) => item.rule)).toContain("ratchet-census-up");
+    expect(out[0]?.metrics).not.toHaveProperty("findings");
+    expect(out[0]?.metrics.pages).toEqual([{ route: "/", bytes: 1 }]);
+  });
   it("does not read a baseline under hard or advisory", async () => {
     for (const enforce of ["hard", "advisory"] as const) {
       const report = await run(project(undefined), layersWith(crapRows(99)), ratchet({ enforce }));
@@ -213,6 +322,9 @@ describe("G9b: a run above its baseline is refused, layer by layer", () => {
     writeFileSync(join(dir, BASELINE), "{}\n");
     const report = await run(dir, layersWith(crapRows(3)));
     expect(layer(report, "hygiene").findings.map((item) => item.rule)).toContain(
+      "baseline-unreadable",
+    );
+    expect(layer(report, "laws").findings.map((item) => item.rule)).not.toContain(
       "baseline-unreadable",
     );
     expect(report.passed).toBe(false);
