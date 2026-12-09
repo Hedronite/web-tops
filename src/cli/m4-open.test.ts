@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -18,9 +19,7 @@ import knipConfig from "../../knip.json" with { type: "json" };
 import vitestConfig from "../../vitest.config.ts";
 import { checkConfigFile, loadConfig, parseConfig } from "../config/validate.ts";
 import { TOOL_PINS } from "../lock/pins.ts";
-import { diagnose, runDoctorCli } from "./doctor.ts";
-import type { Io } from "./io.ts";
-import { runLockCli } from "./lock.ts";
+import { diagnose } from "./doctor.ts";
 
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
 const root = resolve(import.meta.dirname, "../..");
@@ -63,20 +62,18 @@ describe("M4 G0a: M4 build-output tools are pinned exactly", () => {
     expect(pins).not.toContain("chosen in M3");
   });
 
-  it("lock --verify and doctor exit 0, and doctor checks Playwright for browser classes", async () => {
-    const run = async (cmd: (argv: readonly string[], io: Io) => Promise<number>) => {
-      const lines: string[] = [];
-      const io: Io = {
-        out: (text) => lines.push(text),
-        err: (text) => lines.push(text),
+  it("lock --verify and doctor exit 0, and doctor checks Playwright for browser classes", () => {
+    const run = (command: string) => {
+      const result = spawnSync("bun", [join(root, "src/cli/main.ts"), command], {
         cwd: root,
+        encoding: "utf8",
         env: process.env,
-      };
-      return { code: await cmd([], io), text: lines.join("") };
+      });
+      return { code: result.status ?? 1, text: `${result.stdout}${result.stderr}` };
     };
-    const locked = await run(runLockCli);
+    const locked = run("lock");
     expect(locked.code, locked.text).toBe(0);
-    const doc = await run(runDoctorCli);
+    const doc = run("doctor");
     expect(doc.code, doc.text).toBe(0);
     const missing = diagnose(
       { bun: "1.4.4", node: "24.22.3", typescript: TOOL_PINS.typescript, chromium: "present" },
@@ -289,7 +286,7 @@ describe("M4 G0d: schema and config validate M4 build, routes, budgets, and size
     for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
-  const HEAD = 'protocol: "0.3.0"\nversion: "0.1.0"\npackage: pkg\nclass: web-app\n';
+  const HEAD = 'protocol: "' + PROTOCOL + '"\nversion: "0.1.0"\npackage: pkg\nclass: web-app\n';
 
   it("validates astro-site and web-app example configs with build, routes, and budgets", () => {
     const astro = loadConfig(join(root, "fixtures/config/examples/astro-site.yaml"));
@@ -322,7 +319,9 @@ describe("M4 G0d: schema and config validate M4 build, routes, budgets, and size
     writeFileSync(join(dir, "package.json"), JSON.stringify({ private: false }));
     writeFileSync(
       join(dir, "web-tops.yaml"),
-      'protocol: "0.3.0"\nversion: "1"\npackage: p\nclass: ts-library\nenforce: hard\nlayers:\n  size_limit:\n    skip_private: never published\n',
+      'protocol: "' +
+        PROTOCOL +
+        '"\nversion: "1"\npackage: p\nclass: ts-library\nenforce: hard\nlayers:\n  size_limit:\n    skip_private: never published\n',
     );
     expect(checkConfigFile(join(dir, "web-tops.yaml")).ok).toBe(false);
     writeFileSync(join(dir, "package.json"), JSON.stringify({ private: true }));
