@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,7 +17,7 @@ afterEach(() => {
   }
 });
 
-const HEAD = 'protocol: "0.4.0"\nversion: "0.1.0"\npackage: pkg\nclass: ts-library\n';
+const HEAD = 'protocol: "' + PROTOCOL + '"\nversion: "0.1.0"\npackage: pkg\nclass: ts-library\n';
 const HARD = `${HEAD}enforce: hard\n`;
 const ADVISORY = `${HEAD}enforce: advisory\nexemption: { until: "2099-12-31", reason: "the gate runs on a bare project" }\n`;
 
@@ -93,9 +94,17 @@ describe("webtops gate, through runGateCli and G1's config", () => {
     const result = await run(dir, []);
     expect(result.code).toBe(2);
     expect(result.err).toContain("/gates/crap/cap");
+    expect(result.err).not.toContain("(document)");
     expect(existsSync(join(dir, ".web-tops", "report.json"))).toBe(false);
   });
 
+  it("names a document-level problem as (document), not as an empty pointer", async () => {
+    const dir = project(undefined);
+    writeFileSync(join(dir, "web-tops.yaml"), "[]\n");
+    const result = await run(dir, []);
+    expect(result.code).toBe(2);
+    expect(result.err).toContain("web-tops.yaml (document):");
+  });
   it("exits 2 for a semantic failure: advisory needs an exemption", async () => {
     const dir = project(`${HEAD}enforce: advisory\n`);
     const result = await run(dir, []);
@@ -103,6 +112,12 @@ describe("webtops gate, through runGateCli and G1's config", () => {
     expect(result.err).toContain("/exemption");
   });
 
+  it("exits 2 when the ratchet's baseline history cannot be read", async () => {
+    const dir = project(`${HEAD}enforce: ratchet\nbaseline: .web-tops/baseline.json\n`);
+    const result = await run(dir, []);
+    expect(result.code).toBe(2);
+    expect(result.err).toContain("/baseline");
+  });
   it("exits 2 when there is no web-tops.yaml", async () => {
     const result = await run(project(undefined), []);
     expect(result.code).toBe(2);

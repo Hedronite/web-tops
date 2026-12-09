@@ -298,3 +298,13 @@ survivors:
       at every index, so -depth is 0 at exactly the indices where depth is 0; the
       same commas split and the same parts come out, for every text splitTop reads.
     owner: web-platform
+  - file: src/baseline/ratchet.ts
+    function: src/baseline/ratchet.ts::refusal
+    mutator: ConditionalExpression
+    original: "breach.file === undefined"
+    replacement: "false"
+    occurrence: 1
+    reason: A finding with no file must omit the key under exactOptionalPropertyTypes;
+      keeping it as file undefined reaches completeFindings, whose placeOf maps
+      raw.file ?? null to the same null, so no caller can observe the mutant.
+    owner: web-platform

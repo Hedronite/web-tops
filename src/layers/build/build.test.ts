@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../../config/protocol.ts";
 import {
   existsSync,
   mkdirSync,
@@ -282,7 +283,9 @@ describe("M4 G1: dist page inventory and path validation", () => {
 
   it("resolves default build dir without command in toGateConfig", () => {
     const parsed = parseConfig(
-      'protocol: "0.4.0"\nversion: "1.0.0"\npackage: p\nclass: web-app\nenforce: hard\nbuild: {}\n',
+      'protocol: "' +
+        PROTOCOL +
+        '"\nversion: "1.0.0"\npackage: p\nclass: web-app\nenforce: hard\nbuild: {}\n',
     );
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
@@ -308,7 +311,9 @@ describe("M4 G1: shared single build across two downstream layers (N5)", () => {
     };
 
     const parsed = parseConfig(
-      'protocol: "0.4.0"\nversion: "1.0.0"\npackage: app\nclass: astro-site\nbuild:\n  command: "bun run build"\n  dir: custom-dist\n',
+      'protocol: "' +
+        PROTOCOL +
+        '"\nversion: "1.0.0"\npackage: app\nclass: astro-site\nbuild:\n  command: "bun run build"\n  dir: custom-dist\n',
     );
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.problems));
     const gateConfig = toGateConfig(parsed.value, { dependsOnAstro: true });

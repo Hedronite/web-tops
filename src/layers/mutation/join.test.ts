@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../../config/protocol.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +18,7 @@ afterEach(() => {
 });
 
 const BASE_CONFIG: GateConfig = {
-  protocol: "0.4.0",
+  protocol: PROTOCOL,
   package: "pkg",
   class: "ts-library",
   enforce: "hard",

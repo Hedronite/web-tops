@@ -226,7 +226,7 @@ describe("validateConfig and parseConfig", () => {
       "---",
       "...",
       "\t",
-      'protocol: "0.4.0"',
+      'protocol: "' + PROTOCOL + '"',
       "!!str",
       "}",
     );

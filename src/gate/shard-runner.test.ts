@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +15,7 @@ afterEach(() => {
 const noExec: Exec = () => Promise.resolve({ code: 0, stdout: "", stderr: "" });
 
 const baseConfig: GateConfig = {
-  protocol: "0.4.0",
+  protocol: PROTOCOL,
   package: "fixture",
   class: "ts-library",
   enforce: "hard",

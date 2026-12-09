@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/validate.ts";
 import { ledgerOf } from "../acks/files.ts";
@@ -7,7 +8,9 @@ import { cfg } from "./testkit.ts";
 /** `laws.ack_ledger` reaches the gate's config, and the layers read the ledger from it (WEB_TOPS.md section 8.1). */
 
 const HEAD =
-  'protocol: "0.4.0"\nversion: "0.1.0"\npackage: pkg\nclass: ts-library\nenforce: hard\n';
+  'protocol: "' +
+  PROTOCOL +
+  '"\nversion: "0.1.0"\npackage: pkg\nclass: ts-library\nenforce: hard\n';
 
 function gateOf(body: string) {
   const parsed = parseConfig(`${HEAD}${body}`);

@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import type { SpawnSyncReturns } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -59,7 +60,7 @@ function diag(res: SpawnSyncReturns<string>): string {
 
 const HEAD =
   [
-    'protocol: "0.4.0"',
+    'protocol: "' + PROTOCOL + '"',
     'version: "0.1.0"',
     "package: pkg",
     "class: ts-library",

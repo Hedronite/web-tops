@@ -1,9 +1,10 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { describe, expect, it } from "vitest";
 import type { WebTopsConfig } from "../config/types.ts";
 import { parseConfig } from "../config/validate.ts";
 import { toGateConfig } from "./adapter.ts";
 
-const HEAD = 'protocol: "0.4.0"\nversion: "0.1.0"\npackage: pkg\n';
+const HEAD = 'protocol: "' + PROTOCOL + '"\nversion: "0.1.0"\npackage: pkg\n';
 
 function config(body: string): WebTopsConfig {
   const parsed = parseConfig(`${HEAD}${body}`);

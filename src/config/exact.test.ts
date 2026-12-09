@@ -1,3 +1,4 @@
+import { PROTOCOL } from "./protocol.ts";
 import { rmSync } from "node:fs";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { madeDirs, put, tempDir } from "../init/test-support.ts";
@@ -17,7 +18,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const HEAD = 'protocol: "0.4.0"\nversion: "0.1.0"\npackage: pkg\n';
+const HEAD = 'protocol: "' + PROTOCOL + '"\nversion: "0.1.0"\npackage: pkg\n';
 
 function config(body: string): WebTopsConfig {
   const parsed = parseConfig(`${HEAD}${body}`);

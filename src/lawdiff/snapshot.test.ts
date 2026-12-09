@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { copyFileSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -130,7 +131,8 @@ describe("the other surfaces of a checkout", () => {
     put(dir, {
       "tsconfig.json": '{ "compilerOptions": { "strict": true }, "include": ["src"] }\n',
       "src/a.ts": "export const a = 1;\n",
-      "web-tops.yaml": 'protocol: "0.4.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n',
+      "web-tops.yaml":
+        'protocol: "' + PROTOCOL + '"\nversion: "1"\npackage: fixture\nclass: ts-library\n',
     });
     const snap = await snapshotOf(runner(dir, answering(ok(""), ok(""))), none);
     expect(shown(snap.flags, "tsconfig.json: strict")).toBe("true");

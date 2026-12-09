@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../../config/protocol.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -59,7 +60,7 @@ const FAILS =
 
 /** The project's config: only the tests and mutation layers, so a run judges the shard and nothing else. */
 const CONFIG = `${[
-  'protocol: "0.4.0"',
+  'protocol: "' + PROTOCOL + '"',
   'version: "0.1.0"',
   "package: rw16",
   "class: ts-library",

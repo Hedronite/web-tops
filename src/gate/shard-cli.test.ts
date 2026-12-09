@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -70,7 +71,7 @@ function initRepo(files: Record<string, string>): string {
     dir,
     "web-tops.yaml",
     [
-      'protocol: "0.4.0"',
+      'protocol: "' + PROTOCOL + '"',
       'version: "0.1.0"',
       "package: shard-probe",
       "class: ts-library",

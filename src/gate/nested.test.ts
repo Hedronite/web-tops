@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdirSync,
@@ -206,7 +207,7 @@ function projectStartingItsGate(): string {
   writeFileSync(
     join(dir, "web-tops.yaml"),
     [
-      'protocol: "0.4.0"',
+      'protocol: "' + PROTOCOL + '"',
       'version: "0.1.0"',
       "package: pkg",
       "class: ts-library",

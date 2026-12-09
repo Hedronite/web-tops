@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../../config/protocol.ts";
 import { describe, expect, it } from "vitest";
 import type { WebTopsConfig } from "../../config/types.ts";
 import { contrast, luminance, over, parseColor } from "./color.ts";
@@ -23,8 +24,8 @@ const bytes = (text: string): readonly number[] => {
 const withThemes = (
   themes: NonNullable<NonNullable<WebTopsConfig["layers"]>["themes"]>,
 ): WebTopsConfig => ({
-  protocol: "web-tops/0.4.0",
-  version: "0.4.0",
+  protocol: `web-tops/${PROTOCOL}`,
+  version: PROTOCOL,
   package: "probe",
   class: "web-app",
   enforce: "hard",
@@ -205,14 +206,26 @@ describe("G5: the themes contract", () => {
   });
   it("asks for schemes when the key is absent, not only when it is empty", () => {
     const noSchemes: WebTopsConfig = withThemes({ switch: { mechanism: "class", name: "dark" } });
-    expect(contractProblems(noSchemes).map((one) => one.pointer)).toEqual([
-      "/layers/themes/schemes",
+    expect(contractProblems(noSchemes)).toEqual([
+      {
+        pointer: "/layers/themes/schemes",
+        message:
+          "layers.themes.schemes is required when the layer is on: name at least one scheme (section 7)",
+      },
     ]);
   });
   it("fails a contract that is on without a switch or schemes, and never asks for tokens", () => {
-    expect(contractProblems(bare).map((one) => one.pointer)).toEqual([
-      "/layers/themes/switch",
-      "/layers/themes/schemes",
+    expect(contractProblems(bare)).toEqual([
+      {
+        pointer: "/layers/themes/switch",
+        message:
+          "layers.themes.switch is required when the layer is on: name the mechanism and the name it switches (section 7)",
+      },
+      {
+        pointer: "/layers/themes/schemes",
+        message:
+          "layers.themes.schemes is required when the layer is on: name at least one scheme (section 7)",
+      },
     ]);
     expect(contractProblems(tokens)).toEqual([]);
     expect(contractProblems(noTokens)).toEqual([]);

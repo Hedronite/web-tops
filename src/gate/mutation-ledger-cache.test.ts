@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { describe, expect, it } from "vitest";
 import { mutationLedger } from "./runner.ts";
 import type { Exec, GateConfig, GateOptions } from "./types.ts";
@@ -5,7 +6,7 @@ import type { Exec, GateConfig, GateOptions } from "./types.ts";
 const noExec: Exec = () => Promise.resolve({ code: 0, stdout: "", stderr: "" });
 
 const baseConfig: GateConfig = {
-  protocol: "0.4.0",
+  protocol: PROTOCOL,
   package: "fixture",
   class: "ts-library",
   enforce: "hard",

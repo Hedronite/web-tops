@@ -13,7 +13,7 @@ import { toolNames, lockProblems } from "../lock/verify.ts";
 import { ownValue } from "../config/own.ts";
 
 const EMPTY: Baseline = {
-  report_version: "0.4.0",
+  report_version: "0.3.0",
   subject: { package: "pkg", root: "." },
   crap: {},
   coverage: {},

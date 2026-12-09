@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../../config/protocol.ts";
 import {
   mkdirSync,
   mkdtempSync,
@@ -46,7 +47,7 @@ function readJson(path: string): unknown {
 }
 
 const BASE_CONFIG: GateConfig = {
-  protocol: "0.4.0",
+  protocol: PROTOCOL,
   package: "pkg",
   class: "ts-library",
   enforce: "hard",

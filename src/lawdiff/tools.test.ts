@@ -27,7 +27,7 @@ describe("the tools a project names", () => {
   it("are those of web-tops.lock, and of package.json the kit's own tools, each by file; the rest are other", () => {
     const manifest = {
       dependencies: { a: "1.0.0", eslint: "10.15.0" },
-      devDependencies: { prettier: "^3.0.0", skipped: 3, webtops: "0.4.0" },
+      devDependencies: { prettier: "^3.0.0", skipped: 3, webtops: "0.3.0" },
       peerDependencies: { c: "3.0.0", lockedOnly: "2.0.0" },
       optionalDependencies: { d: "4.0.0" },
     };
@@ -44,7 +44,7 @@ describe("the tools a project names", () => {
       ["other: a", "1.0.0"],
       ["package.json: eslint", "10.15.0"],
       ["package.json: prettier", "^3.0.0"],
-      ["package.json: webtops", "0.4.0"],
+      ["package.json: webtops", "0.3.0"],
       ["other: c", "3.0.0"],
       ["package.json: lockedOnly", "2.0.0"],
     ]);
