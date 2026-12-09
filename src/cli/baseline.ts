@@ -22,12 +22,12 @@ function argsExit(argv: readonly string[], io: Io): number | undefined {
     io.out(USAGE);
     return 0;
   }
-  io.err(`webtops baseline: unexpected argument ${argv[0] ?? ""}\n${USAGE}`);
+  io.err(`webtops baseline: unexpected argument ${String(argv[0])}\n${USAGE}`);
   return 2;
 }
 
-function firstProblem(config: Validated<WebTopsConfig>): string {
-  return config.ok ? "" : `web-tops.yaml: ${config.problems[0]?.message ?? "cannot be read"}`;
+function firstProblem(config: Extract<Validated<WebTopsConfig>, { ok: false }>): string {
+  return `web-tops.yaml: ${config.problems.map((problem) => problem.message).join("; ")}`;
 }
 
 /** The config, or why the command stops: a config that does not load, or one that runs hard. */

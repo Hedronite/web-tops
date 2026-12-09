@@ -1,3 +1,4 @@
+import { PROTOCOL } from "./protocol.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -18,7 +19,7 @@ describe("G3c: layers.rendered and layers.themes have reserved shapes", () => {
   });
 
   it("validates an exempt selector list, and refuses an entry without a reason or with a blank selector", () => {
-    const head = 'protocol: "0.3.0"\nversion: "1"\npackage: p\nclass: astro-site\n';
+    const head = 'protocol: "' + PROTOCOL + '"\nversion: "1"\npackage: p\nclass: astro-site\n';
     const entry = (selector: string, reason?: string): string =>
       `layers:\n  rendered:\n    exempt: [{ selector: "${selector}"${reason === undefined ? "" : `, reason: "${reason}"`} }]\n`;
     expect(parseConfig(`${head}${entry(".map", "a map is two-dimensional")}`).ok).toBe(true);
@@ -27,14 +28,15 @@ describe("G3c: layers.rendered and layers.themes have reserved shapes", () => {
   });
 
   it("leaves the shapes optional: a bare `enabled` entry still validates", () => {
-    const head = 'protocol: "0.3.0"\nversion: "1"\npackage: p\nclass: astro-site\n';
+    const head = 'protocol: "' + PROTOCOL + '"\nversion: "1"\npackage: p\nclass: astro-site\n';
     expect(parseConfig(`${head}layers: { rendered: {}, themes: { enabled: true } }\n`).ok).toBe(
       true,
     );
   });
 
   it("reaches the gate as the render matrix and the theme axis, and leaves both out when undeclared", () => {
-    const head = 'protocol: "0.3.0"\nversion: "1"\npackage: p\nclass: astro-site\nenforce: hard\n';
+    const head =
+      'protocol: "' + PROTOCOL + '"\nversion: "1"\npackage: p\nclass: astro-site\nenforce: hard\n';
     const bare = parseConfig(head);
     const shaped = loadConfig(fixture("valid/rendered-themes.yaml"));
     expect(bare.ok && shaped.ok).toBe(true);
@@ -59,7 +61,8 @@ describe("G3c: layers.rendered and layers.themes have reserved shapes", () => {
   });
 
   it("carries no axis a project did not declare: no routes, widths, reduced pass or tokens of its own", () => {
-    const head = 'protocol: "0.3.0"\nversion: "1"\npackage: p\nclass: web-app\nenforce: hard\n';
+    const head =
+      'protocol: "' + PROTOCOL + '"\nversion: "1"\npackage: p\nclass: web-app\nenforce: hard\n';
     const loaded = parseConfig(
       `${head}layers:\n  rendered: { enabled: true }\n  themes: { switch: { mechanism: media, name: color-scheme }, schemes: [light, dark] }\n`,
     );
