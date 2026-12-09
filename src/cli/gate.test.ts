@@ -94,9 +94,17 @@ describe("webtops gate, through runGateCli and G1's config", () => {
     const result = await run(dir, []);
     expect(result.code).toBe(2);
     expect(result.err).toContain("/gates/crap/cap");
+    expect(result.err).not.toContain("(document)");
     expect(existsSync(join(dir, ".web-tops", "report.json"))).toBe(false);
   });
 
+  it("names a document-level problem as (document), not as an empty pointer", async () => {
+    const dir = project(undefined);
+    writeFileSync(join(dir, "web-tops.yaml"), "[]\n");
+    const result = await run(dir, []);
+    expect(result.code).toBe(2);
+    expect(result.err).toContain("web-tops.yaml (document):");
+  });
   it("exits 2 for a semantic failure: advisory needs an exemption", async () => {
     const dir = project(`${HEAD}enforce: advisory\n`);
     const result = await run(dir, []);
@@ -104,6 +112,12 @@ describe("webtops gate, through runGateCli and G1's config", () => {
     expect(result.err).toContain("/exemption");
   });
 
+  it("exits 2 when the ratchet's baseline history cannot be read", async () => {
+    const dir = project(`${HEAD}enforce: ratchet\nbaseline: .web-tops/baseline.json\n`);
+    const result = await run(dir, []);
+    expect(result.code).toBe(2);
+    expect(result.err).toContain("/baseline");
+  });
   it("exits 2 when there is no web-tops.yaml", async () => {
     const result = await run(project(undefined), []);
     expect(result.code).toBe(2);
