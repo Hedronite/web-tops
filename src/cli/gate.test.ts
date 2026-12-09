@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { validateReport } from "../config/report.ts";
+import { runGateCli } from "./gate.ts";
+import type { Io } from "./io.ts";
 
 const root = resolve(import.meta.dirname, "../..");
 const dirs: string[] = [];
@@ -29,16 +31,19 @@ function project(yaml: string | undefined): string {
 }
 
 function run(dir: string, argv: string[], env: Record<string, string | undefined> = {}) {
-  const result = spawnSync("bun", [join(root, "src/cli/main.ts"), "gate", ...argv], {
+  let out = "";
+  let err = "";
+  const io: Io = {
+    out: (text) => {
+      out += text;
+    },
+    err: (text) => {
+      err += text;
+    },
     cwd: dir,
-    encoding: "utf8",
-    env: { ...process.env, ...env },
-  });
-  return Promise.resolve({
-    code: result.status ?? 1,
-    out: result.stdout,
-    err: result.stderr,
-  });
+    env,
+  };
+  return runGateCli(argv, io).then((code) => ({ code, out, err }));
 }
 
 describe("webtops gate, through runGateCli and G1's config", () => {
