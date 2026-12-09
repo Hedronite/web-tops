@@ -1,4 +1,3 @@
-import { PROTOCOL } from "../config/protocol.ts";
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -290,7 +289,7 @@ describe("M4 G0d: schema and config validate M4 build, routes, budgets, and size
     for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
-  const HEAD = 'protocol: "' + PROTOCOL + '"\nversion: "0.1.0"\npackage: pkg\nclass: web-app\n';
+  const HEAD = 'protocol: "0.3.0"\nversion: "0.1.0"\npackage: pkg\nclass: web-app\n';
 
   it("validates astro-site and web-app example configs with build, routes, and budgets", () => {
     const astro = loadConfig(join(root, "fixtures/config/examples/astro-site.yaml"));
@@ -323,9 +322,7 @@ describe("M4 G0d: schema and config validate M4 build, routes, budgets, and size
     writeFileSync(join(dir, "package.json"), JSON.stringify({ private: false }));
     writeFileSync(
       join(dir, "web-tops.yaml"),
-      'protocol: "' +
-        PROTOCOL +
-        '"\nversion: "1"\npackage: p\nclass: ts-library\nenforce: hard\nlayers:\n  size_limit:\n    skip_private: never published\n',
+      'protocol: "0.3.0"\nversion: "1"\npackage: p\nclass: ts-library\nenforce: hard\nlayers:\n  size_limit:\n    skip_private: never published\n',
     );
     expect(checkConfigFile(join(dir, "web-tops.yaml")).ok).toBe(false);
     writeFileSync(join(dir, "package.json"), JSON.stringify({ private: true }));
