@@ -20,6 +20,327 @@ All notable changes to this project are listed here. The protocol version and th
 - `poire/ts/`: the checked exemplars of TS-POIRE 0.2, a `ts-library` project under `enforce: hard` that gates itself,
   with a lint proof that holds each counter-example to the rule that must report it.
 
+## [0.5.0] - 2026-12-08
+Web-TOPS 0.5.0 implements protocol 0.4.0.
+### Protocol 0.4.0
+Every verdict, config, schema, law and profile change since `v0.4.0`:
+- **Config and schemas.** `build` (`command`, `dir`), `routes`, and `budgets` (`page_js_bytes`,
+  `static_page_js_bytes`, `route_js_bytes`, `pages`, `routes`, `entries`); `size-limit` takes `default_bytes`,
+  `entries`, `skip_private` and `tier`. `layers.rendered` takes `routes`, `widths` (each at least 320),
+  `reduced_motion`, `exempt`, and `motion_allow` entries of `{selector, reason, unseen_activity}`.
+  `layers.themes` takes `switch` (`mechanism`: `attribute`, `class` or `media`, and `name`), `schemes`, `tokens`
+  (`--*` properties) and `tier`. A custom layer now requires `report` as well as `id`, `tier` and `command`.
+- **Schemas.** Every schema `$id` moves to `/schemas/web-tops/0.4/`; `law.schema.json` accepts `judged: m5`;
+  `gate-report.schema.json` carries the rendered `contrast` block (`mode`, `pairs`, `unattributed`, each pair with
+  theme, route, selector, kind, foreground, background, large and optional tokens) and the mutation layer's
+  `stryker_ms`, `budget_ms` and join `shard_times`.
+- **Laws.** W-29 is JavaScript bytes only (`page-js-bytes` for astro-site, `route-js-bytes` for web-app). W-42 reads
+  the rendered contrast trace and axe `color-contrast`. W-43 is “no visible change with reduced motion and no input”:
+  a 2 s window at uneven 173–229 ms samples over animations, rAF callbacks, canvas, media and caret work, with
+  `motion_allow` as the acknowledgement. W-44 reads axe `target-size`; W-45 a focused-versus-unfocused region, not only
+  an outline; W-46 reflow at 320 CSS px. Axe rules map one-to-one: contrast rules to W-42, `target-size` to W-44,
+  semantic/ARIA rules to W-22, and every other rule to W-21; the two review-only rules are named unmapped.
+- **Rendered checks.** One build and one static server feed the declared routes at each declared width (1280 and 320
+  when none are declared); theme contrast is measured against the nearest painted background in every theme and
+  scheme; the keyboard walk follows same-origin nested frames; closed shadow roots are read through the init script;
+  `motion_allow` selectors are checked once in Chromium before any window opens.
+- **Build output.** Internal links, fragment anchors and local assets are checked natively over parsed `dist/`.
+- **Sharding and joins.** `--shard i/n` splits tests by file and mutation by cost, up to 6 shards; `--join` and
+  `--join-tests` judge every layer; `--join-tests` is accepted beside `--only`; a join job must not be skippable and is
+  red when any needed shard fails.
+- **Mutation shards.** A shard slice with no related tests retries once with `vitest.related=false`; zero mutants is
+  vacuous; a slice with mutants and no tests stays red. Partial and joined reports carry `stryker_ms`, `budget_ms` and
+  `shard_times`.
+- **Write targets (CLI enforcement).** `report.path`, the baseline, the survivor ledger and `laws.ack_ledger` are followed through links
+  and must land inside the project; protected files and a target that is itself a link are refused; writes land by
+  rename over the target.
+- **Profiles and `webtops init`.** CRAP is on for all five profiles. `ts-library` and `node-service` run laws and
+  install `secretlint` and `knip`; init writes `.secretlintrc.json`, `knip.json` and `.prettierignore`.
+  `ui-components`, `astro-site` and `web-app` keep laws off with the true missing-input reason, and the rendered and
+  themes off reasons describe what init does not set up.
+- **Frozen protocol.** `0.4.0` is released, not draft. A config naming `0.3.x` exits 2 with a message naming `0.4.0`
+  and pointing at this section; a patch bump covers wording that changes no verdict, and a minor bump covers any
+  verdict, config or schema change, with the schema `$id` following the minor.
+
+### The tree no longer promises M1 to M5 work, and reads 0.5.0
+- Every tracked file is swept of text promising that unfinished work lands later, or that a finished feature is still
+  read "from M5": section 7's rendered-interface rows, the probe fixture, the `not-run` report example, the kit's own
+  config comment, the law `judged:` wording and two code comments now describe the readers that own the data. A
+  regression test reads `git ls-files` and fails any tracked file that promises future milestone work again.
+- `README.md` and `WEB_TOPS.md` §19 state that M0 to M5 are done and **0.5.0** is the M5 release, with M4 shipped in
+  0.4.0. `package.json` stays at 0.4.0 and the protocol at 0.3.0 (draft) until the release commit.
+- The CI SHA pin in `self-host.test.ts` now covers all four jobs (`gate-shard`, `gate-macos-shard`, `gate`,
+  `gate-macos`), not just the two shard-join pairs.
+### `webtops init` turns on crap and laws by default
+- Every profile now writes `gates.crap` enabled instead of switching it off, so a new project judges CRAP on its
+  first gate run; the floors (`gates.crap.cap`) are unchanged per class.
+- `ts-library` and `node-service` also write `laws` enabled, and install `secretlint` and `knip` so W-39 and W-48
+  can judge the new project; init writes `.secretlintrc.json`, `knip.json` and `.prettierignore` so a fresh project
+  passes those readers and the formatter without hand-written config.
+- `ui-components`, `astro-site` and `web-app` keep `laws` off with a true reason. Their default law set needs inputs
+  init does not configure: ui-components fixture pages are deferred so W-22 has no axe report, and the sites write no
+  `build` or `routes` and install no @axe-core/playwright, html-validate, secretlint or knip. The `rendered` and
+  `themes` off reasons now say what `init` does not set up instead of claiming the readers do not exist. The goldens
+  are regenerated.
+### motion_allow selectors are checked by the browser before anything renders
+- Each `layers.rendered.motion_allow` selector is checked once, in Chromium, before any motion window opens. A
+  selector the engine refuses is a config error (`webtops gate` exits 2), naming the entry and the engine's own
+  message; it is not a `not-evaluated` cell. Valid selectors, and valid ones that match nothing, behave as before,
+  with an unmatched entry still reported as a note. No CSS parser is added: the check is the browser's own
+  `querySelector` (section 7).
+### Each axe rule refuses exactly one law
+- W-21 no longer reads every axe rule: a contrast failure (`color-contrast`, `color-contrast-enhanced`) refuses
+  W-42 and never W-22, `target-size` refuses W-44, the semantic rules (alt text, accessible names, tied labels and
+  ARIA) refuse W-22, and every other rule axe runs is W-21. A failure names the rule in every finding.
+- The mapping is exhaustive over the installed axe-core catalogue and pinned against its `getRules()`: a new rule
+  axe ships lands on W-21 instead of being dropped, the two best-practice review items the WCAG tags never run
+  (`frame-tested`, `hidden-content`) are named as unmapped. The catalogue is read from the `axe-core` that
+  `@axe-core/playwright` already installs, so no dependency is added (`WEB_TOPS.md` section 7).
+
+### W-45 walks into same-origin frames
+- The keyboard walk follows a same-origin `iframe`, `frame`, `object` or `embed` into its document, nested
+  frames included, and measures the controls inside it. A ring missing there refuses W-45, naming the frame
+  chain and the control (`iframe#outer >> iframe#inner >> button#b`); a ringed control passes. The region
+  measured inside a frame is offset by each enclosing frame's content origin, so the ring is read where it is
+  painted, and the 200-Tab cap counts across the whole walk.
+- A frame whose content is another origin stays `not-evaluated` and is named: the page cannot read it, and a
+  ring on the frame element says nothing about the document inside (`WEB_TOPS.md` section 7).
+
+
+### W-43 settles a page region on one change only
+- A page region settles early only when it changed once: one transition from its first sampled picture to a final
+  picture first seen at the first step that then holds for every later step, with nothing running at the end and no
+  change in the last four steps. An intro that paints several pictures early refuses instead of passing: a five-step
+  CSS intro over 0.3, 0.5, 0.7, 0.9 or 1.25 s, and a DOM intro that changes every frame for 0.3 s. One change at the
+  first step still passes, and so does a still page (`WEB_TOPS.md` section 7).
+- A named limit is documented: a focus move or a caret shown for under 200 ms between two samples, gone before the
+  trailing four steps, is not seen, because the window samples at 173 to 229 ms.
+
+### W-43 reads a field inside a closed shadow root
+- The init script keeps every shadow root the page attaches, closed or open, in a closure the page never sees:
+  `host.shadowRoot` stays null, and the focus walk, the caret read and the rig's caret sheet reach inside a closed
+  root exactly as they reach inside an open one. A focused field inside a closed root that shows its caret is
+  `not-evaluated` with "caret blinks", one whose caret is transparent passes, and a host with nothing focused inside
+  passes (`WEB_TOPS.md` section 7).
+- A named limit is documented: a closed shadow root declared in the markup with `<template
+  shadowrootmode="closed">` bypasses `attachShadow`, so the walk sees only the host and fails closed.
+### Mutation runs on Ubuntu alone, and joined tests serve one layer
+- The kit's own CI judges mutation on 6 Ubuntu shards and runs 2 macOS test shards with `--only tests`, with no second Stryker run on macOS, so a full gate finishes in a fraction of the wall clock. Both required joins keep `if: ${{ always() }}` and fail closed when any shard failed or was cancelled: `gate (ubuntu-latest)` joins mutation and tests, and `gate (macos-latest)` joins the macOS test partials for coverage and CRAP, then judges the laws.
+- `--join-tests <dir>` is accepted beside `--only <layer>` without `--join`; a lone `--join-tests` and `--join-tests` with `--shard` stay refused. The tests layer takes the joined path whenever a joined tests directory is given, and the write root is cleared only for the directory the run joins.
+
+### W-43 no longer refuses a canvas for painting once, or a still page for being measured
+
+- A canvas may change once: one transition from its first sampled picture to a final picture that then holds for every
+  later step, and that change must be first seen at the first or second step of the window. Two or more changes refuse, and so does any
+  change in the last four steps, so a canvas that runs for a while and stops is still refused. Before, any change across
+  the window refused, so a 3D scene whose first frame landed just after the window opened was refused, and the same page
+  passed or was refused from one run to the next. A canvas that keeps drawing is still not-evaluated whether or not its
+  pixels change (`WEB_TOPS.md` section 7). **A first paint first seen at the third step or later is still refused**: there
+  is no ready signal or wait setting, so paint before the window opens or put the canvas under `motion_allow`.
+- The one change is allowed only when the element's own activity made it: a draw counted on the canvas, or for a video
+  its `loadeddata`, `seeked`, `timeupdate`, `playing` or `play` event, in the step it was first seen or the one before. A
+  change with none, such as an overlay appearing over a canvas, is judged as a page region is. A canvas that draws after
+  the second step is not-evaluated, whether or not its pixels differ.
+- A focused text field now counts as blinking a caret while a caret-color transition or animation of the page's own
+  runs on it or on an ancestor and passes through a colour that can be seen (a page fading a red caret to transparent
+  counts for as long as it runs, and such a transition outranks the rig's sheet, so its pixels move as well), and
+  otherwise when its computed caret colour can be seen, read at each sample with the rig's own caret sheet switched
+  off for that one synchronous read. The rig finishes and cancels only a transition its own switching started, never
+  one the page had running. A caret that appeared during the
+  window by any CSS route (an inline style, a class, a sibling's class, `:has`, `:checked`, `:placeholder-shown`, a
+  Web Animations caret-color, a focus or a style sheet) used to pass and is now not-evaluated.
+- A canvas or video whose change nothing of its own accounts for now refuses when it spans more than one step: it
+  was judged as a page region, which let a 400 ms opacity fade pass across the first two steps, where before the
+  one-change rule it refused.
+- A caret that was seen and is then hidden while the page declares a caret-color transition counts as blinking for
+  that transition's duration and delay. The rig's sheet hides the computed change, so a page hiding a visible caret
+  with a transition — a class added after the window opened, say — started none under it and passed. A caret never
+  seen before, or one hidden with no transition declared, behaves as it did.
+- A named limit of the canvas rule: any draw counted on the canvas in the step is its own activity, so a one-time CSS
+  change over a canvas that redraws its unchanged picture in the first or second step passes.
+- "Painted" now asks whether any frame of the window holds more than one colour, not only the first.
+- The window hides the text caret with one style sheet adopted before the first step and kept to the end. It was adopted
+  and removed around every screenshot, which made some still pages change by a pixel or two in every step and be
+  refused.
+### A mutation shard whose slice holds no related tests
+
+- A shard whose slice holds no test related to its files failed with `stryker-failed` and wrote no partial, so the
+  join called the shard missing while the unsharded run judged the same slice. When that same run also instrumented its
+  files and made 0 mutants, the shard now runs its dry run once more with `vitest.related=false`, judges the slice as any
+  run (0 mutants is vacuous), and records the retry in its partial and the report; both runs' time is one `stryker_ms`,
+  under the one budget.
+- A slice that holds mutants and no related tests stays red, saying `no related tests for N mutants`. `allowEmpty` is
+  never used, and any other dry-run failure is red as before.
+
+### W-43 no longer passes what it did not see
+
+- A reduced-motion cell is now `not-evaluated` when something that can change a pixel goes on into the last four steps
+  of the window and no sample showed a change: canvas draws, a canvas drawn by a worker, document and style changes,
+  running animations, scrolling and selection, SVG animation, animated images, `marquee`, indeterminate `progress`,
+  video, frames and a blinking caret (`WEB_TOPS.md` section 7). Work counts when it starts, so short work between two
+  samples is not missed: `element.animate` and the `Animation` controls, CSS `animationstart` and `transitionrun`, SMIL
+  begin events and media play and seek events. A change of focus counts too: a timer that moves focus now blocks.
+  Before, such a cell could pass: a page toggling every two frames passed in 5 to 9 of 40 renders, and a toggling WebGPU
+  canvas on a stack that renders nothing passed every time.
+- **Adopters:** a canvas that redraws the same picture under reduced motion, and a focused field with a blinking caret,
+  now make the cell `not-evaluated`, which blocks. Stop the work under reduced motion, or accept it with a
+  `motion_allow` entry that sets `unseen_activity: true`: a change that is seen still refuses.
+- A write of a `data-*` attribute that no style sheet names does not count, while every style sheet can be read.
+- The window's eleven samples are at uneven, fixed steps.
+- `motion_allow` entries take `unseen_activity`; `law-diff` also lists the entries that allow motion that is seen.
+
+### Where the kit writes is judged by where the path lands
+
+- `report.path`, the baseline and the survivor ledger are held to one rule. The path is followed through every link,
+  a dangling one included, and must land inside the project; an absolute path, or a path through a folder link, that
+  lands inside is allowed.
+  It must not be `web-tops.yaml`, `web-tops.lock` or `package.json`, by any name or as a hard link.
+- **A write target must be a regular file or absent.** One that is itself a symbolic link is now refused on all three
+  (`is a symbolic link`), where `report.path` and the baseline wrote through it before. That includes a link to a file
+  that is not there yet, even inside the project, which was written through, or by the survivor ledger replaced.
+- All three write a new file under a random name and rename it over the target, so no write goes through a link or hard
+  link at the target's own name or at the temporary one. A parent folder swapped for a link after the check is still
+  followed; that needs a concurrent writer with write access to the project.
+- `webtops report` and `webtops survivors` read the report at `report.path` under the same rule, so they now refuse a
+  path they read through before: one that is itself a symbolic link, one that a link leads out of the project, or a hard
+  link to a protected file.
+- The acknowledgement ledger (`laws.ack_ledger`) is read under the same rule too. A link to a file that is not there,
+  which read as an empty ledger before, and a hard link to a protected file are now refused.
+
+### The test suite no longer loses its module cache
+
+- **Adopters:** if your tests link `node_modules` into a temporary project, that project shares Vitest's module cache
+  (`node_modules/.vitest-cache`) and, with a different lockfile hash, clears it under your running suite
+  (`ENOENT … .vitest-cache/<hash>`); link the packages one by one without `.vitest-cache`, `.vite` and `.vite-temp`,
+  or give your suite its own `fsModuleCachePath`. This repo now does both.
+
+### Mutation shards balanced by cost
+
+- Under `gate --shard i/n`, mutation entries are weighed by the mutants their file makes per line, from the committed
+  `.web-tops/mutation-costs.json`, because type checking every mutant is most of what makes a shard slow; without the
+  manifest they weigh their lines as before.
+- The mutation join now refuses partials whose entry lists are not the split of the whole set: an entry listed twice,
+  an entry missing, or a shard that ran another shard's entries. Before, it compared only the hash of the whole set
+  each shard claimed. It also refuses a shard that ran Stryker and says nothing of its time.
+- Report `2.5.0`: the mutation layer carries `stryker_ms` and `budget_ms`, and at a join `shard_times`, a row for
+  every shard
+  (`WEB_TOPS.md` sections 6.4 and 6.6).
+
+### The kit gates itself in six shards
+
+- This repo's CI runs six gate shards on each system (was four), and each shard's timing artifact now holds
+  Stryker's `mutation.json` beside the report and the test timings (`WEB_TOPS.md` sections 6.4 and 11).
+- The refusal of a nested `gate` now names `WEBTOPS_GATE_ROOTS`, so a run refused because of a leftover value shows
+  where it comes from.
+
+### A gate inside a gate is refused, and up to six shards
+
+- A `gate` started by a process of another `gate` run over the same project now exits 2 before it touches anything,
+  unless it is a `--dry-run`. It used to run, and its first step removed `.web-tops/out/` under the outer run.
+  **If a test of yours spawns `webtops gate` in the project it is testing, it is now refused when the gate runs that
+  test**; run it over a temporary project instead (`WEB_TOPS.md` sections 3.1 and 12).
+- `gate --shard i/n` takes up to 6 shards (was 4).
+
+### Tests split across shards
+
+- `gate --shard i/n` now runs the shard's test files only, one `n`th of the suite chosen by the times in
+  `.web-tops/test-timings.json`, and skips coverage, CRAP, build output and the laws as `judged at the join`. The join
+  judges every layer, from `--join <dir>` for mutation and the new `--join-tests <dir>` for the tests: it lists the test
+  files itself, refuses on a missing, short, doubled or foreign partial, merges the blob reports, and fails without
+  `--join-tests`. A workflow that uses `--shard` must upload `.web-tops/out/tests/shard/` from each shard and pass
+  `--join-tests`, and its join job needs what a full gate needs. An unsharded `gate` is unchanged. With shuffling on, each
+  shard shuffles its own files only (`WEB_TOPS.md` sections 3.1, 6.4, 6.6, 11 and 12).
+
+### Joins fail closed
+
+- The `gate` joins of this repo's CI were skipped when a shard failed. As matrix jobs they then reported neither
+  `gate (ubuntu-latest)` nor `gate (macos-latest)`, so a pull request was blocked with no red check to show why, and a
+  join without a matrix would have counted as passed. Each join now has `if: ${{ always() }}` and fails first unless
+  every job it needs succeeded. `WEB_TOPS.md` §11 makes this the rule for any join. The workflow `init` writes is one
+  job with no join, and a test holds it to that.
+
+### M5 close (G10)
+
+- Milestone M5 is met in the docs and examples: README, this changelog and §19 record the exit bar. Parity on the first adopter is verified at `570304bddabb8f882b0131cdc36ef0d70365f21d` versus `04cc3a334f8233c00ffba9fe3ac4ae55a3dca903` on hosted Chromium (SwiftShader WebGL) and on Apple Metal WebGPU — W-43 (Effects motion), W-44 (16 small checkbox targets), and both failing Rosé Pine pairs under W-42 at the bad commit and none at the good commit. `fixtures/plants/run.sh` runs the M4 plants plus W-42, W-43, W-45 and W-46 plants.
+
+- Custom layers run at gate 6 (M5 G9): each `layers.custom` item declares `command` and `report`; the layer runs the command without a shell, reads the report as findings, and refuses on a missing tool, timeout, non-zero exit, or empty report; an unmapped report is `not-run`, never `pass`. `src/layers/custom` holds the reader and delegate fixture; the gate registry wires `customLayer` for every declared custom layer.
+
+- `report --format html` writes a page of the gate's report (M5 G8): findings grouped by layer, a theme's failing
+  colour pairs grouped by cause, and every finding's text escaped, so a page that carries markup cannot break the
+  report that names it. `src/report/html` holds the page, its groups and its escaping.
+
+- W-42 has a reader and the rig traces contrast (M5 G6): on each cell the rig reads every text node, focus ring
+  and UI boundary with the nearest painted background behind it, attributing each colour to the token it was
+  painted with when `layers.themes.tokens` declares any, and to the computed colour otherwise, so the report
+  names the mode that ran. A pair under its threshold refuses; a background the trace cannot attribute — a
+  gradient, an image, a blend mode — is `not-evaluated` with its place. `src/layers/contrast` judges the report
+  with the themes layer's ratio.
+
+- The themes layer reads its contract (M5 G5): `layers.themes.switch` and `layers.themes.schemes` are
+  required while the layer is on, `tokens` stays optional (decision 33), and a layer that is missing
+  either fails `check` before any reader runs. `src/layers/themes` turns `oklch()`,
+  `color(display-p3)`, `rgb()` and hex colours, with alpha, into sRGB and gives the WCAG contrast
+  ratio of a pair, which is what W-42 measures in G6.
+- W-46 has a reader (M5 G2, second piece): the render rig's 320 CSS px cells must fit the viewport, and
+  only content a declared selector exempts may scroll sideways, with every exemption named in the law's
+  line. W-46 is judged `m5`, and both browser examples enable `layers.rendered` (1280 and 320) so the law
+  runs on them.
+- The render rig records the 320 CSS px overflow (M5 G2, first piece): every rendered cell now carries
+  the elements that reach past the viewport, each with the selector that exempts it when one does, which
+  is what W-46 reads. `layers.rendered.exempt` takes `{selector, reason}` entries over the protocol's
+  defaults (`table`, `pre`, `code`), a rendered layer whose `widths` leave out 320 is refused by `check`
+  with its pointer, and the guard that reads git's porcelain answer treats a blank reply as the
+  equivalence it is, with the proof in the ledger.
+- W-43 has a reader (M5 G4): on each cell rendered with reduce emulated, the rig watches a 2 s
+  window with no input — the animations still running in `document.getAnimations()`, the
+  `requestAnimationFrame` callbacks an init script counted, and each canvas and video screenshotted
+  twice. Anything that visibly changes refuses; a canvas that never painted (a loop over a flat
+  region, or a frame of one colour) and a webgpu canvas with no adapter are not-evaluated, never a
+  pass, and every canvas finding records its backend and adapter. Essential motion passes only
+  through `layers.rendered.motion_allow`, where the selector and the reason are the allowlist and the
+  acknowledgement in one. The law's title is now "no visible change with reduced motion and no
+  input", both browser examples enable `reduced_motion`, and the five plants (a CSS loop, a rAF
+  paint, a changing canvas, a still painted canvas, a flat canvas with a running loop) are a
+  real-browser test.
+- W-45 has a reader (M5 G3): the render rig walks the tab order of each rendered cell once (the plain
+  cell, no reduce, no theme), screenshots the region of every element it reaches focused and blurred,
+  and measures the difference with pixelmatch. Under 8 px the element shows no focus indicator and the
+  law refuses at its selector; a traversal that traps, or reaches nothing, is not-evaluated and the
+  walk is capped at 200 Tabs, so a trap can never hang the gate. The computed outline and box-shadow
+  ride along in the finding as explanation only, never as the decision, and a text caret is painted
+  clear because it is not a focus indicator. W-45 is judged `m5`, both browser examples enable
+  `layers.rendered`, and the law's title now says what the walk measures.
+
+Milestone M5 opens (G0). The theme contract and the WebGPU proof are ruled: theme custom properties are optional, and `tokens` selects W-42's sentinel trace where their absence gives a per-theme render, with the mode named in the report; there is no self-hosted runner, so the W-43 canvas leg runs on the adapter CI gets and records it, and no adapter, a canvas that never painted, or a clear-only frame is `not-evaluated`, never a pass.
+- Section 16 records both rulings (Q7, Q11) and closes O5 and O8; section 7 states them where the layers are described.
+- Section 4 no longer promises a `stryker.config.json`, which `init` does not write (the gate writes its own Stryker config for each run), and names every layer `init` leaves off with a reason, not only the class-unmapped ones.
+- W-29's title says JavaScript, which is what its readers judge, in `laws/W-29.yaml` and section 8.2.
+- The M5 color and pixel-diff tools are pinned exactly in section 2, `package.json`, `bun.lock` and `web-tops.lock`: `culori` 4.0.2 (OKLCH, `color(display-p3)` and alpha) with `@types/culori` 4.0.1, and `pixelmatch` 8.0.0 with `pngjs` 7.0.0 and `@types/pngjs` 6.0.5 (a pixel difference between two frames). A test holds each pin to the behaviour the W-42 and W-43 to W-45 readers need.
+- The M5 paths (`src/layers/render`, `reflow`, `focus`, `motion`, `themes`, `contrast`, `custom` and `src/report/html`) are reserved in section 17 and in every tool and layout scope.
+- `law-diff` compares effective byte budgets from `web-tops.yaml` (`budgets.*` ceilings and maps, `layers.size_limit`, and declared `routes`); loosening a ceiling without the `protocol-change` label fails the command.
+- The diff and W-04's compiler file set now share one rule for an example that gates itself: `examples/<name>/` whose own `web-tops.yaml` is tracked. W-04 no longer refuses such a project's files, and its reading names each one left out. An untracked `web-tops.yaml` exempts nothing, in the diff too (§6.4, §6.5). (M4)
+
+Build output, milestone M4. The gate runs it for the classes that map it.
+
+- Two examples of the browser classes, each with its own pinned package and lock: `examples/astro-site` (static pages with Tailwind CSS 4 and no page JavaScript) and `examples/web-app` (a client-routed app with one lazy chunk for each view). Both pass at `hard` with build output and the laws layer on, in the new `web-tops-examples` workflow, which also shows four planted defects red: invalid HTML (W-20), a broken link (the `links` rule; no law covers links), page JavaScript over budget (W-29), and low-contrast text with small targets (W-21, W-44). (M4 G8)
+- The gate's build-output layer runs the built-page layers of a browser class, or `size-limit` for a library class, as one gate. A sub-layer that `web-tops.yaml` switches off is reported as `skip`, and a `web-app`'s client routes are served from its `index.html`. (M4)
+- The laws layer reads the build-output reports: `html-validate` (W-20, W-22), axe (W-21, W-22, W-44) and the page and route byte reports (W-29). No ratchet holds their findings, and a report it cannot read whole is `not-evaluated`. (M4)
+- W-44 (target size) has a reader and is required for `astro-site` and `web-app`; `judged` gains `m4`. A serious or critical axe violation refuses W-22 as well as W-21. (M4)
+- `size-limit` per `exports` entry for the library classes; an entry over its budget fails. (M4 G7)
+- axe in headless Chromium on every built page, or on the declared routes of a `web-app`, with the WCAG 2.0, 2.1 and 2.2 A and AA tags and `target-size` switched on. A serious or critical violation fails (W-21; `target-size` is W-44), and an `incomplete` result is `not-evaluated`. (M4 G6)
+- Route JavaScript budgets (W-29) for a `web-app`, from what headless Chromium requests while it loads each declared route. §7 now says so: a chunk asked for on an interaction, or after the network has been quiet for 500 ms, is not counted. (M4 G5)
+- Page JavaScript budgets (W-29): inline and external scripts, module preloads and their static import closure, in brotli bytes from `dist/`. An `astro-site` page with no island has a budget of 0 bytes. (M4 G4)
+- A native check of internal links, fragment anchors and local assets over the built pages. (M4 G3)
+- `html-validate` over the built pages: the standard and document presets (W-20) and the a11y preset (W-22). `require-sri` is asked of cross-origin files only, so compiled Astro output passes untouched (§7). (M4 G2)
+- One build, one static server and one page inventory, shared by the build-output layers. (M4 G1)
+- The M4 tools are pinned exactly in §2, `package.json` and the lock, and the config schema takes `build`, `routes` and `budgets`. CI installs Chromium before the jobs that run the tests. (M4 G0)
+- The laws layer reads `astro check` (W-27) from the exit code gate 1 keeps. A failed check is refused even under `ratchet`, which holds only findings with a file. (M4)
+- The laws layer reads Stylelint (W-26): each of the law's rules at `error` for every tracked stylesheet, no stylesheet dropped by an ignore, and no error of theirs. A value Stylelint could not parse is never held by a ratchet. (M4)
+- A `web-app` or `ui-components` project maps W-27 only when it depends on Astro. (M4)
+- A rule that needs types says nothing about a page's `<script>` block, which has none (§6.5), so a project with pages is no longer refused W-01, W-06, W-10, W-11, W-13 or W-14 for it. (M4)
+- `web-tops/stylelint` reads `.astro` files through `postcss-html` (2.0.1, which `init` installs for `astro-site`) and leaves out `node_modules/`, `coverage/`, `dist/`, `.astro/` and `.web-tops/`. (M4)
+- Under `ratchet`, the moderate axe findings of the built pages are counted in the baseline, and a rise is `ratchet-findings-up`. (M4)
+
 ## [0.4.0] - 2026-11-25
 
 The `webtops` CLI in this release implements protocol 0.3.0, and adds Laws v1 of milestone M3 and mutation sharding. The laws are data in `laws/W-NN.yaml` with law fixtures, judged at tier 1 by the laws layer from the lint presets, `eslint-plugin-webtops` and the other tools' reports; soft laws take acknowledgements, `webtops law-diff` fails a change that weakens a law without the `protocol-change` label, and the kit and `examples/node-service` run the layer at `hard`. A mutation run can be split into shards and joined into one judgment. The protocol stays 0.3.0; `report_version` is 2.4.0.
@@ -130,7 +451,8 @@ The `webtops` CLI in this release implements protocol 0.2.1; the 0.3.0 text is m
 - `docs/brand/web-tops-logo.jpg`.
 - Dual license, MIT OR Apache-2.0.
 
-[Unreleased]: https://github.com/Hedronite/web-tops/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/Hedronite/web-tops/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Hedronite/web-tops/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Hedronite/web-tops/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Hedronite/web-tops/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Hedronite/web-tops/compare/v0.1.0...v0.2.0

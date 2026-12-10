@@ -1,6 +1,6 @@
 {
-  "report_version": "2.4.0",
-  "protocol": "0.3.0",
+  "report_version": "2.5.0",
+  "protocol": "0.4.0",
   "class": "ts-library",
   "enforce": "hard",
   "enforced": true,
@@ -71,7 +71,7 @@
       "tier": 1,
       "verdict": "not-run",
       "required": true,
-      "reason": "mutation lands in M2",
+      "reason": "mutation is off in this profile",
       "findings": [],
       "metrics": {}
     },

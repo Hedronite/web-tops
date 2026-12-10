@@ -1,8 +1,13 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { put, tempDir } from "../init/test-support.ts";
 import { checkConfigFile } from "../config/validate.ts";
 import { containing, fixture, fixturesDir, get } from "../config/test-support.ts";
 import { runCheckCli } from "./check.ts";
 import type { Io } from "./io.ts";
+
+const REPO_DIR = resolve(import.meta.dirname, "../..");
 
 function io(): { io: Io; out: () => string; err: () => string } {
   let out = "";
@@ -119,19 +124,28 @@ const projects: readonly (readonly [string, string | undefined])[] = [
 
 describe("G0c: check reads the protocol id by range", () => {
   it.each([
-    ["protocol-below", '"0.2.1"'],
-    ["protocol-above", '"0.4.0"'],
-    ["protocol-malformed", '"0.3"'],
-  ])("%s says which id, and the range this webtops supports", async (name, id) => {
+    [
+      "protocol-below",
+      [
+        'protocol "0.3.0" is no longer supported',
+        "Web-TOPS 0.4.0",
+        'CHANGELOG.md "Protocol 0.4.0"',
+      ],
+    ],
+    ["protocol-above", ['protocol "0.5.0" is outside the range', "(0.4.0, 0.4.x)"]],
+    ["protocol-malformed", ['protocol "0.4" is outside the range', "(0.4.0, 0.4.x)"]],
+  ])("%s says which id, and the range or the migration", async (name, expected) => {
     const { io: streams, out, err } = io();
     expect(await runCheckCli([`invalid/${name}.yaml`], streams)).toBe(2);
     expect(out()).toBe("");
-    expect(err()).toContain(
-      `  /protocol: protocol ${id} is outside the range this webtops supports (0.3.x)`,
-    );
+    for (const text of expected) expect(err()).toContain(text);
   });
-
-  it("accepts a later patch of the minor: 0.3.7 exits 0", async () => {
+  it("accepts a later patch of the minor: 0.4.7 exits 0", async () => {
+    const { io: streams, out } = io();
+    expect(await runCheckCli(["valid/protocol-patch.yaml"], streams)).toBe(0);
+    expect(out()).toContain("valid/protocol-patch.yaml: ok");
+  });
+  it("accepts a later patch of the minor: 0.4.7 exits 0", async () => {
     const { io: streams, out } = io();
     expect(await runCheckCli(["valid/protocol-patch.yaml"], streams)).toBe(0);
     expect(out()).toContain("valid/protocol-patch.yaml: ok");
@@ -175,6 +189,25 @@ describe("check on a valid config", () => {
     expect(await runCheckCli([path], streams)).toBe(0);
     expect(out()).toMatch(new RegExp(`^${path}: ok \\(class [a-z-]+, enforce [a-z]+\\)\\n$`));
     expect(err()).toBe("");
+  });
+});
+
+describe("check's ledger report", () => {
+  it("heads an invalid survivor ledger with its own path, after the config is sound", async () => {
+    const dir = tempDir();
+    put(dir, "web-tops.yaml", readFileSync(resolve(REPO_DIR, "web-tops.yaml"), "utf8"));
+    put(dir, ".web-tops/survivors.yaml", 'version: 1\nsurvivors:\n  - file: ""\n    mutator: ""\n');
+    const written: string[] = [];
+    const code = await runCheckCli(["web-tops.yaml"], {
+      out: () => undefined,
+      err: (text) => written.push(text),
+      cwd: dir,
+      env: {},
+    });
+    expect(code).toBe(2);
+    expect(written.join("")).toContain(
+      ".web-tops/survivors.yaml: invalid\n  /survivors/0/file: file is blank\n  /survivors/0/function: function is missing",
+    );
   });
 });
 

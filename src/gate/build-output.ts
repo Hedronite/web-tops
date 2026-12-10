@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { join } from "node:path";
 import type { PageMetric } from "../config/report.ts";
 import { axeLayer } from "../layers/axe/index.ts";
@@ -6,6 +7,7 @@ import { bytesLayer } from "../layers/bytes/index.ts";
 import { htmlLayer } from "../layers/html/index.ts";
 import { isRecord, parseJson, readOutput, records } from "../layers/hygiene/tooling.ts";
 import { linksLayer } from "../layers/links/index.ts";
+import { renderLayer } from "../layers/render/index.ts";
 import { routeBytesLayer } from "../layers/route-bytes/index.ts";
 import { sizeLimitLayer } from "../layers/size-limit/index.ts";
 import type { RawFinding } from "../report/findings.ts";
@@ -20,6 +22,7 @@ export interface BuildOutputSubLayers {
   readonly bytes: Layer;
   readonly routeBytes: Layer;
   readonly axe: Layer;
+  readonly rendered: Layer;
   readonly sizeLimit: Layer;
 }
 
@@ -30,6 +33,7 @@ const DEFAULT_SUBS = (): BuildOutputSubLayers => ({
   bytes: bytesLayer,
   routeBytes: routeBytesLayer(),
   axe: axeLayer(),
+  rendered: renderLayer(),
   sizeLimit: sizeLimitLayer,
 });
 
@@ -51,10 +55,10 @@ const UI_DEFERRED_REASON = "ui-components fixture pages deferred";
 const DISABLED_REASON = "disabled in web-tops.yaml";
 
 const subEnabled = (context: LayerContext, id: string): boolean =>
-  context.config.subLayers?.[id]?.enabled !== false;
+  ownValue(context.config.subLayers ?? {}, id)?.enabled !== false;
 
 const subOffReason = (context: LayerContext, id: string, fallback: string): string =>
-  context.config.subLayers?.[id]?.reason ?? fallback;
+  ownValue(context.config.subLayers ?? {}, id)?.reason ?? fallback;
 
 const skipFinding = (id: string, message: string): RawFinding => ({
   tool: "webtops",
@@ -79,6 +83,7 @@ const siteSlots = (subs: BuildOutputSubLayers, isApp: boolean): readonly SiteSlo
   { id: "links", layer: subs.links },
   { id: isApp ? "route-bytes" : "bytes", layer: isApp ? subs.routeBytes : subs.bytes },
   { id: "axe", layer: subs.axe },
+  { id: "rendered", layer: subs.rendered },
 ];
 
 function subContext(context: LayerContext, artifacts: ReadonlyMap<string, string>): LayerContext {
@@ -95,11 +100,11 @@ function addArtifacts(store: Map<string, string>, found: Readonly<Record<string,
 }
 
 function collectArtifacts(results: readonly LayerResult[]): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out = new Map<string, string>();
   for (const result of results) {
-    for (const [name, path] of Object.entries(result.artifacts)) out[name] = path;
+    for (const [name, path] of Object.entries(result.artifacts)) out.set(name, path);
   }
-  return out;
+  return Object.fromEntries(out);
 }
 
 function foldSkippedOutcome(id: string, result: LayerResult): RawFinding[] {
@@ -269,6 +274,7 @@ export const buildOutputLayer = (subs: BuildOutputSubLayers = DEFAULT_SUBS()): L
     "bytes-json",
     "route-bytes-json",
     "axe-report",
+    "render-report",
     "size-limit-json",
   ],
   consumes: [],

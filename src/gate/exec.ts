@@ -5,13 +5,13 @@ const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** The environment a process gets: the given one, else this process's, without undefined values. */
 function environmentOf(env: ExecOptions["env"]): NodeJS.ProcessEnv {
-  const clean: NodeJS.ProcessEnv = {};
+  const clean = new Map<string, string>();
   for (const [key, value] of Object.entries(env ?? process.env)) {
     if (value !== undefined) {
-      clean[key] = value;
+      clean.set(key, value);
     }
   }
-  return clean;
+  return Object.fromEntries(clean);
 }
 
 /**

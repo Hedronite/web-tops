@@ -1,0 +1,14 @@
+diff --git a/examples/astro-site/src/styles/global.css b/examples/astro-site/src/styles/global.css
+index e7bf2e0..51e5323 100644
+--- a/examples/astro-site/src/styles/global.css
++++ b/examples/astro-site/src/styles/global.css
+@@ -31,3 +31,9 @@
+ }
+ 
+ @custom-variant current (&[aria-current="page"]);
++
++/* The planted W-42 defect: under the dark scheme the body text is pale on white, well under 4.5:1. */
++[data-theme="dark"] body {
++  background: rgb(255 255 255);
++  color: rgb(232 232 232);
++}

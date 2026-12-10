@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/validate.ts";
 import { REPORT_VERSION, validateReport } from "../config/report.ts";
@@ -107,8 +108,10 @@ describe("G2b required comes from the class profile", () => {
   it("a skipped or not-run layer carries required too, and a custom layer is required", async () => {
     const config = cfg({
       optionalLayers: ["crap"],
-      toggles: { mutation: { enabled: false, reason: "M2" } },
-      custom: [{ id: "budgets", tier: 1 }],
+      toggles: { mutation: { enabled: false, reason: "disabled for this test" } },
+      custom: [
+        { id: "budgets", tier: 1, command: "true", report: ".web-tops/out/budgets/report.json" },
+      ],
     });
     const layers = [...fakeBuiltins([]), fakeLayer({ id: "budgets", gate: 6 })];
     const report = await run(layers, config);
@@ -153,7 +156,9 @@ describe("G2b required comes from the class profile", () => {
 
   it("the adapter lists the built-in layers the class profile does not require", () => {
     const adapt = (yaml: string): GateConfig => {
-      const parsed = parseConfig(`protocol: "0.3.0"\nversion: "0.1.0"\npackage: pkg\n${yaml}`);
+      const parsed = parseConfig(
+        `protocol: "${PROTOCOL}"\nversion: "0.1.0"\npackage: pkg\n${yaml}`,
+      );
       if (!parsed.ok) throw new Error(JSON.stringify(parsed.problems));
       return toGateConfig(parsed.value, { dependsOnAstro: false });
     };

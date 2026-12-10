@@ -33,10 +33,10 @@ function yamlOf(name: string): unknown {
   return parsed.ok ? parsed.value : undefined;
 }
 
-describe("G0c: the kit speaks protocol 0.3.0", () => {
-  it("says 0.3.0 in web-tops.yaml, the id PROTOCOL holds, inside the supported range", () => {
-    expect(PROTOCOL).toBe("0.3.0");
-    expect(get(yamlOf("web-tops.yaml"), "protocol")).toBe("0.3.0");
+describe("G0c: the kit speaks protocol 0.4.0", () => {
+  it("says 0.4.0 in web-tops.yaml, the id PROTOCOL holds, inside the supported range", () => {
+    expect(PROTOCOL).toBe("0.4.0");
+    expect(get(yamlOf("web-tops.yaml"), "protocol")).toBe("0.4.0");
     expect(inProtocolRange(get(yamlOf("web-tops.yaml"), "protocol"))).toBe(true);
   });
 });
@@ -139,7 +139,7 @@ describe("R57: the current release", () => {
       .slice(release)
       .split("\n")
       .find((line, i) => i > 0 && line.trim() !== "");
-    expect(first).toMatch(/implements protocol 0\.3\.0/);
+    expect(first).toMatch(/implements protocol 0\.4\.0/);
   });
 
   it("leaves the 0.1.0 entry as history: dated, and implementing protocol 0.2.1", () => {
@@ -153,12 +153,14 @@ describe("R57: the current release", () => {
     expect(first).toMatch(/implements protocol 0\.2\.1/);
   });
 
-  it("says in the README and AGENTS.md that the current version implements protocol 0.3.0 and 0.1.0 implemented 0.2.1", () => {
+  it("says in the README and AGENTS.md that the current version implements protocol 0.4.0 and 0.4.0 implemented 0.3.0", () => {
     expect(text("README.md")).toMatch(/this tree implements it/);
-    expect(text("README.md")).toContain(`version ${version} (the 0.1.0 release implements 0.2.1)`);
+    expect(text("README.md")).toContain(
+      `version ${version} (the 0.4.0 release implemented protocol 0.3.0)`,
+    );
     expect(text("README.md")).not.toContain("unreleased (0.0.0)");
     expect(text("AGENTS.md")).toContain(
-      `Version ${version} implements protocol 0.3.0 (the 0.1.0 release implements 0.2.1)`,
+      `Version ${version} implements protocol 0.4.0 (the 0.4.0 release implemented protocol 0.3.0)`,
     );
     expect(text("AGENTS.md")).not.toContain("not yet implemented");
   });
@@ -175,14 +177,14 @@ describe("R57: the current release", () => {
     expect(steps).toEqual(["G0", "G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9"]);
   });
 
-  it("no longer calls protocol 0.3.0 proposed, in the spec, the README or the license line", () => {
+  it("no longer calls protocol 0.4.0 proposed or draft, in the spec, the README or the license line", () => {
     const spec = text("WEB_TOPS.md");
     const lines = spec.split("\n");
-    expect(lines[2]).toMatch(/^\*\*Spec status:\*\* Draft 0\.3\.0 · /);
-    expect(spec).not.toMatch(/0\.3\.0 \((draft, )?proposed\)/);
+    expect(lines[2]).toMatch(/^\*\*Spec status:\*\* 0\.4\.0 \(frozen\) · /);
+    expect(spec).not.toMatch(/0\.4\.0 \((draft, )?proposed\)/);
     expect(spec).not.toContain("License (proposed)");
-    expect(text("README.md")).toContain("The protocol, draft 0.3.0 |");
-    expect(text("README.md")).not.toMatch(/0\.3\.0 \(proposed\)/);
+    expect(text("README.md")).toContain("The protocol, 0.4.0 (frozen) |");
+    expect(text("README.md")).not.toMatch(/0\.4\.0 \(proposed\)/);
   });
 
   it("records the migration decision (27) as resolved for 0.3.0, in number order", () => {
@@ -229,7 +231,7 @@ describe("G7d: AGENTS.md says where the repo stands", () => {
     for (const command of ["baseline", "survivors", "laws", "acks", "law-diff"]) {
       expect(state()).toContain(command);
     }
-    expect(state()).not.toMatch(/off until M[23]|not built yet/);
+    expect(state()).not.toMatch(/off until M[23]|not\s+built\s+yet/);
   });
 });
 
@@ -245,7 +247,7 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
     expect(existsSync(join(root, ".github/workflows/web-tops.yml"))).toBe(true);
   });
 
-  it("runs on every pull request, whatever its base branch, so one into protocol/0.3.0 is gated", () => {
+  it("runs on every pull request, whatever its base branch, so one into protocol/0.4.0 is gated", () => {
     const on = get(workflow(), "on");
     expect(keys(on)).toContain("pull_request");
     expect(get(get(on, "pull_request"), "branches")).toBeUndefined();
@@ -253,9 +255,20 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
     expect(at(on, ["push", "branches"])).toEqual(["main"]);
   });
 
-  it("has gate-shard followed by gate (needs: [gate-shard])", () => {
-    expect(keys(get(workflow(), "jobs"))).toEqual(["gate-shard", "gate"]);
+  it("has two shard jobs and a join per platform, each join needing its shards", () => {
+    expect(keys(get(workflow(), "jobs"))).toEqual([
+      "gate-shard",
+      "gate-macos-shard",
+      "gate",
+      "gate-macos",
+    ]);
     expect(at(workflow(), ["jobs", "gate", "needs"])).toEqual(["gate-shard"]);
+    expect(at(workflow(), ["jobs", "gate-macos", "needs"])).toEqual([
+      "gate-shard",
+      "gate-macos-shard",
+    ]);
+    expect(at(workflow(), ["jobs", "gate", "name"])).toBe("gate (ubuntu-latest)");
+    expect(at(workflow(), ["jobs", "gate-macos", "name"])).toBe("gate (macos-latest)");
   });
 
   it("runs frozen installs, sharded gate at tier 1, and join + example gate", () => {
@@ -266,17 +279,22 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
       "bun install --frozen-lockfile",
       "bun install --frozen-lockfile",
       "bun install --frozen-lockfile",
+      "bun install --frozen-lockfile",
+      "bun install --frozen-lockfile",
       "bunx playwright install --with-deps chromium",
-      "bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/4",
+      "bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/6",
     ]);
     const gateCommands = stepsOf("gate")
       .map((step) => get(step, "run"))
       .filter((command) => command !== undefined);
     expect(gateCommands).toEqual([
+      'test "${{ needs.gate-shard.result }}" = success',
       "bun install --frozen-lockfile",
       "bun install --frozen-lockfile",
       "bun install --frozen-lockfile",
-      "bun src/cli/main.ts gate --join .web-tops/out/shards",
+      "bun install --frozen-lockfile",
+      "bun install --frozen-lockfile",
+      "bun src/cli/main.ts gate --join .web-tops/out/shards --join-tests .web-tops/out/shard-tests",
       "bun ../../src/cli/main.ts gate --max-tier 1",
       "bun ../../src/cli/main.ts gate --max-tier 1",
     ]);
@@ -288,20 +306,70 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
       .map((step) => get(step, "working-directory"));
     expect(directories).toEqual([
       undefined,
+      undefined,
       "examples/node-service",
       "poire/ts",
+      "examples/astro-site",
+      "examples/web-app",
       undefined,
       "examples/node-service",
       "poire/ts",
     ]);
   });
 
-  it("pins every action in both jobs by full commit SHA", () => {
-    const used = [...stepsOf("gate-shard"), ...stepsOf("gate")]
+  it("pins every action in all four jobs by full commit SHA", () => {
+    const used = [
+      ...stepsOf("gate-shard"),
+      ...stepsOf("gate-macos-shard"),
+      ...stepsOf("gate"),
+      ...stepsOf("gate-macos"),
+    ]
       .map((step) => get(step, "uses"))
       .filter((value) => value !== undefined);
-    expect(used).toHaveLength(8);
+    expect(used.length).toBeGreaterThan(11);
     for (const action of used) expect(action).toEqual(matching(/^[\w./-]+@[0-9a-f]{40}$/));
+  });
+
+  it("keeps each shard's report, test timings and Stryker report, in an artifact the join does not download", () => {
+    const uploads = stepsOf("gate-shard").filter((step) =>
+      String(get(step, "uses")).startsWith("actions/upload-artifact@"),
+    );
+    const timing = uploads[1];
+    expect(
+      String(at(timing, ["with", "path"]))
+        .trim()
+        .split("\n"),
+    ).toEqual([
+      ".web-tops/report.json",
+      ".web-tops/out/tests/vitest.json",
+      ".web-tops/out/mutation/mutation.json",
+    ]);
+    expect(at(timing, ["with", "name"])).toBe(
+      "gate-timing-ubuntu-latest-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}",
+    );
+    // A failed shard may have written only some of the files, and that is not a second failure.
+    expect(at(timing, ["with", "if-no-files-found"])).toBe("warn");
+    expect(at(uploads[0], ["with", "name"])).toBe(
+      "mutation-partial-ubuntu-latest-${{ matrix.shard }}-${{ github.run_id }}",
+    );
+    expect(get(at(uploads[0], ["with"]), "if-no-files-found")).toBeUndefined();
+    // The join downloads the partials by name, and no other artifact.
+    const downloads = stepsOf("gate").flatMap((step) =>
+      String(get(step, "uses")).startsWith("actions/download-artifact@")
+        ? [at(step, ["with", "pattern"])]
+        : [],
+    );
+    expect(downloads).toEqual([
+      "mutation-partial-ubuntu-latest-*-${{ github.run_id }}",
+      "tests-partial-ubuntu-latest-*-${{ github.run_id }}",
+    ]);
+    // The tests partial is a folder of its own, uploaded only by a shard whose steps all passed.
+    expect(at(uploads[2], ["with"])).toEqual({
+      name: "tests-partial-ubuntu-latest-${{ matrix.shard }}-${{ github.run_id }}",
+      path: ".web-tops/out/tests/shard",
+      "if-no-files-found": "error",
+    });
+    expect(has(uploads[2], "if")).toBe(false);
   });
 
   it("installs Node with setup-node at the pinned SHA and version, before the gate runs", () => {
@@ -315,7 +383,7 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
         "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
       );
       expect(at(list[index], ["with", "node-version"])).toBe("24.22.3");
-      const gate = list.findIndex((step) => String(get(step, "run")).includes("gate"));
+      const gate = list.findIndex((step) => String(get(step, "run")).includes("main.ts gate"));
       expect(index).toBeLessThan(gate);
     }
   });
@@ -337,6 +405,192 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
   });
 });
 
+const workflowOf = (text: string): unknown => {
+  const parsed = parseYaml(text);
+  return parsed.ok ? parsed.value : undefined;
+};
+
+const has = (value: unknown, key: string): boolean => keys(value).includes(key);
+
+const stepsIn = (job: unknown): unknown[] => {
+  const list = get(job, "steps");
+  return keys(list).map((index) => get(list, index));
+};
+
+const TIMING_CONDITION = "${{ !cancelled() }}";
+const isTimingUpload = (step: unknown): boolean =>
+  String(get(get(step, "with"), "name")).startsWith("gate-timing-");
+/** A shard may carry one condition: the timing upload's, so that a failed shard keeps its timings. */
+function shardFaults(name: string, job: unknown): string[] {
+  const conditional = stepsIn(job).filter((step) => has(step, "if"));
+  const only = conditional.map((step) => [isTimingUpload(step), get(step, "if")]);
+  return JSON.stringify(only) === JSON.stringify([[true, TIMING_CONDITION]]) && !has(job, "if")
+    ? []
+    : [`${name}: the one if: is the timing upload's`];
+}
+const JOIN_CONDITION = "${{ always() }}";
+const resultCheck = (need: string): string => 'test "${{ needs.' + need + '.result }}" = success';
+/**
+ * Skipped, a join reports no failure: a matrix join never reports its check names, and any other reports a skip,
+ * which a required check takes as passed. It runs whatever happened to the jobs it needs, and no step is conditional.
+ */
+function runsAlways(name: string, job: unknown): string[] {
+  return get(job, "if") === JOIN_CONDITION && !stepsIn(job).some((step) => has(step, "if"))
+    ? []
+    : [`${name}: the one if: is the job's always()`];
+}
+/** Running always, the join is red only if it says so itself, first: unless every job it needs succeeded. */
+function checksNeeds(name: string, job: unknown, needs: readonly string[]): string[] {
+  const want = needs.map(resultCheck);
+  const first = stepsIn(job)
+    .slice(0, want.length)
+    .map((step) => get(step, "run"));
+  return JSON.stringify(get(job, "needs")) === JSON.stringify(needs) &&
+    JSON.stringify(first) === JSON.stringify(want)
+    ? []
+    : [`${name}: the first steps check the result of every job needed`];
+}
+const joinFaults = (name: string, job: unknown, needs: readonly string[]): string[] => [
+  ...runsAlways(name, job),
+  ...checksNeeds(name, job, needs),
+];
+const gateStepFaults = (name: string, job: unknown): string[] =>
+  stepsIn(job).some((step) => String(get(step, "run")).includes("main.ts gate") && has(step, "if"))
+    ? [`${name}: the gate step has no if:`]
+    : [];
+const toleratedFaults = (jobs: readonly unknown[]): string[] =>
+  jobs.flatMap((job) => [job, ...stepsIn(job)]).some((part) => has(part, "continue-on-error"))
+    ? ["no job or step sets continue-on-error"]
+    : [];
+function conditionFaults(workflow: unknown): string[] {
+  const job = (name: string): unknown => at(workflow, ["jobs", name]);
+  return [
+    ...["gate-shard", "gate-macos-shard"].flatMap((name) => [
+      ...shardFaults(name, job(name)),
+      ...gateStepFaults(name, job(name)),
+    ]),
+    ...joinFaults("gate", job("gate"), ["gate-shard"]),
+    ...joinFaults("gate-macos", job("gate-macos"), ["gate-shard", "gate-macos-shard"]),
+    ...toleratedFaults([
+      job("gate-shard"),
+      job("gate-macos-shard"),
+      job("gate"),
+      job("gate-macos"),
+    ]),
+  ];
+}
+describe("the joins fail closed, and a failed shard keeps its timings", () => {
+  const text = (): string => readFileSync(join(root, ".github/workflows/web-tops.yml"), "utf8");
+  const UBUNTU_GATE =
+    "      - run: bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/6\n";
+  const MACOS_GATE =
+    "      - run: bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/2 --only tests\n";
+  const BROWSER_STEP = "      - run: bunx playwright install --with-deps chromium\n";
+  const UBUNTU_IF = "    if: ${{ always() }}\n    runs-on: ubuntu-latest\n";
+  const MACOS_IF = "    needs: [gate-shard, gate-macos-shard]\n    if: ${{ always() }}\n";
+  const UBUNTU_CHECK = '      - run: test "${{ needs.gate-shard.result }}" = success\n';
+  const MATRIX_CHECK_LAMBDA =
+    '      - run: test "${{ needs.gate-macos-shard.result }}" = success\n';
+  const LAMBDA_ONLY = "      - run: bun src/cli/main.ts gate --max-tier 1 --only laws\n";
+  it.each([
+    [
+      "the ubuntu join loses its if:",
+      UBUNTU_IF,
+      "    runs-on: ubuntu-latest\n",
+      ["gate: the one if: is the job's always()"],
+    ],
+    [
+      "the ubuntu join runs on !cancelled()",
+      UBUNTU_IF,
+      "    if: ${{ !cancelled() }}\n    runs-on: ubuntu-latest\n",
+      ["gate: the one if: is the job's always()"],
+    ],
+    [
+      "the ubuntu join drops its result check",
+      '      - run: test "${{ needs.gate-shard.result }}" = success\n      - uses: actions/checkout@',
+      "      - uses: actions/checkout@",
+      ["gate: the first steps check the result of every job needed"],
+    ],
+    [
+      "a ubuntu join step gains an if:",
+      "      - run: bun src/cli/main.ts gate --join",
+      "      - if: ${{ !cancelled() }}\n        run: bun src/cli/main.ts gate --join",
+      ["gate: the one if: is the job's always()"],
+    ],
+    [
+      "the macOS join loses its if:",
+      MACOS_IF,
+      "    needs: [gate-shard, gate-macos-shard]\n",
+      ["gate-macos: the one if: is the job's always()"],
+    ],
+    [
+      "the macOS join drops the macOS shard check",
+      MATRIX_CHECK_LAMBDA,
+      "",
+      ["gate-macos: the first steps check the result of every job needed"],
+    ],
+    [
+      "the macOS join drops the ubuntu shard check",
+      UBUNTU_CHECK + MATRIX_CHECK_LAMBDA,
+      MATRIX_CHECK_LAMBDA,
+      ["gate-macos: the first steps check the result of every job needed"],
+    ],
+    [
+      "a macOS join step gains an if:",
+      LAMBDA_ONLY,
+      "      - if: ${{ !cancelled() }}\n        run: bun src/cli/main.ts gate --max-tier 1 --only laws\n",
+      ["gate-macos: the one if: is the job's always()"],
+    ],
+    [
+      "a second shard step gains an if:",
+      BROWSER_STEP,
+      "      - if: ${{ !cancelled() }}\n        run: bunx playwright install --with-deps chromium\n",
+      ["gate-shard: the one if: is the timing upload's"],
+    ],
+    [
+      "the upload switches to always()",
+      "if: ${{ !cancelled() }}",
+      "if: ${{ always() }}",
+      ["gate-shard: the one if: is the timing upload's"],
+    ],
+    [
+      "the ubuntu shard gate gains an if:",
+      UBUNTU_GATE,
+      "      - if: ${{ !cancelled() }}\n        run: bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/6\n",
+      ["gate-shard: the one if: is the timing upload's", "gate-shard: the gate step has no if:"],
+    ],
+    [
+      "the macOS shard gate gains an if:",
+      MACOS_GATE,
+      "      - if: ${{ !cancelled() }}\n        run: bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/2 --only tests\n",
+      [
+        "gate-macos-shard: the one if: is the timing upload's",
+        "gate-macos-shard: the gate step has no if:",
+      ],
+    ],
+    [
+      "a step continues on error",
+      UBUNTU_GATE,
+      "      - continue-on-error: true\n        run: bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/6\n",
+      ["no job or step sets continue-on-error"],
+    ],
+    [
+      "a macOS join step continues on error",
+      LAMBDA_ONLY,
+      "      - continue-on-error: true\n        run: bun src/cli/main.ts gate --max-tier 1 --only laws\n",
+      ["no job or step sets continue-on-error"],
+    ],
+    [
+      "a macOS shard step continues on error",
+      MACOS_GATE,
+      "      - continue-on-error: true\n        run: bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/2 --only tests\n",
+      ["no job or step sets continue-on-error"],
+    ],
+  ])("goes red when %s", (_plant, from, to, faults) => {
+    expect(text()).toContain(from);
+    expect(conditionFaults(workflowOf(text().replace(from, to)))).toEqual(faults);
+  });
+});
 describe("G5a: the gate jobs run as a matrix over ubuntu and macOS", () => {
   const job = (name: string): unknown =>
     at(yamlOf(".github/workflows/web-tops.yml"), ["jobs", name]);
@@ -345,28 +599,66 @@ describe("G5a: the gate jobs run as a matrix over ubuntu and macOS", () => {
     return keys(list).map((index) => get(list, index));
   };
 
-  it("takes its runner from a matrix of ubuntu-latest and macos-latest, and lets both legs finish", () => {
-    for (const name of ["gate-shard", "gate"]) {
-      expect(at(job(name), ["strategy", "matrix", "os"])).toEqual([
-        "ubuntu-latest",
-        "macos-latest",
-      ]);
-      expect(get(job(name), "runs-on")).toBe("${{ matrix.os }}");
-      expect(at(job(name), ["strategy", "fail-fast"])).toBe(false);
+  it("runs mutation shards on ubuntu and test shards on macOS, and lets every leg finish", () => {
+    expect(at(job("gate-shard"), ["strategy", "matrix"])).toEqual({ shard: [1, 2, 3, 4, 5, 6] });
+    expect(at(job("gate-macos-shard"), ["strategy", "matrix"])).toEqual({ shard: [1, 2] });
+    expect(get(job("gate-shard"), "runs-on")).toBe("ubuntu-latest");
+    expect(get(job("gate-macos-shard"), "runs-on")).toBe("macos-latest");
+    for (const name of ["gate-shard", "gate-macos-shard"]) {
+      expect(at(job(name), ["strategy", "fail-fast"]), name).toBe(false);
     }
-    expect(at(job("gate-shard"), ["strategy", "matrix", "shard"])).toEqual([1, 2, 3, 4]);
+    for (const name of ["gate", "gate-macos"]) {
+      expect(at(job(name), ["strategy"]), name).toBeUndefined();
+    }
   });
 
-  it("keeps the join gate matrix purely over os and uses default success() gating (no if:)", () => {
-    expect(keys(at(job("gate"), ["strategy", "matrix"]))).toEqual(["os"]);
+  it("joins each platform's shards in its own job, and its conditions are the ruled ones", () => {
+    expect(at(job("gate"), ["strategy", "matrix"])).toBeUndefined();
+    expect(at(job("gate-macos"), ["strategy", "matrix"])).toBeUndefined();
     const text = readFileSync(join(root, ".github/workflows/web-tops.yml"), "utf8");
-    expect(text).not.toMatch(/\bif:/);
-    expect(text).toContain(
-      "mutation-partial-${{ matrix.os }}-${{ matrix.shard }}-${{ github.run_id }}",
-    );
-    expect(text).toContain("mutation-partial-${{ matrix.os }}-*-${{ github.run_id }}");
+    expect(conditionFaults(workflowOf(text))).toEqual([]);
+    expect(text).toContain("tests-partial-ubuntu-latest-${{ matrix.shard }}-${{ github.run_id }}");
+    expect(text).toContain("mutation-partial-ubuntu-latest-*-${{ github.run_id }}");
+    expect(text).toContain("tests-partial-macos-latest-*-${{ github.run_id }}");
   });
 
+  it("runs the macOS shards on the tests alone, and the macOS join by layer", () => {
+    const runs = (name: string): unknown[] =>
+      steps(name)
+        .map((step) => get(step, "run"))
+        .filter((run) => run !== undefined);
+    expect(runs("gate-macos-shard")).toContain(
+      "bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/2 --only tests",
+    );
+    expect(runs("gate-macos")).toEqual([
+      'test "${{ needs.gate-shard.result }}" = success',
+      'test "${{ needs.gate-macos-shard.result }}" = success',
+      "bun install --frozen-lockfile",
+      "bun install --frozen-lockfile",
+      "bun install --frozen-lockfile",
+      "bun install --frozen-lockfile",
+      "bun install --frozen-lockfile",
+      "bun src/cli/main.ts gate --max-tier 1 --join-tests .web-tops/out/shard-tests --only coverage",
+      "bun src/cli/main.ts gate --max-tier 1 --join-tests .web-tops/out/shard-tests --only crap",
+      "bun src/cli/main.ts gate --max-tier 1 --only laws",
+      "bun ../../src/cli/main.ts gate --max-tier 1",
+      "bun ../../src/cli/main.ts gate --max-tier 1",
+    ]);
+    const downloads = steps("gate-macos").flatMap((step) =>
+      String(get(step, "uses")).startsWith("actions/download-artifact@")
+        ? [at(step, ["with", "pattern"])]
+        : [],
+    );
+    expect(downloads).toEqual(["tests-partial-macos-latest-*-${{ github.run_id }}"]);
+    expect(
+      at(
+        steps("gate-macos-shard").find((step) =>
+          String(get(get(step, "with"), "name")).startsWith("tests-partial-macos-latest-"),
+        ),
+        ["with", "path"],
+      ),
+    ).toBe(".web-tops/out/tests/shard");
+  });
   it("sets Node up at the one exact version on both legs, inside the engines range", () => {
     const setup = steps("gate").find((step) =>
       String(get(step, "uses")).startsWith("actions/setup-node@"),

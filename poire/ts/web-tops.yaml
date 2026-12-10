@@ -1,8 +1,6 @@
-# Written by `webtops init` (WEB_TOPS.md sections 4 and 9), then edited: init's ts-library profile
-# still writes crap, mutation and laws off "until M2" and "until M3", which have landed. They are on
-# here, as in the kit's own web-tops.yaml. A layer the class does not map is off with the class as
-# the reason.
-protocol: 0.3.0
+# The TS-POIRE exemplars: class ts-library, enforce hard, same floors as the kit.
+# CRAP, mutation and laws are on. A layer the class does not map is off with the class as the reason.
+protocol: 0.4.0
 version: 0.2.0
 package: poire-ts
 class: ts-library
@@ -47,7 +45,7 @@ layers:
   size_limit:
     tier: 1
     enabled: false
-    reason: "milestone M4: build-output layers land in M4"
+    reason: "the package is private and is not published, so no byte budget is held for its exports"
   package_exports:
     tier: 1
   html_validate:

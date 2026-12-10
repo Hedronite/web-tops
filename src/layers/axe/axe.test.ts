@@ -80,7 +80,9 @@ const SMALL = "width:13px;height:13px;padding:0;margin:0;border:0";
 const small = (label: string): string =>
   `<button type="button" aria-label="${label}" style="${SMALL}"></button>`;
 
-const CLEAN = page('<p>Read <a href="/about/">about us</a>.</p><button type="button">Go</button>');
+const CLEAN = page(
+  '<p>Read <a href="/about/">about us</a>.</p><button type="button" style="min-width:24px;min-height:24px">Go</button>',
+);
 const CROWDED = page(`<div style="display:flex">${small("a")}${small("b")}</div>`);
 const NO_ALT = page('<img src="/a.png" width="30" height="30">');
 const GRADIENT = page(
@@ -163,15 +165,26 @@ describe.skipIf(insideStryker)(
       expect(reportOf(first)).toHaveProperty("violations.0.impact", "serious");
     });
 
-    it("passes a lone small target with room around it, as WCAG 2.5.8 does", async () => {
+    it("fails a lone small target with room around it under strict W-44", async () => {
       const result = await judged({ "dist/index.html": page(small("a")) });
+      expect(result.verdict).toBe("fail");
+      expect(shown(result)).toEqual([
+        ["fail", "W-44", "axe:target-size", 'axe target-size at button[aria-label="a"]'],
+      ]);
+    });
+
+    it("passes a 13px checkbox when its label is 24×24 CSS px", async () => {
+      const wrapped = page(
+        '<label style="display:inline-block;min-width:24px;min-height:24px"><input type="checkbox" aria-label="Subscribe" style="width:13px;height:13px;margin:0;padding:0"></label>',
+      );
+      const result = await judged({ "dist/index.html": wrapped });
       expect(result).toMatchObject({ verdict: "pass", findings: [] });
     });
 
-    it("judges every built page, and fails a WCAG defect as W-21 on the page that holds it", async () => {
+    it("judges every built page, and fails a WCAG defect as the law its rule names", async () => {
       const result = await judged({ "dist/index.html": CLEAN, "dist/about/index.html": NO_ALT });
       expect(result.verdict).toBe("fail");
-      expect(shown(result)).toEqual([["fail", "W-21", "axe:image-alt", "axe image-alt at img"]]);
+      expect(shown(result)).toEqual([["fail", "W-22", "axe:image-alt", "axe image-alt at img"]]);
       expect(result.findings[0]?.file).toBe("dist/about/index.html");
       expect(reportOf(result)).toMatchObject({ routes: ["/about/", "/"] });
     });
@@ -180,7 +193,7 @@ describe.skipIf(insideStryker)(
       const result = await judged({ "dist/index.html": GRADIENT });
       expect(result.verdict).toBe("not-evaluated");
       expect(shown(result)).toEqual([
-        ["not-evaluated", "W-21", "axe:color-contrast", "axe color-contrast at p"],
+        ["not-evaluated", "W-42", "axe:color-contrast", "axe color-contrast at p"],
       ]);
     });
 
@@ -315,7 +328,7 @@ describe("axe layer reading the driver's answer", () => {
     expect(reportOf(result)).toEqual({ version: 1, routes: ["/"], violations: [], incomplete: [] });
   });
 
-  it("fails serious and critical violations, target-size as W-44 and any other rule as W-21", async () => {
+  it("fails serious and critical violations, each as the one law its rule names", async () => {
     const result = await faked(
       printing(
         answer([
@@ -330,7 +343,7 @@ describe("axe layer reading the driver's answer", () => {
       [
         ["W-44", "target-size", "#a"],
         ["W-44", "target-size", "#b"],
-        ["W-21", "image-alt", "img"],
+        ["W-22", "image-alt", "img"],
       ].map(([law, id, selector]) => ({
         tool: "webtops",
         rule: `axe:${String(id)}`,
@@ -344,7 +357,7 @@ describe("axe layer reading the driver's answer", () => {
     expect(reportOf(result)).toHaveProperty("violations.2", {
       route: "/",
       file: "index.html",
-      law: "W-21",
+      law: "W-22",
       rule: "image-alt",
       impact: "critical",
       help: "image-alt help",

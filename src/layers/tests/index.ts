@@ -6,6 +6,7 @@ import { join, relative } from "node:path";
 import type { RawFinding } from "../../report/findings.ts";
 import type { ExecResult, Layer, LayerContext, LayerResult } from "../../gate/types.ts";
 import { COVERAGE_INCLUDE, excludesOf } from "../coverage/scope.ts";
+import { runJoin, runShard, type TestsKit } from "./modes.ts";
 import {
   arrayOf,
   isRecord,
@@ -53,7 +54,12 @@ function viteUrl(cwd: string): string {
  * own config, whichever form it takes, and removes `test.coverage.thresholds` whole: a glob key, `100: true`,
  * `perFile` and `autoUpdate` all fail a run too, and zeroing the global keys would not stop them (R43).
  */
-function kitConfig(project: string | undefined, vite: string, setupPath: string): string {
+function kitConfig(
+  project: string | undefined,
+  vite: string,
+  setupPath: string,
+  onFailurePath: string,
+): string {
   if (project === undefined) {
     return "export default {};\n";
   }
@@ -63,6 +69,7 @@ function kitConfig(project: string | undefined, vite: string, setupPath: string)
     `const viteUrl = ${JSON.stringify(vite)};`,
     `const project = ${JSON.stringify(project)};`,
     `const setupPath = ${JSON.stringify(setupPath)};`,
+    `const onFailurePath = ${JSON.stringify(onFailurePath)};`,
     "export default async function config(env) {",
     // A dynamic import by variable, so Vite's config loader does not bundle Vite into the kit config.
     "  const { loadConfigFromFile } = await import(/* @vite-ignore */ viteUrl);",
@@ -70,6 +77,8 @@ function kitConfig(project: string | undefined, vite: string, setupPath: string)
     "  const { test = {}, ...rest } = loaded?.config ?? {};",
     "  const { coverage = {}, ...otherTest } = test;",
     "  const { thresholds, ...otherCoverage } = coverage;",
+    // The join asks whether a run whose tests fail would still report coverage (`reportsOnFailure`).
+    '  writeFileSync(onFailurePath, coverage.reportOnFailure ? "true" : "false");',
     // Vitest does not instrument setup files, so gate 3 is told which files they are (G4-4).
     "  const root = resolve(rest.root ?? process.cwd());",
     "  const listed = [].concat(otherTest.setupFiles ?? []).map((entry) =>",
@@ -81,6 +90,12 @@ function kitConfig(project: string | undefined, vite: string, setupPath: string)
   ].join("\n");
 }
 
+/** Beside the gate's config: whether the project's `coverage.reportOnFailure` is set, once the config has loaded. */
+const REPORT_ON_FAILURE = "report-on-failure";
+
+const reportsOnFailure = (directory: string): boolean =>
+  readOutput(join(directory, REPORT_ON_FAILURE)) === "true";
+
 /**
  * Writes the gate's Vitest config into `directory`: the project's own, without coverage thresholds (see
  * `kitConfig`), and returns its path. Anything else that runs Vitest for the gate, such as the diff engine's
@@ -89,8 +104,10 @@ function kitConfig(project: string | undefined, vite: string, setupPath: string)
 export function writeKitConfig(cwd: string, directory: string): string {
   const configPath = join(directory, "vitest.config.mjs");
   const setupPath = join(directory, "setup-files.json");
+  const onFailurePath = join(directory, REPORT_ON_FAILURE);
   writeFileSync(setupPath, "[]");
-  writeFileSync(configPath, kitConfig(projectConfig(cwd), viteUrl(cwd), setupPath));
+  writeFileSync(onFailurePath, "false");
+  writeFileSync(configPath, kitConfig(projectConfig(cwd), viteUrl(cwd), setupPath, onFailurePath));
   return configPath;
 }
 
@@ -138,7 +155,7 @@ function failedFinding(name: string, title: string, messages: readonly string[])
 
 /** One failing, skipped or todo test, as a finding. */
 function assertionFinding(name: string, assertion: Record<string, unknown>): RawFinding[] {
-  const status = str(assertion["status"], "");
+  const status = String(assertion["status"]);
   const title = titleOf(assertion);
   if (status === "failed") {
     return [failedFinding(name, title, messagesOf(assertion))];
@@ -182,17 +199,15 @@ function testFindings(results: unknown, cwd: string): RawFinding[] {
   });
 }
 
+const noTests = (): RawFinding =>
+  failFinding(
+    "vitest",
+    "zero-tests",
+    "no test ran: zero tests is a failure (WEB_TOPS.md section 3.1, gate 2)",
+  );
+
 function zeroTests(report: Record<string, unknown>): RawFinding[] {
-  const total = report["numTotalTests"];
-  return total === 0
-    ? [
-        failFinding(
-          "vitest",
-          "zero-tests",
-          "no test ran: zero tests is a failure (WEB_TOPS.md section 3.1, gate 2)",
-        ),
-      ]
-    : [];
+  return report["numTotalTests"] === 0 ? [noTests()] : [];
 }
 
 function shuffleArgs(seed: number | undefined): string[] {
@@ -327,7 +342,8 @@ function finish(
   seed: number | undefined,
 ): LayerResult {
   return {
-    verdict: findings.some((finding) => finding.verdict === "fail") ? "fail" : "pass",
+    // Gate 2 only ever finds failures.
+    verdict: findings.length > 0 ? "fail" : "pass",
     findings,
     artifacts: artifactsOf(directory),
     ...(seed === undefined ? {} : { seed }),
@@ -342,7 +358,23 @@ function seedFor(ctx: LayerContext): number | undefined {
 /** Explicit vitest timeout (20 min) so realExec enables detached process-group kill on timeout. */
 export const TESTS_TIMEOUT_MS = 20 * 60 * 1000;
 
-async function run(ctx: LayerContext): Promise<LayerResult> {
+/** What the sharded and joined runs borrow, so they run Vitest and read it as this layer does. */
+export function kitOf(ctx: LayerContext): TestsKit {
+  return {
+    timeoutMs: TESTS_TIMEOUT_MS,
+    config: (directory) => writeKitConfig(ctx.cwd, directory),
+    args: (seed, json, config) => vitestArgs(ctx, seed, json, config),
+    read: (path, result) => readReport(ctx.cwd, path, result),
+    judge: (report) => judge(report, ctx.cwd),
+    runFailure: withRunFailure,
+    artifacts: artifactsOf,
+    seed: () => seedFor(ctx),
+    noTests,
+    reportsOnFailure,
+  };
+}
+
+async function runWhole(ctx: LayerContext): Promise<LayerResult> {
   const directory = join(ctx.outDir, "tests");
   mkdirSync(directory, { recursive: true });
   const seed = seedFor(ctx);
@@ -363,6 +395,16 @@ async function run(ctx: LayerContext): Promise<LayerResult> {
     return failedResult(read.finding, seed);
   }
   return finish(directory, withRunFailure(judge(read.report, ctx.cwd), result), seed);
+}
+
+/** The whole suite in one run; under `--shard` this shard's files, and under `--join` the shards' results. */
+async function run(ctx: LayerContext): Promise<LayerResult> {
+  if (ctx.shard !== undefined) {
+    return runShard(ctx, kitOf(ctx), ctx.shard);
+  }
+  return ctx.joinDir === undefined && ctx.testsJoinDir === undefined
+    ? runWhole(ctx)
+    : runJoin(ctx, kitOf(ctx), ctx.testsJoinDir);
 }
 
 export const testsLayer: Layer = {

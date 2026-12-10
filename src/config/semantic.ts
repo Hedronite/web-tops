@@ -5,7 +5,8 @@ import { mapsStep, profileFor, STEP_KEYS, type Project, type StepKey } from "./p
 import { readProject } from "./project.ts";
 import { LAYER_IDS } from "./report.ts";
 import { checkLimits, checkSkipPrivate } from "./semantic-profile.ts";
-import type { Exemption, LayerConfig, Problem, WebTopsConfig } from "./types.ts";
+import type { Exemption, LayerConfig, Problem, RenderedLayer, WebTopsConfig } from "./types.ts";
+import { contractProblems } from "../layers/themes/contract.ts";
 
 export interface SemanticContext {
   /** Directory that the config's relative paths (the baseline) resolve against. */
@@ -116,6 +117,25 @@ function checkHard(config: WebTopsConfig, project: Project): readonly Problem[] 
 }
 
 /** A custom layer id is unique and is not a built-in layer id, so the report keeps one entry per layer. */
+/** The rendered layer as the run sees it: absent or switched off means there is nothing to judge. */
+const renderedOn = (config: WebTopsConfig): RenderedLayer | undefined => {
+  const raw = config.layers?.rendered;
+  return raw === undefined || raw.enabled === false ? undefined : raw;
+};
+/**
+ * W-46 is judged at 320 CSS px (WEB_TOPS.md section 7), so a rendered layer that declares widths must declare 320;
+ * without any declared, the rig's own default is 1280 and 320.
+ */
+function checkRenderedWidths(config: WebTopsConfig): readonly Problem[] {
+  const widths = renderedOn(config)?.widths;
+  if (widths === undefined || widths.includes(320)) return [];
+  return [
+    {
+      pointer: "/layers/rendered/widths",
+      message: "layers.rendered.widths must include 320: W-46 is judged at 320 CSS px (section 7)",
+    },
+  ];
+}
 function checkCustomIds(config: WebTopsConfig): readonly Problem[] {
   const seen = new Set<string>(LAYER_IDS);
   return (config.layers?.custom ?? []).flatMap((layer, index) => {
@@ -137,10 +157,11 @@ function git(cwd: string, args: readonly string[]): { ok: boolean; out: string }
   return { ok: result.status === 0, out: result.stdout };
 }
 
+const BLANK = /^\s*$/u;
 function dirtiness(baseline: string, cwd: string): string | undefined {
   const status = git(cwd, ["status", "--porcelain", "--", baseline]);
-  if (!status.ok) return `cannot check the baseline ${baseline} against HEAD`;
-  return status.out.trim() === "" ? undefined : `the baseline ${baseline} has uncommitted changes`;
+  // A git that cannot answer has already refused at the tracked check above; its blank output is then no change.
+  return BLANK.test(status.out) ? undefined : `the baseline ${baseline} has uncommitted changes`;
 }
 
 /**
@@ -183,6 +204,8 @@ export function runSemanticChecks(
     ...checkLimits(config),
     ...checkSkipPrivate(config, project),
     ...checkCustomIds(config),
+    ...checkRenderedWidths(config),
+    ...contractProblems(config),
     ...checkBaseline(config, context.cwd),
   ];
 }

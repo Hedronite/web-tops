@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Linter } from "eslint";
@@ -238,7 +239,12 @@ describe("the ESLint preset", () => {
   });
 
   it("sets the kit's own law rules, and no more, to error in every variant", async () => {
-    const kit = writtenRules(KIT_CONFIG);
+    const written_ = writtenRules(KIT_CONFIG);
+    // The repo's own config adds its typed own-key guard: a kit check, not a law, so not in the preset.
+    expect([...written_].filter((rule) => rule.startsWith("webtops/"))).toEqual([
+      "webtops/own-lookups",
+    ]);
+    const kit = new Set([...written_].filter((rule) => !rule.startsWith("webtops/")));
     expect(kit.size).toBeGreaterThanOrEqual(15);
     // The hooks rules belong to the react variant alone; the rest is the kit's own set.
     const written = [...writtenRules(PRESET_SOURCE)].filter(
@@ -277,7 +283,9 @@ describe("the ESLint preset", () => {
   });
 
   it("reads the class from the project's web-tops.yaml, and falls back to the loosest class", async () => {
-    const root = scratchProject({ "web-tops.yaml": 'protocol: "0.3.0"\nclass: "web-app"\n' });
+    const root = scratchProject({
+      "web-tops.yaml": 'protocol: "' + PROTOCOL + '"\nclass: "web-app"\n',
+    });
     const declared = errorRules(await eslintPreset({ variant: "react", tsconfigRootDir: root }));
     expect(ALL.filter((name) => declared.has(name))).toEqual([W36, W37, W23, W28]);
     const none = scratchProject();

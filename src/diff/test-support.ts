@@ -2,9 +2,17 @@ import type { Exec, ExecResult } from "../gate/types.ts";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
-const made: string[] = [];
+/** The directories `scratch` made, and nothing else: what `cleanRepos` may delete. */
+const made = new Set<string>();
+
+/** A new directory of this module's own under the system temp directory, as an absolute path. */
+function scratch(): string {
+  const dir = mkdtempSync(join(resolve(tmpdir()), "wt-diff-"));
+  made.add(dir);
+  return dir;
+}
 
 /** Runs git in `dir`, with an identity and no global config; a failing command fails the test that called it. */
 export function git(dir: string, ...args: string[]): string {
@@ -31,16 +39,14 @@ export function git(dir: string, ...args: string[]): string {
 
 /** A new repository on branch `main` with no commit. */
 export function emptyRepo(): string {
-  const dir = mkdtempSync(join(tmpdir(), "wt-diff-"));
-  made.push(dir);
+  const dir = scratch();
   git(dir, "init", "-q", "-b", "main");
   return dir;
 }
 
 /** A new repository on branch `main` with one commit holding `files`. */
 export function makeRepo(files: Readonly<Record<string, string>>): string {
-  const dir = mkdtempSync(join(tmpdir(), "wt-diff-"));
-  made.push(dir);
+  const dir = scratch();
   git(dir, "init", "-q", "-b", "main");
   write(dir, files);
   git(dir, "add", "-A");
@@ -63,8 +69,7 @@ export function commit(dir: string, message: string): void {
 
 /** A directory with the given files and no repository: for a run whose git is a fake. */
 export function plainDir(files: Readonly<Record<string, string>>): string {
-  const dir = mkdtempSync(join(tmpdir(), "wt-diff-"));
-  made.push(dir);
+  const dir = scratch();
   write(dir, files);
   return dir;
 }
@@ -139,5 +144,6 @@ function answerOf(
 }
 
 export function cleanRepos(): void {
-  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of made) rmSync(dir, { recursive: true, force: true });
+  made.clear();
 }

@@ -1,6 +1,6 @@
 # W-29: the source of its row in WEB_TOPS.md section 8.2 (`webtops laws sync` regenerates the table from these files).
 id: W-29
-title: "Each page or route stays within its JS and CSS byte budget"
+title: "Each page or route stays within its JavaScript byte budget"
 family: "Astro"
 severity: R
 classes: [astro-site, web-app]

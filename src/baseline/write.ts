@@ -1,6 +1,8 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { validateReport, type GateReport } from "../config/report.ts";
+import { replaceFile } from "../config/replace-file.ts";
+import { writeTargetProblem } from "../config/write-target.ts";
 import { runGit } from "../diff/git.ts";
 import { realExec } from "../gate/exec.ts";
 import type { Exec } from "../gate/types.ts";
@@ -49,7 +51,11 @@ function readReport(cwd: string, path: string): ReportRead {
 
 /** A path git reports that is not the baseline or the gate's own output. */
 /** The path in a porcelain status line: its status letters and the space after them are dropped, whether or not the first line lost its leading space to a trim. */
-const pathOf = (line: string): string => line.replace(/^\s*\S+\s+/, "");
+const pathOf = (line: string): string => {
+  const status = line.trimStart();
+  const after = status.indexOf(" ");
+  return status.slice(after + 1).trimStart();
+};
 
 function isOutside(line: string, baselinePath: string): boolean {
   const path = pathOf(line);
@@ -158,10 +164,16 @@ async function refusalFor(
 }
 
 function store(options: WriteOptions, baseline: Baseline): WriteResult {
-  const path = resolve(options.cwd, options.baselinePath);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, canonicalJson(baseline));
+  replaceFile(resolve(options.cwd, options.baselinePath), canonicalJson(baseline));
   return { ok: true, path: options.baselinePath, baseline };
+}
+
+/** The report to project, once the baseline path is one that may be written: nothing is read for one that may not. */
+function readInputs(options: WriteOptions): ReportRead {
+  const target = writeTargetProblem(options.cwd, resolve(options.cwd, options.baselinePath));
+  return target === undefined
+    ? readReport(options.cwd, options.reportPath)
+    : { ok: false, reason: `baseline "${options.baselinePath}" ${target}` };
 }
 
 /**
@@ -171,7 +183,7 @@ function store(options: WriteOptions, baseline: Baseline): WriteResult {
  */
 export async function writeBaseline(options: WriteOptions): Promise<WriteResult> {
   const exec = options.exec ?? realExec;
-  const read = readReport(options.cwd, options.reportPath);
+  const read = readInputs(options);
   if (!read.ok) return refuse(read.reason);
   const refusal = await refusalFor(options, exec, read.report);
   return refusal === undefined ? store(options, projectBaseline(read.report)) : refuse(refusal);

@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import type { Project } from "../laws/readers/tsc-judge.ts";
 import type { Ranked } from "./types.ts";
 
@@ -31,7 +32,7 @@ function strictFamily(): ReadonlySet<string> {
 
 /** A flag as the compiler reads it: its own value, else `strict`'s for a member of its family. */
 function effective(options: Readonly<Record<string, unknown>>, flag: string): unknown {
-  const own = options[flag];
+  const own = ownValue(options, flag);
   return own === undefined && strictFamily().has(flag) ? options["strict"] : own;
 }
 

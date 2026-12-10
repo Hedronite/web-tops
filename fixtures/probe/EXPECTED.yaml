@@ -1,6 +1,6 @@
 # What WEB_TOPS.md section 6 says about each cheat in this directory.
 #
-# Data only. No code reads it until M2, when the CRAP counter, the Stryker adapter and the census are
+# Data only, read by the CRAP counter, the Stryker adapter and the census are
 # scored against it. A case names the cheat, the section that states the outcome, the recorded inputs,
 # the facts those inputs hold, and the outcome the protocol states. A test (src/layers/probe.test.ts)
 # holds the facts to the recordings, so a fixture cannot drift from what it claims.

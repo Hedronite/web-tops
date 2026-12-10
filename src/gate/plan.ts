@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import type { GateRef } from "../report/types.ts";
 import { compareGates } from "./order.ts";
 import type { GateConfig, GateOptions, Layer, Tier } from "./types.ts";
@@ -63,7 +64,7 @@ function selectedBy(only: string | undefined, layers: readonly Layer[]): Selecti
 type SkipCheck = (subject: Subject, scope: Scope) => string | undefined;
 
 const disabled: SkipCheck = (subject, scope) => {
-  const toggle = scope.config.toggles[subject.id];
+  const toggle = ownValue(scope.config.toggles, subject.id);
   return toggle?.enabled === false ? (toggle.reason ?? "disabled in web-tops.yaml") : undefined;
 };
 
@@ -82,11 +83,20 @@ const notSelected: SkipCheck = (subject, scope) =>
     ? `not selected by --only ${scope.options.only}`
     : undefined;
 
-const notJoined: SkipCheck = (subject, scope) =>
-  scope.options.join !== undefined && subject.id !== "mutation" ? "ran in shard jobs" : undefined;
+/** What a `--shard` run runs. Every other layer reads the whole suite or the whole build, so the join judges it. */
+const SHARDED: ReadonlySet<string> = new Set(["hygiene", "tests", "mutation"]);
 
-/** In the order the report words them: the config's switch, the class, the tier, `--only`, then `--join`. */
-const SKIP_CHECKS: readonly SkipCheck[] = [disabled, unmapped, aboveTier, notSelected, notJoined];
+const judgedAtJoin: SkipCheck = (subject, scope) =>
+  scope.options.shard !== undefined && !SHARDED.has(subject.id) ? "judged at the join" : undefined;
+
+/** In the order the report words them: the config's switch, the class, the tier, `--only`, then `--shard`. */
+const SKIP_CHECKS: readonly SkipCheck[] = [
+  disabled,
+  unmapped,
+  aboveTier,
+  notSelected,
+  judgedAtJoin,
+];
 
 function skipReason(subject: Subject, scope: Scope): string | undefined {
   for (const check of SKIP_CHECKS) {

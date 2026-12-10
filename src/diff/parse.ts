@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { selfGatedExample, type OwnsConfig } from "./examples.ts";
 import type { ChangedFile, ChangeStatus, LineRange } from "./types.ts";
 
@@ -29,7 +30,9 @@ const HEADER = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 const ESCAPES: Readonly<Record<string, string>> = { '"': '"', "\\": "\\", t: "\t", n: "\n" };
 
 function unquote(text: string): string {
-  return text.slice(1, -1).replace(/\\(["\\tn])/g, (_, key: string) => ESCAPES[key] ?? key);
+  return text
+    .slice(1, -1)
+    .replace(/\\(["\\tn])/g, (_, key: string) => ownValue(ESCAPES, key) ?? key);
 }
 
 /** The path after `---` or `+++`: without git's trailing tab and a/ b/ prefix; null for /dev/null. */
@@ -133,7 +136,7 @@ const HANDLERS: Readonly<Record<string, (state: State, hunk: Hunk) => void>> = {
 };
 
 const handlerFor = (line: string): ((state: State, hunk: Hunk) => void) =>
-  HANDLERS[line.charAt(0)] ?? contextLine;
+  ownValue(HANDLERS, line.charAt(0)) ?? contextLine;
 
 const hunkDone = (hunk: Hunk): boolean => hunk.oldLeft <= 0 && hunk.newLeft <= 0;
 

@@ -1,0 +1,74 @@
+# The browser examples gate themselves at `hard`, as examples/node-service does, and each planted build-output defect
+# is then shown red over them (milestone M4). The kit's own gate is in web-tops.yml.
+name: web-tops-examples
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# The planted defects take most of the time and run one after another, so each OS splits them over two shards. The
+# `examples` join keeps the check names `examples (ubuntu-latest)` and `examples (macos-latest)`.
+jobs:
+  examples-shard:
+    # Named by hand: the default would put the whole plant list in the check's name.
+    name: examples-shard (${{ matrix.os }}, ${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        shard: [1, 2]
+        include:
+          # Shard 1 also gates both green examples, so it takes fewer plants.
+          - shard: 1
+            plants: w20-invalid-html broken-link w29-page-script
+          - shard: 2
+            plants: a11y-contrast-target w42-contrast w43-motion w45-focus w46-reflow
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      # The root tsconfig references the node-service example, and a build that reads it needs that example's install.
+      - run: bun install --frozen-lockfile
+        working-directory: examples/node-service
+      - run: bun install --frozen-lockfile
+        working-directory: examples/astro-site
+      - run: bun install --frozen-lockfile
+        working-directory: examples/web-app
+      # The built-page layers drive the Chromium of the pinned Playwright.
+      - run: bunx playwright install --with-deps chromium
+      - if: matrix.shard == 1
+        run: bun ../../src/cli/main.ts gate --max-tier 1
+        working-directory: examples/astro-site
+      - if: matrix.shard == 1
+        run: bun ../../src/cli/main.ts gate --max-tier 1
+        working-directory: examples/web-app
+      - run: bash fixtures/plants/run.sh ${{ matrix.plants }}
+
+  examples:
+    needs: [examples-shard]
+    # The join always runs and fails by itself unless every shard passed. Skipped after a failed shard, a matrix job
+    # never reports its check names, and a skipped job that did report one would count as passed.
+    if: ${{ always() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    # The join only reads the shards' result; the OS in its name is the check's, not the runner's.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.examples-shard.result }}" = success

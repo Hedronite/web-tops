@@ -1,13 +1,16 @@
-function byKey([left]: readonly [string, unknown], [right]: readonly [string, unknown]): number {
-  if (left === right) return 0;
-  return left < right ? -1 : 1;
+import { ownValue } from "../config/own.ts";
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function sorted(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sorted);
-  if (typeof value !== "object" || value === null) return value;
-  const entries = Object.entries(value).sort(byKey);
-  return Object.fromEntries(entries.map(([key, entry]) => [key, sorted(entry)]));
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, sorted(ownValue(value, key))]),
+  );
 }
 
 /** The one form the baseline is written in: sorted keys, two-space indent, a trailing newline, so no change is no diff. */

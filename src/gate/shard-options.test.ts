@@ -7,6 +7,7 @@ describe("webtops gate --shard i/n parsing and fail-closed validation", () => {
     ["--shard=2/2", undefined, { index: 2, count: 2 }],
     ["--shard", "1/1", { index: 1, count: 1 }],
     ["--shard", "4/4", { index: 4, count: 4 }],
+    ["--shard", "6/6", { index: 6, count: 6 }],
   ] as const)("accepts %s %s", (flag, arg, expected) => {
     const argv = arg === undefined ? [flag] : [flag, arg];
     const parsed = parseGateArgs(argv);
@@ -56,9 +57,9 @@ describe("webtops gate --shard i/n parsing and fail-closed validation", () => {
     [["--shard", "1/2a"], "--shard takes i/n (positive integers), got 1/2a"],
     [["--shard", "3/2"], "--shard index must not exceed count (1 <= i <= n), got 3/2"],
     [["--shard", "12/2"], "--shard index must not exceed count (1 <= i <= n), got 12/2"],
-    [["--shard", "1/5"], "--shard supports at most 4 shards, got 1/5"],
-    [["--shard", "1/12"], "--shard supports at most 4 shards, got 1/12"],
-    [["--shard", "5/5"], "--shard supports at most 4 shards, got 5/5"],
+    [["--shard", "1/7"], "--shard supports at most 6 shards, got 1/7"],
+    [["--shard", "1/12"], "--shard supports at most 6 shards, got 1/12"],
+    [["--shard", "7/7"], "--shard supports at most 6 shards, got 7/7"],
   ])("refuses %j with usage error: %s", (argv, error) => {
     expect(parseGateArgs(argv)).toEqual({ ok: false, error });
   });

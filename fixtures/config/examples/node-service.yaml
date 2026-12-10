@@ -2,7 +2,7 @@
 # Written by `webtops init` (WEB_TOPS.md sections 4 and 9). Under `hard`, only crap, mutation, build
 # output and laws may be off for a class that maps them: they are `enabled: false` with the milestone
 # that adds them. A layer the class does not map is off with the class as the reason.
-protocol: 0.3.0
+protocol: 0.4.0
 version: 1.0.0
 package: site
 class: node-service
@@ -36,7 +36,7 @@ gates:
     complexity:
       nullish_discount: true
     enabled: false
-    reason: "milestone M2: native CRAP lands in M2"
+    reason: "not turned on by `webtops init` yet; the kit has this layer"
   mutation:
     engine: stryker
     scope: diff
@@ -44,7 +44,7 @@ gates:
     unexplained_survivors_max: 1
     ledger: .web-tops/survivors.yaml
     enabled: false
-    reason: "milestone M2: mutation testing lands in M2"
+    reason: "not set up by `webtops init`: it installs no Stryker"
 layers:
   size_limit:
     tier: 1
@@ -71,6 +71,6 @@ laws:
   select: default
   ack_ledger: .web-tops/acks.yaml
   enabled: false
-  reason: "milestone M3: the laws layer lands in M3"
+  reason: "not turned on by `webtops init` yet; the kit has this layer"
 report:
   path: .web-tops/report.json

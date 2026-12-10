@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +15,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const defined = <T>(value: T | undefined): value is T => value !== undefined;
 
 function lineAt(loc: unknown, side: string): number | undefined {
-  const position = isRecord(loc) ? loc[side] : undefined;
+  const position = isRecord(loc) ? ownValue(loc, side) : undefined;
   const line = isRecord(position) ? position["line"] : undefined;
   return typeof line === "number" ? line : undefined;
 }
@@ -36,7 +37,7 @@ function hitsOf(file: Record<string, unknown>): readonly FunctionHit[] | undefin
   const counts = file["f"];
   if (!isRecord(map) || !isRecord(counts)) return undefined;
   const found = Object.entries(map)
-    .map(([id, entry]) => hitOf(entry, counts[id]))
+    .map(([id, entry]) => hitOf(entry, ownValue(counts, id)))
     .filter(defined);
   return found.length === Object.keys(map).length ? found : undefined;
 }

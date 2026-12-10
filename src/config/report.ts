@@ -28,7 +28,7 @@ export const VERDICTS = [
 ] as const;
 
 /** The report format's own version (WEB_TOPS.md section 6.6): it changes only when the report's shape does. */
-export const REPORT_VERSION = "2.4.0";
+export const REPORT_VERSION = "2.5.0";
 
 export type BuiltInLayerId = (typeof LAYER_IDS)[number];
 
@@ -73,6 +73,22 @@ export interface MutationMetric {
   readonly ignored: number;
 }
 
+/** Stryker's own elapsed time and the budget it ran under, in milliseconds (section 6.4). */
+export interface StrykerTime {
+  readonly stryker_ms: number;
+  readonly budget_ms: number;
+}
+
+/** One shard as the join lists it: its time, or vacuous for one that had nothing to run. */
+export type ShardTime = { readonly shard: number } & (StrykerTime | { readonly vacuous: true });
+
+/** What the mutation layer's entry says of time: its own run, or at a join each shard's. */
+export interface LayerTimes {
+  readonly stryker_ms?: number;
+  readonly budget_ms?: number;
+  readonly shard_times?: readonly ShardTime[];
+}
+
 /** What `webtops baseline` projects from (section 6.6): an empty object until a layer has metrics. */
 export interface Metrics {
   readonly crap?: readonly CrapMetric[];
@@ -82,6 +98,33 @@ export interface Metrics {
   readonly mutation?: MutationMetric;
 }
 
+/** One pair the trace measured (WEB_TOPS.md section 7): a foreground painted on a background. */
+export interface ReportPair {
+  readonly theme: string;
+  readonly route: string;
+  readonly selector: string;
+  readonly kind: "text" | "ui" | "ring";
+  readonly foreground: string;
+  readonly background: string;
+  readonly large: boolean;
+  /** The token the sentinel trace gave the foreground; the render mode has none. */
+  readonly token?: string;
+  /** The token behind a single-layer background, when the trace found one there. */
+  readonly backgroundToken?: string;
+}
+/** A colour no trace could attribute: a gradient, an image, `color-mix()`, a blend mode. */
+export interface ReportMiss {
+  readonly theme: string;
+  readonly route: string;
+  readonly selector: string;
+  readonly reason: string;
+}
+/** The token-pair trace as W-42 read it, so the JSON report and the HTML page count the same pairs. */
+export interface ContrastBlock {
+  readonly mode: "sentinel" | "render";
+  readonly pairs: readonly ReportPair[];
+  readonly unattributed: readonly ReportMiss[];
+}
 /** The package and the root the run judged. */
 export interface Subject {
   readonly package: string;
@@ -163,7 +206,7 @@ export interface Finding {
   readonly tool: Tool;
   /** The tool's rule id, or a kit id for one of the gate's own checks. */
   readonly rule: string;
-  /** The law the finding maps to, or null until a reader maps it (M3). */
+  /** The law the finding maps to, or null when no reader maps it. */
   readonly law: string | null;
   /** A `skip` finding records a step the class does not map, or one switched off; its reason is the message. */
   readonly verdict: Verdict;
@@ -181,7 +224,7 @@ export interface Finding {
   readonly survivor?: Survivor;
 }
 
-export interface LayerReport {
+export interface LayerReport extends LayerTimes {
   /** A built-in layer id or a custom layer id. */
   readonly id: string;
   /** The gate number of section 3.1; `laws` runs last, at the tier of the layers it reads. */
@@ -278,6 +321,8 @@ export interface GateReport {
   readonly crap_scope?: "all" | "diff";
   readonly exit_code?: 0 | 1 | 2 | 3 | 4;
   readonly problems?: readonly { readonly path: string; readonly message: string }[];
+  /** The pair trace W-42 read, when the render rig left one: the HTML report counts the same pairs. */
+  readonly contrast?: ContrastBlock;
 }
 
 const validate = ajv.compile<GateReport>(schema);

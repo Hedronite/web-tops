@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { stringify } from "yaml";
@@ -22,9 +23,14 @@ export function fill(text: string, values: Readonly<Record<string, string>>): st
     .split("\n")
     .flatMap((line) => {
       const alone = /^\{([A-Z][A-Z_]+)\}$/.exec(line);
-      const value = alone?.[1] === undefined ? undefined : values[alone[1]];
+      const value = alone?.[1] === undefined ? undefined : ownValue(values, alone[1]);
       if (value === "") return [];
-      return [line.replace(/\{([A-Z][A-Z_]+)\}/g, (match, name: string) => values[name] ?? match)];
+      return [
+        line.replace(
+          /\{([A-Z][A-Z_]+)\}/g,
+          (match, name: string) => ownValue(values, name) ?? match,
+        ),
+      ];
     })
     .join("\n");
 }
@@ -48,7 +54,8 @@ export function workflow(profile: DropIn): string {
   });
 }
 
-const enabled = (profile: DropIn, layer: string): boolean => profile.disabled[layer] === undefined;
+const enabled = (profile: DropIn, layer: string): boolean =>
+  ownValue(profile.disabled, layer) === undefined;
 
 /** A line of the Floors list, kept only while the layer that measures it is enabled. */
 function floorLine(profile: DropIn, layer: string, text: string): string {
@@ -144,14 +151,14 @@ export function agentsSection(profile: DropIn, subject: Subject, astroCheck: Ast
 
 /** A layer or gate the profile switches off: `enabled: false` with its reason, else nothing to add. */
 function switched(profile: DropIn, key: string): { enabled?: false; reason?: string } {
-  const reason = profile.disabled[key];
+  const reason = ownValue(profile.disabled, key);
   return reason === undefined ? {} : { enabled: false, reason };
 }
 
 const HEADER =
   "# Written by `webtops init` (WEB_TOPS.md sections 4 and 9). Under `hard`, only crap, mutation, build\n" +
-  "# output and laws may be off for a class that maps them: they are `enabled: false` with the milestone\n" +
-  "# that adds them. A layer the class does not map is off with the class as the reason.\n";
+  "# output and laws may be off for a class that maps them: they are `enabled: false` with a reason that\n" +
+  "# says why. A layer the class does not map is off with the class as the reason.\n";
 
 /** Whether `astro check` runs for this project, and the reason it is written off when it does not. */
 export interface AstroCheck {
@@ -208,4 +215,29 @@ export function webTopsYaml(profile: DropIn, subject: Subject, astroCheck: Astro
     report: { path: ".web-tops/report.json" },
   };
   return HEADER + stringify(doc, { lineWidth: 0 });
+}
+
+/**
+ * The knip config init writes (W-48): the tooling dependencies it installs are not imports the project uses, and the
+ * files init writes are the kit's, so both are named here rather than reported as dead.
+ */
+export function knipConfig(profile: DropIn): string {
+  const generated = [
+    ".dependency-cruiser.cjs",
+    ".secretlintrc.json",
+    "eslint.config.js",
+    "knip.json",
+    "stylelint.config.js",
+    "tsconfig.strict.json",
+  ];
+  return `${JSON.stringify(
+    {
+      $schema: "https://unpkg.com/knip@6/schema.json",
+      ignore: [".web-tops/**", "coverage/**", "dist/**", ...generated],
+      ignoreDependencies: [...profile.tools, "web-tops"].sort(),
+      ignoreExportsUsedInFile: true,
+    },
+    null,
+    2,
+  )}\n`;
 }

@@ -279,6 +279,7 @@ describe("M3 G0b: the kit's Vitest config, exactly", () => {
     expect(vitestConfig).toEqual({
       test: {
         testTimeout: 30_000,
+        fsModuleCachePath: "node_modules/.vitest-cache-kit",
         include: ["src/**/*.test.ts", "packages/**/*.test.ts"],
         exclude: [
           ...configDefaults.exclude,

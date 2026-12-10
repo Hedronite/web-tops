@@ -1,13 +1,13 @@
+import { ownValue } from "../config/own.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LockRead } from "../lock/config.ts";
 import { readLockFile } from "../lock/config.ts";
 import { candidateTools } from "../lock/candidates.ts";
-import { hostVersion } from "../lock/environment.ts";
 import { serializeLock } from "../lock/format.ts";
 import type { Lock } from "../lock/format.ts";
 import { NODE_RANGE } from "../lock/pins.ts";
-import { installed, lockProblems, toolNames } from "../lock/verify.ts";
+import { checkLock, installed, toolNames } from "../lock/verify.ts";
 import type { Io } from "./io.ts";
 
 const USAGE = "usage: webtops lock [--verify | --update]\n";
@@ -25,18 +25,18 @@ function parseMode(argv: readonly string[]): Mode | undefined {
   return argv.length === 1 ? MODES.get(argv[0] ?? "") : undefined;
 }
 
-function confirm(lock: Lock, io: Io): number {
-  const found = hostVersion("node", io.env) ?? "?";
+function confirm(lock: Lock, node: string, io: Io): number {
   const tools = String(toolNames(lock).length);
   io.out(
-    `web-tops.lock matches the installed versions of ${tools} tools, and Node ${found} is in its range\n`,
+    `web-tops.lock matches the installed versions of ${tools} tools, and Node ${node} is in its range\n`,
   );
   return 0;
 }
 
 function verify(lock: Lock, io: Io): number {
-  const problems = lockProblems(lock, io.cwd, io.env);
-  if (problems.length === 0) return confirm(lock, io);
+  const { node, problems } = checkLock(lock, io.cwd, io.env);
+  // No problem means a version was read, and it is in the range.
+  if (problems.length === 0) return confirm(lock, String(node), io);
   const plural = problems.length === 1 ? "" : "s";
   io.err(
     `webtops lock: ${String(problems.length)} difference${plural} from web-tops.lock (W-41)\n`,
@@ -57,14 +57,14 @@ const namesToRead = (lock: Lock, candidates: readonly string[]): string[] => [
  * and listed as absent when the lock names it (the lock never silently loses an entry).
  */
 function scan(lock: Lock, cwd: string, names: readonly string[]) {
-  const next: Record<string, string> = {};
+  const next = new Map<string, string>();
   const absent: string[] = [];
   for (const tool of names) {
     const now = installed(cwd, tool);
-    if (now !== undefined) next[tool] = now;
-    else if (lock[tool] !== undefined) absent.push(tool);
+    if (now !== undefined) next.set(tool, now);
+    else if (ownValue(lock, tool) !== undefined) absent.push(tool);
   }
-  return { next, absent };
+  return { next: Object.fromEntries(next), absent };
 }
 
 function gather(lock: Lock, cwd: string): Gathered {
@@ -81,15 +81,18 @@ function writeLock(cwd: string, next: Lock): string | undefined {
     writeFileSync(join(cwd, "web-tops.lock"), serializeLock(next));
     return undefined;
   } catch (error) {
-    return `could not write web-tops.lock: ${error instanceof Error ? error.message : "unknown error"}`;
+    if (!(error instanceof Error)) throw error;
+    return `could not write web-tops.lock: ${error.message}`;
   }
 }
 
 /** What the lock held for a tool before the update: its version, or `(new)` for an entry it did not have. */
-const before = (lock: Lock, tool: string): string => lock[tool] ?? "(new)";
+const before = (lock: Lock, tool: string): string => ownValue(lock, tool) ?? "(new)";
 
 function announce(lock: Lock, next: Lock, io: Io): number {
-  const changes = Object.entries(next).filter(([tool, version]) => lock[tool] !== version);
+  const changes = Object.entries(next).filter(
+    ([tool, version]) => ownValue(lock, tool) !== version,
+  );
   if (changes.length === 0) io.out("web-tops.lock already matches the installed versions\n");
   for (const [tool, version] of changes) io.out(`${tool} ${before(lock, tool)} -> ${version}\n`);
   return 0;

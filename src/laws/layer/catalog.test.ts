@@ -34,7 +34,7 @@ describe("G4a the laws layer takes its laws from the catalog's files", () => {
     });
   });
 
-  it("a law with no reader kind is not built yet", () => {
+  it("a law with no reader kind is not runnable", () => {
     expect(entryOf(law("W-03", { reader: { kinds: [], text: "" } })).reader).toBe("tbd");
   });
 

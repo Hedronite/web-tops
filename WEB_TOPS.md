@@ -1,6 +1,6 @@
 # Web-TOPS: Web Testing and Optimization Protocol Suite
 
-**Spec status:** Draft 0.3.0 · **Date:** 2026-11-17 · **Owner:** Hedronite
+**Spec status:** 0.4.0 (frozen) · **Date:** 2026-12-08 · **Owner:** Hedronite
 **Supersedes:** the TS-TOPS 0.1.0 sketch (renamed: the protocol covers the web stack, not only TypeScript)
 **Modeled on:** [Rust-TOPS](https://github.com/Hedronite/rust-tops) and [Go-TOPS](https://github.com/Hedronite/go-tops) 0.3.0
 
@@ -74,8 +74,8 @@ Schema (`schema/web-tops.schema.json` plus a gate-report schema), and per-class 
 
 | Item | Value |
 |---|---|
-| Protocol version | **0.3.0** (draft) |
-| Package version | 0.4.0 (private; a GitHub release, not published to npm) |
+| Protocol version | **0.4.0** (frozen) |
+| Package version | 0.5.0 (private; a GitHub release, not published to npm) |
 | TypeScript | **6.0.x** pinned (6.0.3 current); the gate runs the pin, and `erasableSyntaxOnly` needs 5.8 or later. See below |
 | Runtime | Bun ≥ 1.4 installs and runs `webtops`; Node `^22.23.4 \|\| ^24.15.0 \|\| >=26` runs the tools, in every class (where the pinned tools' engine ranges meet). The range is recorded in `web-tops.lock` (§10) and in `engines` of the kit's `package.json`, beside Bun |
 | Tool lock | `web-tops.lock`; dependency lock `bun.lock`, installed with `--frozen-lockfile` |
@@ -86,8 +86,14 @@ Schema (`schema/web-tops.schema.json` plus a gate-report schema), and per-class 
 | Mutation | StrykerJS 10.1 (`@stryker-mutator/core`, `vitest-runner`, `typescript-checker`) |
 | Astro, Tailwind, validation | Astro 7.4, `@astrojs/check` 0.9, Tailwind CSS 4.3, Zod 4.6 |
 | Build output | `html-validate` 11.21.1, `@playwright/test` 1.65.1, `@axe-core/playwright` 4.14.0, Stylelint 18.0.0 with `postcss-html` 2.0.1 (the `<style>` blocks of `.astro` files), `size-limit` 14.3.0, `@size-limit/file` 14.3.0, `@lhci/cli` 0.16 (tier 2) |
+| Rendered and themes | `culori` 4.0.2 (OKLCH, `color(display-p3)` and alpha, and the WCAG ratio) with `@types/culori` 4.0.1, `pixelmatch` 8.0.0 with `pngjs` 7.0.0 and `@types/pngjs` 6.0.5 (a focused and an unfocused frame for W-45, eleven samples over 2 s for W-43) |
 | Boundaries and packages | `dependency-cruiser` 18, `publint` 0.3, `@arethetypeswrong/cli` 0.18 |
 | Format | Prettier 3.10 or Biome 2.6, one per repo |
+
+**Version bump rule.** A released protocol is never draft. A patch bump covers wording that changes no verdict; a
+minor bump covers any verdict, config or schema change, and the schema `$id` follows the minor. A config that names an
+older minor is refused, not silently accepted, and the refusal points at the `CHANGELOG.md` section that lists the
+migration.
 
 **Why TypeScript 6.0 and not 7.0.** `typescript` 7.0.2 (the native compiler) is npm `latest`.
 But `typescript-eslint` 8.73 declares `typescript >=4.8.4 <6.1.0`, and `@astrojs/check` 0.9
@@ -123,7 +129,7 @@ Gates run in this order. A failing gate stops the run unless `--keep-going` is s
 | # | Gate | Command(s) | Pass condition |
 |---|---|---|---|
 | 1 | **Hygiene** | `bun install --frozen-lockfile`; `tsc -b --noEmit` (pinned 6.0) **[verify `-b` with `--noEmit`]**; `astro check` (Astro projects, §9); `eslint` type-aware, once, JSON output; `stylelint` on CSS and `<style>` blocks; format check; `dependency-cruiser`; `publint` and `attw` on the packed tarball (package classes); dependency audit | All clean; no high or critical advisory in production dependencies |
-| 2 | **Tests** | **one run**: `vitest run --coverage --sequence.shuffle --sequence.seed <n>`; the gate passes the seed, the v8 provider, the coverage `include` and `exclude`, the `json` + `lcov` coverage reporters, the reports directory, Vitest's default reporter beside `json`, and the JSON results path (`--outputFile.json`) itself; it runs Vitest through a kit config that drops the project's coverage thresholds (§6.1) | All pass; no focused or skipped tests; zero tests is a failure; Vitest's own run failure (an unhandled error) fails too. Judged from the JSON results and the exit code (§6.1) |
+| 2 | **Tests** | **one run** (under `--shard`, one run in each shard over its own files, merged and judged at the join, §6.4): `vitest run --coverage --sequence.shuffle --sequence.seed <n>`; the gate passes the seed, the v8 provider, the coverage `include` and `exclude`, the `json` + `lcov` coverage reporters, the reports directory, Vitest's default reporter beside `json`, and the JSON results path (`--outputFile.json`) itself; it runs Vitest through a kit config that drops the project's coverage thresholds (§6.1) | All pass; no focused or skipped tests; zero tests is a failure; Vitest's own run failure (an unhandled error) fails too. Judged from the JSON results and the exit code (§6.1) |
 | 3 | **Coverage** | from the run in gate 2; **`test -s`** on the LCOV | Profile non-empty; class floor or ratchet met |
 | 4 | **CRAP** | native CRAP over the LCOV and the TypeScript AST (§6.2) | Cap or ratchet met |
 | 5 | **Mutation (diff)** | Stryker on lines changed against the merge base (§6.4) | Unexplained survivors ≤ max |
@@ -141,7 +147,12 @@ is `fail` (a tool error, §3.3), and the tool is not started. The runtimes are t
 and `node` come from `PATH`. `gate` exits 3 when Bun is below the §2 floor; `doctor` and
 `lock --verify` check Node against the lock's range (§10), and CI pins an exact Node inside it
 (§11). `gate` clears `.web-tops/out/` before the first layer, so no layer judges an earlier run's
-artifact. Each layer declares the artifacts it produces and the ones it consumes, writes
+artifact. Because it does, a gate run is not started inside another over the same project: `gate`
+puts its project root, links resolved, in `WEBTOPS_GATE_ROOTS` for every process its layers start,
+one root a line after any it was given, and a `gate` that finds its own root there, or is inside such a
+root's `.web-tops/out/mutation/.stryker-tmp/` (the copies the mutation run works in), exits 2 before
+it reads the config or removes anything. A `--dry-run` removes nothing and runs; a gate over another
+project, such as a temporary one a test makes, runs. Each layer declares the artifacts it produces and the ones it consumes, writes
 them under `.web-tops/out/<layer>/`, and lists them in the report's `artifacts`; gate 3 consumes
 the LCOV gate 2 produced. A layer whose input is missing because its producer failed or did not
 run is `not-run` with reason `input <artifact> missing: <layer> <verdict>`. A layer whose input
@@ -235,15 +246,18 @@ bunx webtops gate
 - thin importers, with the rules in the kit's presets and none in the project: `tsconfig.strict.json`
   (extends `web-tops/tsconfig/strict.json`), `eslint.config.js` (calls `web-tops/eslint` with the
   class's variant: base, react or astro), `stylelint.config.js` (re-exports `web-tops/stylelint`) and
-  `.dependency-cruiser.cjs` (requires `web-tops/depcruise`); and `stryker.config.json` once the
-  mutation layer ships;
+  `.dependency-cruiser.cjs` (requires `web-tops/depcruise`). It writes no `stryker.config.json`:
+  the gate writes its own Stryker config for each run, never the project's (§6.4);
 - the class CI workflow, with the jobs whose commands exist (§11);
 - the Web-TOPS section of `AGENTS.md`. If `AGENTS.md` exists, `init` replaces only the text
   between `<!-- web-tops:begin -->` and `<!-- web-tops:end -->`. The section names only the
   commands this kit version has and the layers the written config enables; it claims no check
   that does not run.
 
-`init` writes `enabled: false` for layers the class does not map. It never writes a baseline;
+`init` writes `enabled: false`, with a reason, for every layer it cannot run: the ones the class
+does not map, the ones it does not set up (CRAP, mutation, and build output it installs no tool
+or writes no build for), the ones whose reader has not landed, and the laws.
+It never writes a baseline;
 only `webtops baseline` does (§6.7). It refuses to overwrite without `--force`.
 
 ---
@@ -440,13 +454,16 @@ banned shortcuts, `!` and `as`, cheaper than handling the case. The profile key
 - **Time budget.** `gates.mutation.time_budget_minutes`, 30 by default (applied per shard when sharded): the largest M2 diff, about 1,330
   mutants, fit on both CI legs. The budget sits under the 45-minute job limit, so an over-budget run reports
   `not-evaluated` and does not become a cancelled job; a project that raises its budget raises its job limit
-  with it. The kit's own gate runs 4 shards with a 30-minute per-shard budget under a 45-minute job limit. A run that passes the budget is stopped, with the
+  with it. The kit's own gate runs 6 shards with a 30-minute per-shard budget under a 45-minute job limit. A run that passes the budget is stopped, with the
   processes it started, and the layer is `not-evaluated`, with the budget in the reason: a stopped run writes no
   report, so it names no count of mutants judged. A run cut short is never a pass.
-- **Sharding.** Large suites may partition mutation across up to 4 shards (`--shard i/n`, 4 by default in the kit's workflow) and unify them with `--join <dir>`:
-  - `shardOf(entries, i, n)` splits the snapped `mutate` entries (`file:start-end`) deterministically by line weight, heaviest first on the lightest shard, never cutting a scored unit so survivor `occurrence` keys match an unsharded run.
-  - Under `--shard i/n`, layers 1–4 run in full, layer 5 runs Stryker only on shard `i` and writes `.web-tops/out/mutation/partial.json` carrying `shard`, `shards`, `base`, canonical `entriesHash`, status counts, raw survivors, and timeout/starvation/vacuous state. Per-shard runs never write `.web-tops/baseline.json` or `.web-tops/survivors.yaml` and do not judge per-shard survivors against `unexplained_survivors_max` alone.
-  - Under `--join <dir>`, the gate fails closed on any missing or duplicate shard, mismatched `n`, mismatched `base`, or mismatched `entriesHash`; sums all status counts; applies the timeout starvation rule to the summed counts and propagates any shard `not-evaluated` (timeout or starvation); unions survivors; and evaluates `.web-tops/survivors.yaml` and `unexplained_survivors_max` once.
+- **Sharding.** Large suites may split the tests layer and mutation across up to 6 shards (`--shard i/n`; the kit's workflow runs 6) and unify them with `--join <dir> --join-tests <dir>`:
+  - `shardOf(entries, i, n)` splits the snapped `mutate` entries (`file:start-end`) deterministically, heaviest first on the lightest shard, never cutting a scored unit so survivor `occurrence` keys match an unsharded run.
+  - **Mutants by cost.** Most of what makes a mutation shard slow is type checking, and every mutant is type checked, one that does not compile included. `.web-tops/mutation-costs.json` (`{ "source": "<where the figures came from>", "mutantsPerLine": { "<file>": <number> } }`, committed) gives each file the mutants it makes per mutated line. A `file:start-end` entry weighs its lines times its file's figure; an entry with no figure is placed by a hash of its text. With no manifest, one that cannot be read as figures, or one with a figure for none of the run's entries, entries weigh their lines. The manifest decides only balance, never a verdict. `bun src/layers/mutation/write-costs.ts <directory> <source>` in the kit writes it from the `mutation.json` reports under a directory.
+  - Under `--shard i/n`, hygiene runs in full, gate 2 runs the shard's test files (below), layer 5 runs Stryker only on shard `i`, and every other layer is skipped as `judged at the join`. Layer 5 writes `.web-tops/out/mutation/partial.json` carrying `shard`, `shards`, `base`, canonical `entriesHash`, its own entries, status counts, raw survivors, timeout/starvation/vacuous state, and Stryker's time and budget where Stryker ran. Per-shard runs never write `.web-tops/baseline.json` or `.web-tops/survivors.yaml` and do not judge per-shard survivors against `unexplained_survivors_max` alone.
+  - **Tests by file.** Each test file Vitest lists for the project runs in exactly one shard. Files with a time in `.web-tops/test-timings.json` (`{ "seconds": { "<file>": <seconds> } }`, committed) go out longest first, each to the shard with the least time so far, a file counting its seconds and 1.5 more for loading it; a file with none is placed by a hash of its path. The manifest decides only balance, never a verdict. A shard keeps `.web-tops/out/tests/shard/`: its Vitest blob report, the files it was given and ran, its findings and its seed. A shard fails on a failing, skipped, todo or focused test as one run does.
+  - **A narrower shuffle.** With `tests.shuffle`, each shard shuffles its own files under its own seed, which it logs and records as `run.seed`; two files in different shards never share a run or an order, so an order dependence between them is not exercised.
+  - Under `--join <dir> --join-tests <dir>`, every layer is judged. Gate 2 lists the test files itself and refuses unless every shard from 1 to `n` is there once with its partial and blob, each listed file is in exactly one shard and ran there, and the merged results name those files and count the shards' tests; it then merges the blobs and judges the merged results, and build output and the laws read them. Gates 3 and 4 are handed the merged coverage only where one unsharded run would have written a report (no test or suite failed, or the checkout's config sets `coverage.reportOnFailure`) and the shards add up to the whole suite; otherwise they read `not-run`, as after one run that wrote none. A join with no `--join-tests` fails. The joined tests directory is also read by one layer's run: `--join-tests <dir> --only coverage` (or `--only crap`) merges the shards' tests and judges that layer, with no `--join`; a lone `--join-tests`, and `--join-tests` with `--shard`, are refused. Layer 5 fails closed on any missing or duplicate shard, mismatched `n`, mismatched `base`, or mismatched `entriesHash`; on an entry listed twice (`join-entry-duplicate`), on lists that together are not the set `entriesHash` names (`join-entries-incomplete`), and on a shard that did not list the entries the split of the joining checkout gives it (`join-entries-misplaced`), so the shards and the join run on one checkout; on a shard that carries no `stryker_ms` and `budget_ms` unless it is vacuous and listed no entry (`join-time-missing`); sums all status counts; applies the timeout starvation rule to the summed counts and propagates any shard `not-evaluated` (timeout or starvation); unions survivors; and evaluates `.web-tops/survivors.yaml` and `unexplained_survivors_max` once.
 
 ### 6.5 Law verdicts
 
@@ -535,13 +552,21 @@ acknowledged soft-rule finding is `pass` and carries `ack: { source: comment | l
 an unacknowledged one is `ack-missing`. The report may carry more fields (run timing, artifact paths, the exit
 code); `schema/gate-report.schema.json` lists every field, and the fields above are required.
 The `tests` layer also carries `seed`, the shuffle seed the gate passed, and `run.seed` repeats it.
-To replay a shuffled failure, rerun the suite with that seed: `vitest run --sequence.shuffle
---sequence.seed <run.seed>` gives the same order.
+To replay a shuffled failure of an unsharded run, rerun the suite with that seed: `vitest run --sequence.shuffle
+--sequence.seed <run.seed>` gives the same order. A shard orders only its own files, in the gate's own way, so
+replaying shard `i` of `n` takes two commands at the commit that shard judged: `webtops gate --shard i/n --only tests`,
+which gives it the same files and writes `.web-tops/out/tests/vitest.shard.config.mjs`, then
+`vitest run --config=.web-tops/out/tests/vitest.shard.config.mjs --sequence.shuffle --sequence.seed <run.seed>` with
+the seed of the run being replayed, which runs those files in that run's order.
 
 From 0.3.0 the report is the source the baseline is projected from, so it carries:
 
 - `report_version`, the report format's own semver, separate from `protocol`; it was `1.0.0`
-  for the shape above, `2.0.0` once findings had one shape, `2.1.0` once a mutation survivor carried an optional `survivor` object, `2.2.0` once the report said `crap_scope`, and is `2.3.0` once the mutation layer carried a count for each Stryker status, and is `2.4.0` since the report says how many laws were judged. It changes only when the report's shape does, so a protocol patch that leaves the report alone does not change it;
+  for the shape above, `2.0.0` once findings had one shape, `2.1.0` once a mutation survivor carried an optional `survivor` object, `2.2.0` once the report said `crap_scope`, and is `2.3.0` once the mutation layer carried a count for each Stryker status, was `2.4.0` once the report said how many laws were judged, and is `2.5.0` since the mutation layer says how long Stryker ran. It changes only when the report's shape does, so a protocol patch that leaves the report alone does not change it;
+- on the mutation layer, where Stryker ran, `stryker_ms` and `budget_ms`: the elapsed time of the Stryker process alone
+  and the time budget it ran under (§6.4), both in milliseconds, also on a run stopped at the budget. The layer's
+  `duration_ms` is longer: it includes finding what to mutate. At a join the layer carries `shard_times`, a row for
+  every shard: `{shard, stryker_ms, budget_ms}`, or `{shard, vacuous: true}` for one that had nothing to run. No other layer carries these;
 - `crap_scope`, `all` or `diff`: whether the CRAP layer judged every function, under `--all` or
   `gates.crap.scope: all`, or only the ones the diff changed;
 - `subject`, the package and the root the run judged: `{package, root}`, the root being the
@@ -685,11 +710,11 @@ A rule that is off everywhere is not a census item: for a required law it is `re
 | Package exports | `publint`, `@arethetypeswrong/cli` on the packed tarball | Any error | 1 |
 | Property tests | `fast-check` in Vitest | Per class: schemas, parsers, registries | 1 |
 | Lighthouse | `@lhci/cli`, median of N runs | Advisory, unless run on dedicated hardware | 2 |
-| Rendered checks | Playwright on the declared routes at a desktop width and at 320 CSS px, once with `prefers-reduced-motion: reduce` emulated (`web-app`, `astro-site`) | W-43 to W-46 | 1 |
-| Theme contrast | `webtops` reads the project's theme tokens and the color pairs its markup uses, and measures each pair in every theme and color scheme | W-42 | 1 when the project declares themes |
+| Rendered checks | Playwright on the declared routes at each declared width (1280 and 320 CSS px when none are declared), with `prefers-reduced-motion: reduce` emulated when `reduced_motion` is on, once per declared scheme (`web-app`, `astro-site`); a cell is rendered twice, and only a settled pair counts (below) | W-43 to W-46 | 1 |
+| Theme contrast | `webtops` measures each text, focus-ring and UI-boundary color pair against its nearest painted background, in every theme and color scheme. With `layers.themes.tokens` it maps each pair to its tokens in a sentinel render; without them it renders each theme and reads the computed colors. The report names the mode that ran | W-42 | 1 when the project declares themes |
 | Visual regression | Playwright screenshots | Opt-in per project | 2 |
 | Cross-browser e2e | Playwright: Chromium, WebKit, Firefox | Any failure | 2 |
-| Custom | `layers.custom: [{ id, command, tier, report }]` | Same rules: missing tool fails, empty report fails, unmapped is `not-run` | declared |
+| Custom | `layers.custom: [{ id, command, tier, report }]` | The command runs without a shell, under the gate's own exec: a missing tool, a timeout, a non-zero exit or an empty report refuses, and an unmapped report is `not-run`, never `pass`. A project's scripted review that writes the findings schema is judged as a reader: its findings are mapped to laws by tool and rule and proved on the same law fixtures as a built-in reader (§8.3) | 1 |
 
 **Budgets are bytes, not scores.** Byte counts from `dist/` are the same on every run, so they
 can gate a merge. Lighthouse scores vary between runs and machines, so they gate nothing at
@@ -726,19 +751,172 @@ both. The load ends once the network has been quiet for 500 ms: a chunk requeste
 interaction, or after that quiet, is not counted.
 
 **axe.** The run is limited to the tags `wcag2a`, `wcag2aa`, `wcag21aa` and `wcag22aa`.
-`target-size` (impact `serious`, tag `wcag22aa`) is off by default, so the run enables it by id. A
-result axe lists under `incomplete` is one it could not decide: it is `not-evaluated`, counted in the
-report, and never `pass`.
+`target-size` (impact `serious`, tag `wcag22aa`) is off by default, so the run enables it by id. Each
+rule refuses exactly one law: `target-size` is W-44, the contrast rules (`color-contrast`,
+`color-contrast-enhanced`) are W-42 and are never read as W-22, the semantic rules — alt text, accessible
+names, tied labels and ARIA — are W-22, and every other rule axe runs is the catch-all W-21. The mapping
+covers every rule the axe-core catalogue `@axe-core/playwright` installs ships (pinned against its
+`getRules()`), and the
+best-practice review items axe does not run (`frame-tested`, `hidden-content`) are named as unmapped rather
+than dropped. A result axe lists under `incomplete` is one it could not decide: it is `not-evaluated`,
+counted in the report, and never `pass`.
 
 Project-specific budgets, such as polygon counts and texture sizes for 3D assets, are custom
 layers (§20).
 
+**The render rig.** One build and one static server feed every render: the routes the config declares
+(`layers.rendered.routes`, else `routes`, else every built page of a site) at each declared width, with
+reduce emulated as well when `reduced_motion` is on, and once per declared scheme. Every cell is 900
+CSS px tall, so a narrow cell is a narrow window rather than a short one. A render counts once it
+settles: fonts loaded, the network quiet for 500 ms, and the layout unchanged over two samples 100 ms
+apart; a render that has not settled within 15 s does not count. Each cell is rendered twice, in a
+context of its own, and the pair decides the cell: the layout signature is `offsetLeft`, `offsetTop`,
+`offsetWidth` and `offsetHeight` of every element, so a transform or opacity animation does not make a
+settled page disagree with itself, and two renders that disagree leave the cell `not-evaluated`, never
+passed to a reader. A theme is applied before the page's own scripts run: for `attribute`, the named
+attribute is set to the scheme; for `class`, the class `<name>-<scheme>` is added to `<html>`; for
+`media`, the scheme is emulated as `prefers-color-scheme`. The rig judges no law itself: it writes the
+matrix, the settle rule and every cell's renders, including the elements that reach past the viewport
+and the exempt selector that covers each, and W-43 to W-46 read that report. The motion
+window is the rig's too: on a cell rendered with reduce emulated it samples the whole viewport eleven
+times across 2 s, at uneven steps of 173 to 229 ms that are the same on every run, and it reads each
+canvas and video's own frames over the same window. A change that falls between two samples is not
+seen, so a pass needs more than still samples (below). The decision is the visible change:
+changed pixels are grouped into 24 px cells, the grid only deciding what touches what, and each group's
+box is the exact pixels it saw; a group is refused when it differs in the last steps of the window,
+named by the smallest element whose box, in either frame of the step, holds it within four pixels,
+unless an allowlisted element covers it. The `requestAnimationFrame` count, and the names of the
+animations running when the window opened, are explanation only, named in the note; a page region
+settles early on one change only: nothing runs at the end, the change's first sampled picture became
+a final picture first seen at the first step, and nothing changed in the last four steps. A region
+that paints several pictures early refuses, such as a five-step CSS intro over 0.3 to 1.25 s, as does
+one that changes in more than one step or starts after the first. A named limit: a focus move or a
+caret shown for under 200 ms between two samples, and gone before the trailing four steps, is not
+seen, because the window samples at 173 to 229 ms. A canvas's own frames are judged more strictly, because a canvas
+that moves for a while and then stops is motion: a canvas may change once, meaning one transition from its
+first sampled picture to a final picture that then holds for every later step, and that one change must
+be first seen at the first or second step. Two or more changes refuse, and so does any change in the last four
+steps. A first paint first seen at the third step or later is refused too, because a change that begins
+late cannot be told from a motion that starts late. A page avoids it by painting before the window
+opens, which is once the network has been quiet for 500 ms and the layout has held, or by putting the
+canvas under `motion_allow`; there is no ready signal and no wait setting. The one change is
+allowed only when the element's own activity falls in the step where it was first seen or the one before
+it, since a frame drawn is shown a moment later: for a canvas, a draw counted on it; for a video, its
+`loadeddata`, `seeked`, `timeupdate`, `playing` or `play` event. A change with none is judged as a page
+region is, except that a change in more than one step always refuses: only a single change at the first
+step settles as a region does. A canvas that draws after the second step is
+not-evaluated, whether or not its pixels differ. A named limit: any draw counted on the canvas in the step is its own
+activity, so a one-time CSS change over a canvas that redraws its unchanged picture in the first or second step
+passes; it is one change in the first two steps, and any second or later change refuses. A canvas's
+backend is the context the page itself asked for, recorded by a wrapper that never changes the answer; a
+2d canvas is painted when its pixels differ from a blank one of its size, and any other canvas is
+painted when any frame of its content box in the window holds more than one colour. An element the
+viewport never shows is read by its own kind and never screenshotted: a video passes unless it plays or
+its clock steps, a 2d canvas is compared across the window's own samples, and any other canvas by how
+many times it drew, each judged as above. A canvas past the cap the window watches is not-evaluated by
+name, and a window that throws is not-evaluated with its message. Motion a project declares essential is the one thing
+that window lets run, and only through `layers.rendered.motion_allow`: a selector and the reason
+together, the selector covering the element and its descendants, and the reason being the
+acknowledgement the finding carries; an entry with `unseen_activity: true` allows only what no sample
+showed, so a change that is seen under it still refuses; an entry that matches nothing is a note. Each
+selector is checked once by the browser engine before any window opens; one the engine refuses is a config
+error (exit 2), naming the entry and the engine's message, and nothing renders.
+
+What went on unseen: a cell that nothing refuses is still `not-evaluated`, naming the element and what
+it did, when any of these goes on into the last four steps and no entry covers it:
+
+- a draw on a canvas in the document: 2d, WebGL (draws and clears, extensions included),
+  `bitmaprenderer`, and every WebGPU texture handed out (`getCurrentTexture`), presented or not. A
+  canvas not in the document counts only through the draw that copies it onto one that is;
+- a canvas handed to a worker (`transferControlToOffscreen`), in the document or not;
+- a change of the document, its nodes, text or attributes, shadow roots included. A write of a `data-*`
+  attribute that no style sheet names, in a selector or in `attr()`, does not count; when any style
+  sheet of the page cannot be read, every write counts;
+- a closed shadow root declared in the markup, which bypasses `attachShadow` and stays out of script's
+  reach; one the page attaches with `attachShadow({ mode: "closed" })` is kept by the init script and
+  read as an open root is;
+- a style sheet changed, added or removed, adopted sheets included, compared at every frame;
+- a running animation, transition or SVG animation (a scroll-driven one counts through its scroll), and
+  each one that starts, counted as it starts, so one that begins and ends between two samples is not
+  missed;
+- a scroll, or a change of the selection;
+- an animated image (GIF, APNG, WebP, AVIF), an SVG used as an image that animates or embeds an image,
+  and an image that cannot be read to tell;
+- a `marquee`, an indeterminate `progress`, a video that plays or seeks, an `iframe`, `object` or
+  `embed` on screen, a change of focus, and a focused text field whose caret is not transparent.
+
+A focused text field counts as blinking a caret while a caret-color transition or animation of the
+page's own runs on it or on an ancestor and passes through a colour that can be seen: every colour counts,
+from, to and each keyframe, read from the animation, and one with fewer than two keyframes counts. Without
+one it counts when its computed caret colour can be seen, which is any colour that is not transparent and
+not of alpha 0. The rig hides the caret with a style sheet of its own, except while a caret-color transition
+of the page's is running, which outranks the sheet. At each sample the rig switches that sheet off, reads
+the computed caret colour, and switches it on again, in one synchronous run in which no frame renders and
+the read moves no pixel; the colour holds whatever the cascade, `:has`, `:checked` and the rest give, so
+nothing is inferred from what changed. The switching can start a caret-color transition of its own, and only
+such a transition, one that was not running before the switch, is finished for the read and cancelled before
+the run ends. The rig never finishes or cancels a transition that was already running. A caret seen at a
+sample and not at a later one counts as blinking while the caret-color transition the page declares for it
+has not had its duration and delay: the rig's sheet hides the computed change, so a page that hides a visible
+caret with a transition starts none under it.
+A change the page makes after the window opens is under the rig's sheet until the next sample reads it.
+A `requestAnimationFrame` callback changes no pixel by itself and is not counted. The list is what the
+rig knows can change a pixel in Chromium; it is not proof that nothing else can. Its named limits: a CSS
+paint worklet or animation worklet that changes what it paints with nothing above changing is not seen;
+a canvas a worker draws is counted by its transfer and never by what is drawn; a SMIL `set` with no `dur`
+counts as running for good; and what is inside a frame is not read, only the frame.
+
+**The contrast trace.** W-42 reads colours the page paints, in every theme and scheme. With tokens, the rig
+gives each declared colour token a unique sentinel value, renders once, and attributes every text node, focus
+ring and UI boundary to the token it was painted with, walking up to the nearest painted background; without
+tokens it renders each theme and scheme and reads the computed colours. Each pair is measured with the theme
+layer's ratio: 4.5:1 for text, 3:1 for large text and UI parts. A pair that fails in one of N schemes fails
+W-42, naming the pair, the theme and the place, and the report says which mode ran. A colour the trace cannot
+attribute — a gradient, an image, `color-mix()`, a blend mode — falls back to the per-theme render, or is
+`not-evaluated` with its location; it never passes silently.
+
+**The keyboard walk.** The walk is the rig's too: on the plain cell (no reduce, no theme) it presses Tab
+through the tab order, up to 200 Tabs, screenshots the region of every element it reaches focused and
+blurred, and measures the difference with pixelmatch. Under 8 px the element shows no visible focus
+indicator and W-45 refuses at its selector; a traversal that traps on one element, or reaches nothing, is
+`not-evaluated`, and the computed outline and box-shadow ride along in the finding as explanation only,
+never as the decision. The walk hides the text caret with one constructed stylesheet it adopts into the document, every shadow root the page attaches (closed ones included) and every root reachable from them, before each measurement, and puts every adopted list back exactly when it ends, so the walk makes no DOM mutation: no attribute, no style, no node. It verifies rather than assumes: a text-entry element whose caret still shows is not evaluated ("the caret could not be hidden on its path"), and a focused element inside a closed root declared in markup (`<template shadowrootmode="closed">`), which script cannot reach, is not evaluated at the host ("focus is inside a closed shadow root of the host"), read with a read-only devtools call whatever its tabindex, and the session is detached when the walk ends; the rest of the page is still judged. A scroll box reached at a negative tabindex is measured like any other element, never read as leaving the tab order. Before any measurement the walk checks that it is still on the same document, so a hash or a history change carries on while a new document ends it. A finding names the
+element by structure alone. A step is `tag#id` when that id is unique in the element's own root, else
+`tag:nth-of-type(n)` counted over its parent node, so a shadow root's children are counted too. The path runs up
+to and including the nearest ancestor whose id is unique in its root (the ancestor is named, not skipped), and
+at any depth inside a shadow root it starts with the host's name and ` >> `, chaining as `outer >> inner >>
+path`, as in `div#host >> div:nth-of-type(1) > button:nth-of-type(1)`. No
+two elements in a document share a name, and a class name never decides one. The walk enters a frame and
+walks the order inside it: a same-origin `iframe`, `frame`, `object` or `embed` is followed to its
+document, nested frames included, and an element reached there is named with its frame chain before it
+("div#host >> button#b", "iframe#outer >> iframe#inner >> button#b"). The region measured inside a frame
+is offset by each enclosing frame element's content origin — its border and padding — so the ring is read
+where it is painted. A frame whose content is another origin is not walked: the cell is
+`not-evaluated`, naming it ("focus entered iframe#x; content inside frames is not walked"), because a
+ring on the frame element says nothing about the document inside. The Tab cap counts across the whole
+walk, parent and frames alike. A break the walk
+measured refuses first: `not-evaluated` is the verdict only when nothing broke, and then the reason names the
+frame or the trap. A walk that throws is `not-evaluated` with its own message ("focus walk failed: <message>"), and so is a plain
+cell the walk produced no block for, named by its route: a missing walk never falls through to pass. Two more
+endings are `not-evaluated` and never a pass: when a blur the element refuses
+leaves focus somewhere else ("refocus did not return to <path>"), and when focus sits on the body while the
+document still has it, which means a control handed focus away and the tab order was left ("focus left the tab
+order after <path>"). A wrap to the browser's own chrome leaves the document unfocused and the walk goes on.
+Focus inside a shadow root is resolved to the deepest element before anything is decided, in a closed root too:
+the init script keeps every root the page attaches, in a closure the page never sees, so `host.shadowRoot` stays
+null. A named limit: a closed shadow root declared in the markup (`<template shadowrootmode="closed">`) bypasses
+`attachShadow`, the host is all the walk can see, and that case fails closed through the refocus check.
 **Canvas and WebGL pages under Playwright.** Headless Chromium on CI has no GPU. Pages that
 draw with WebGL need `--use-angle=swiftshader --enable-unsafe-swiftshader`, and their first
 frame is slow enough that CI needs longer expect and test timeouts than a laptop. WebGPU needs
 a secure context and an adapter, so a CI run on `localhost` or plain HTTP exercises a
-renderer's WebGL 2 fallback. A project that renders with WebGPU states which backend its gate
-proves; proving WebGPU needs a runner with an adapter (§16, open).
+renderer's WebGL 2 fallback. There is no self-hosted runner: the W-43 canvas leg runs on the
+adapter the CI machine gets, and every canvas finding records that adapter. The default launch
+passes no WebGPU flag, so on a hosted runner that leg exercises the WebGL 2 path; a run that asks
+for WebGPU says so, and each of its findings records the backend it painted on (`webgl` or
+`webgpu`) beside the adapter. No adapter, a
+canvas that never painted, or a frame of only the clear color is `not-evaluated`, never `pass`
+(§16, item 34). Hardware proof of a backend is milestone evidence, not a gate leg.
 
 **Why rendered checks and a theme matrix.** axe on one page in one theme misses what LuminosiTS
 found in practice: a canvas that kept animating under reduced motion, 13 px checkbox targets,
@@ -847,7 +1025,7 @@ These tables are generated from `laws/W-NN.yaml` (§8.3). Edit the file, not the
 |---|---|---|---|---|
 | W-27 | `.astro` files type-check | R | tl: `astro check` | ✓ |
 | W-28 | Islands ship JavaScript only when needed: `client:load` needs an ack; prefer `client:visible`, `client:idle`, or no directive | A | an | |
-| W-29 | Each page or route stays within its JS and CSS byte budget | R | an: `dist/` reader | ✓ |
+| W-29 | Each page or route stays within its JavaScript byte budget | R | an: `dist/` reader | ✓ |
 | W-30 | Images go through `astro:assets` (`<Image>`, `<Picture>`) with dimensions | A | an | |
 | W-31 | Frontmatter logic beyond 10 statements moves to a `.ts` module, where it can be tested | A | an | |
 | W-49 | Astro components use the Astro API correctly: no deprecated APIs, conflicting directives or exports from components | R | tl: `eslint-plugin-astro` `recommended` | |
@@ -867,15 +1045,15 @@ These tables are generated from `laws/W-NN.yaml` (§8.3). Edit the file, not the
 | W-40 | `bun.lock` is committed and installs with `--frozen-lockfile` | R | tl | ✓ |
 | W-41 | Installed tool versions match `web-tops.lock` | R | an | ✓ |
 
-**Rendered interface** (added in 0.2.0; judged once M5's rendered layer and theme reader land)
+**Rendered interface** (added in 0.2.0; judged by the render rig and the theme readers, §7)
 
 | ID | Law | Sev | Reader | v0.1 |
 |---|---|---|---|---|
-| W-42 | Text and non-text contrast hold in **every** theme and color scheme the project ships: 4.5:1 for text, 3:1 for large text and for UI parts and focus indicators. Each pair is measured against its nearest painted background | R | an: theme reader over the token source and the class pairs in markup | |
-| W-43 | Motion honors `prefers-reduced-motion`: with reduce emulated, no canvas keeps rendering frames on its own and no CSS animation keeps running unless essential; anything that moves for more than 5 s has a visible pause (WCAG 2.2.2) | R | an: Playwright emulation, canvas frame counters, `document.getAnimations()` | |
+| W-42 | Text and non-text contrast hold in **every** theme and color scheme the project ships: 4.5:1 for text, 3:1 for large text and for UI parts and focus indicators. Each pair is measured against its nearest painted background | R | an: the rendered token-pair trace, in every theme and scheme (WEB_TOPS.md section 7) | |
+| W-43 | No visible change with reduced motion and no input | R | an: with prefers-reduced-motion emulated and no input, a 2 s window over animations, requestAnimationFrame callbacks, and canvas and video frames | |
 | W-44 | Pointer targets are at least 24 × 24 CSS px (WCAG 2.5.8); a control wrapped in its label counts the label; inline links in text are exempt | R | an: rendered | |
-| W-45 | Every element reached by keyboard shows a visible focus indicator | R | an: Tab through the page, read computed outline and box-shadow | |
-| W-46 | Pages reflow at 320 CSS px with no horizontal scroll (WCAG 1.4.10); tables, code and maps exempt | R | an: rendered | |
+| W-45 | Every element reached by keyboard changes visibly when it is focused | R | an: Tab through the page, and the region of each element it reaches, focused against unfocused | |
+| W-46 | Pages reflow at 320 CSS px with no horizontal scroll (WCAG 1.4.10); tables, code and maps exempt | R | an: the render rig's report at 320 CSS px | |
 
 LuminosiTS's `lumin-ui` skill implements all five against its catalog and is the reference for
 the readers.
@@ -913,7 +1091,7 @@ prints them. §8.2 is generated from these files by `webtops laws sync`.
 ## 9. Configuration: `web-tops.yaml`
 
 ```yaml
-protocol: "0.3.0"
+protocol: "0.4.0"
 version: "0.1.0"
 package: "@hedronite/lts-core"      # or the site name
 class: ts-library
@@ -984,8 +1162,8 @@ chooses which laws run and `enabled: false` turns the layer off.
 
 - `enabled` and `reason` apply to each gate (`gates.hygiene`), each step inside a gate
   (`gates.hygiene.stylelint`) and each named entry under `layers`. A `layers.custom` item is
-  `{ id, tier, command, report }` (§7; `report` optional). Its `id` is unique and is not a built-in
-  layer id. To switch one off, remove it.
+  `{ id, tier, command, report }` (§7; `report` required, the file the command writes its findings
+  to). Its `id` is unique and is not a built-in layer id. To switch one off, remove it.
 - Gate 1 steps: `install`, `tsc`, `astro_check`, `eslint`, `stylelint`, `format`,
   `dependency_cruiser`, `audit`. `astro_check` is mapped for `astro-site`, and for `web-app` and
   `ui-components` when the `package.json` beside `web-tops.yaml` lists `astro` in `dependencies`,
@@ -995,11 +1173,23 @@ chooses which laws run and `enabled: false` turns the layer off.
   `web-tops.yaml` says `"private": true`, the layer is `skip` with that reason, and `hard` does not
   refuse it. Any other package cannot set it: `check` exits 2 at that key. It is for adopters whose
   package is never published; this kit keeps both checks live.
-- `layers.rendered` and `layers.themes` have reserved shapes, validated now and read from M5 (§7).
+- `layers.rendered` and `layers.themes` are read by the render rig and the theme readers (§7).
+  `rendered` takes `routes` (paths starting `/`), `widths` (CSS px, each at least 320, and 320 among
+  them when any are declared: W-46 is judged there), `reduced_motion` (boolean) and `exempt`
+  (`{selector, reason}` pairs naming content that may scroll sideways at 320 px, over the protocol's
+  defaults `table`, `pre` and `code`; `check` refuses a blank selector or a reason that says nothing).
+  `themes` takes `switch` (`mechanism`: `attribute`, `class` or `media`, and its `name`) and
+  `schemes`, both required when the layer is on, and `tokens` (custom properties starting `--`),
+  optional (decision 33: with tokens W-42 runs the sentinel trace, without them it renders each
+  theme). An unknown key under either layer is refused.
+- `layers.rendered` and `layers.themes` are read by the render rig and the theme readers (§7).
   `rendered` takes `routes` (paths starting `/`), `widths` (CSS px, each at least 320) and
-  `reduced_motion` (boolean). `themes` takes `switch` (`mechanism`: `attribute`, `class` or `media`,
-  and its `name`), `schemes` and `tokens` (custom properties starting `--`). Each is optional, and
-  an unknown key under either is refused.
+  `reduced_motion` (boolean) and `motion_allow` (an array of `{ selector, reason }`: the motion W-43
+  lets run, each entry the allowlist and the acknowledgement in one; an entry may set
+  `unseen_activity: true`, which allows only what no sample showed, section 7). `themes` takes `switch`
+  (`mechanism`: `attribute`, `class` or `media`, and its `name`) and `schemes`, both required when the
+  layer is on, and `tokens` (custom properties starting `--`), optional (decision 33). An unknown key
+  under either is refused.
 - `format.tool` is `prettier` or `biome`. Without the key, the gate reads the one formatter config
   in the repo; none or both is `refuse`.
 - `audit.fail_on`: `low`, `moderate`, `high` or `critical`. `tests.runner`: `vitest`.
@@ -1048,11 +1238,11 @@ disabled, a lowered severity, or an `allows`, `allowMessageIds` or `.secretlinti
 (W-48) ignore lists, `entry` and `project` patterns, rule levels and issue types, where an added ignore or exclude, a
 widened `entry`, a narrowed `project`, a rule turned down or off, or a plugin turned off is weaker, and anything it cannot
 read as data (a knip config written as code) is `changed`, for review; the `include`, `exclude`, `files`, `references` and program of each checked tsconfig project and
-its W-04 flags; the gate's switches, floors, caps, coverage exclusions, exemption and shuffling; the law catalog; the
+its W-04 flags; the gate's switches, floors, caps, effective byte budgets (`budgets.*` ceilings and maps, `layers.size_limit.default_bytes` and `entries`, and declared `routes`), coverage exclusions, exemption and shuffling; the law catalog; the
 class profile; and the tool versions of `web-tops.lock` and `package.json`, where a removed or unpinned tool is weaker and
 a new version is listed as `changed`, for review. The base is asked about the head's files as well as its own, and a
 renamed file is held to the path it came from. A surface that cannot be read at a ref is weaker, never a pass. The
-report ends with what it does not compare, and why: size budgets until M4, package scripts, CI workflow files, tsconfig
+report ends with what it does not compare, and why: package scripts, CI workflow files, tsconfig
 options beyond the flags, dependency-cruiser options beyond `exclude` and `doNotFollow`, secretlint configuration in any
 file but `.secretlintrc.json` (the W-39 reader reads no other), what `.gitignore` leaves out of a secretlint scan, the
 options of a knip plugin beyond `entry` and `project`, and files of other kinds. It
@@ -1066,7 +1256,13 @@ label from any other account, or from one whose role cannot be read, counts as n
 CI rules: checkout with `fetch-depth: 0`; actions pinned by commit SHA; minimal `permissions:`;
 `--dry-run` refused; empty reports fail. `init` writes a job only when its command exists:
 until the tier 2 and 3 layers and `law-diff` exist, it writes the `gate` job alone.
-Every gate job runs one `webtops gate` command (`gate --max-tier 1`, or `gate --max-tier 1 --shard i/n` followed by `gate --join <dir>`). `init` writes a single `gate` job (`timeout-minutes: 45`) because adopter diffs are small. The kit's own workflow runs a 4-shard matrix (`gate-shard` across `ubuntu-latest` and `macos-latest` × `shard: [1, 2, 3, 4]`, `timeout-minutes: 45`) uploading `.web-tops/out/mutation/partial.json`, followed by the `gate` join job (`needs: [gate-shard]`, `timeout-minutes: 45`, `matrix.os: [ubuntu-latest, macos-latest]`) running `gate --join` and gating `examples/node-service` so required check contexts stay `gate (ubuntu-latest)` and `gate (macos-latest)`. The drop-in does not repeat the tools as separate job steps, because steps that bypass `webtops` judge nothing.
+Every gate job runs one `webtops gate` command (`gate --max-tier 1`, or `gate --max-tier 1 --shard i/n` followed by `gate --join <dir> --join-tests <dir>`). `init` writes a single `gate` job (`timeout-minutes: 45`) because adopter diffs are small. The kit's own workflow runs 6 Ubuntu shards (`gate-shard`, `shard: [1, 2, 3, 4, 5, 6]`, `timeout-minutes: 45`) that judge every layer, mutation included, and upload `.web-tops/out/mutation/partial.json` and `.web-tops/out/tests/shard/`, and 2 macOS shards (`gate-macos-shard`, `shard: [1, 2]`) that run `gate --max-tier 1 --shard i/2 --only tests` and judge the tests alone, with no second Stryker run, uploading `.web-tops/out/tests/shard/`. Both joins run with `if: ${{ always() }}` and their first steps fail unless every job they need succeeded, so each is red after a failure or a cancel: `gate (ubuntu-latest)` (`needs: [gate-shard]`) runs `gate --join .web-tops/out/shards --join-tests .web-tops/out/shard-tests` and gates `examples/node-service`, and `gate (macos-latest)` (`needs: [gate-shard, gate-macos-shard]`) runs `gate --join-tests .web-tops/out/shard-tests --only coverage`, then `--only crap`, then `--only laws` (which runs hygiene first, as its required layer), and gates `examples/node-service`. The two required check contexts stay `gate (ubuntu-latest)` and `gate (macos-latest)`. With `tests.shuffle`, a sharded gate's shuffle is narrower than one run's: each shard shuffles its own files under its own seed, so an order dependence between files in different shards is not exercised (§6.4; replay, §6.6). The drop-in does not repeat the tools as separate job steps, because steps that bypass `webtops` judge nothing.
+
+A job that makes a check out of other jobs (a join) must report that check as failed when those jobs fail, so it must
+not be skippable. A skipped required check counts as passed; a skipped matrix job never expands its name, so its
+required checks are only missing, with nothing red to say why. Every join has exactly `if: ${{ always() }}`, and its first step fails unless
+`needs.<job>.result` is `success` for every job it needs, so it is red after a failure and after a cancel. A single
+`gate` job that needs no other job, as `init` writes it, has no join and takes no `if:`.
 
 ---
 
@@ -1076,7 +1272,7 @@ Every gate job runs one `webtops gate` command (`gate --max-tier 1`, or `gate --
 |---|---|
 | `init --class <c>` | Writes the drop-in set (§4). Refuses to overwrite without `--force` |
 | `check` | Validates `web-tops.yaml` against the JSON Schema, plus semantic checks: the protocol id lies in the range this `webtops` supports (the schema does not pin it to one constant), class has a profile, `crap.cap ≥ 1`, `ts-library` keeps `unexplained_survivors_max = 0`, `advisory` has an `exemption` whose `until` has not passed (UTC, through that day; §9), under `ratchet` the baseline exists, is clean and is no looser than the merge base's copy (§6.7), under `hard` no gate or step the class maps at tier 1 or below is off except `crap`, `mutation`, build output and `laws` (§9), and no coverage floor below, nor CRAP cap or survivors limit above, the class profile's (§5.2), `skip_private` only for a `"private": true` package |
-| `gate` | Runs enabled layers at or below `--max-tier` (default 1). `--base`, `--keep-going`, `--json`, `--all` (judge every function, not the diff's), `--only <layer>`, `--shard i/n` (run mutation on shard `i` of `n` and write `partial.json`), `--join <dir>` (recursively collects all `*.json` under `<dir>`, so pass a dedicated directory such as `.web-tops/out/shards`; unifies shard partials and judges ledger once), `--dry-run` (refused in CI) |
+| `gate` | Runs enabled layers at or below `--max-tier` (default 1). `--base`, `--keep-going`, `--json`, `--all` (judge every function, not the diff's), `--only <layer>`, `--shard i/n` (run hygiene, shard `i`'s test files and shard `i`'s mutants, §6.4; the other layers wait for the join), `--join <dir>` (recursively collects all `*.json` under `<dir>`, so pass a dedicated directory such as `.web-tops/out/shards`; unifies shard partials and judges ledger once), `--join-tests <dir>` (the shards' test folders, one directory each; with `--join` the join reads them, and alone it needs `--only <layer>`; refused with `--shard`), `--dry-run` (refused in CI). Refused with exit 2 when started by a gate run over the same project, unless `--dry-run` (§3.1) |
 | `baseline` | Writes `.web-tops/baseline.json` from the last report, after a passing run made at `HEAD` on a clean tree; the only writer. Refused under `hard`, and for a result looser than the baseline already there |
 | `laws [list \| explain W-NN \| sync]` | The law catalog (§8.3): `list [--class <c>] [--required] [--json]`, one law explained, and §8.2 regenerated from the files (`sync --check` fails on drift) |
 | `report [--format text \| json]` | Renders the last report |
@@ -1146,6 +1342,17 @@ agent contract.
 
 ## 16. Decisions
 
+**Resolved for M5:**
+
+33. **Theme contract (Q7):** theme custom properties are optional. A project declares how themes
+    switch (`switch` mechanism and name) and its `schemes`; with `tokens`, W-42 runs the sentinel
+    trace, and without them it renders each theme and measures computed colors. The report names
+    the mode that ran (§7, §8.2). This closes O8.
+34. **WebGPU proof (Q11):** there is no self-hosted runner. The W-43 canvas leg runs on the
+    adapter CI gets, and every canvas finding records that adapter; no adapter, a canvas that
+    never painted, or a clear-only frame is `not-evaluated`, never `pass`. Hardware proof is
+    milestone evidence (§7, §19). This closes O5.
+
 **Resolved in M2:**
 
 32. **CRAP caps from measurement:** the one cap per class was measured over LuminosiTS and the kit
@@ -1203,11 +1410,8 @@ O1. Byte budgets per class (§5.2 numbers are placeholders).
 O2. Whether to add a TypeScript 7 `tsc --noEmit` leg as advisory for speed.
 O3. Prettier or Biome as the drop-in default formatter.
 O4. Tailwind 4 lint plugin choice, if any, beyond the custom W-23 rule **[verify v4 support]**.
-O5. How a gate proves a WebGPU backend: a self-hosted runner with an adapter, or an advisory leg.
 O7. Distribution: a git dependency pinned by SHA in the lock, or an npm publish, which needs a
    release decision (M6).
-O8. The theme contract: whether a project must declare its themes as custom properties (§9
-   `layers.themes`) (M5).
 O9. The accessibility bar for W-21 and W-44: WCAG 2.2 AA as the default (M4).
 O10. The second adopter: an Astro site, to calibrate beside the first (M7).
 O11. The tier-1 time budget, and the time budget past which mutation is `not-evaluated` (§6.4) (M2).
@@ -1235,22 +1439,22 @@ web-tops/
 │   ├── init/                # webtops init: renders the drop-in set
 │   ├── lawdiff/             # webtops law-diff: what a PR weakens, surface by surface (§11)
 │   ├── laws/                # the law catalog (§8.3): the loader, the queries and the §8.2 table generator; the probe, the ESLint and compiler readers and the laws layer (§6.5)
-│   ├── layers/              # hygiene, tests, coverage, crap, mutation, laws, build, html, links, bytes, route-bytes, axe, size-limit
+│   ├── layers/              # hygiene, tests, coverage, crap, mutation, laws, build, html, links, bytes, route-bytes, axe, size-limit, render, reflow, focus, motion, themes, contrast, custom
 │   ├── lock/                # tool pins, web-tops.lock, the Node range
 │   ├── presets/             # the drop-in rules behind web-tops/eslint, /stylelint, /depcruise and /tsconfig/strict.json (plain JavaScript: Node does not strip types in node_modules)
-│   ├── report/              # report writing, text and JSON rendering
+│   ├── report/              # report writing, text, JSON and the HTML page
 │   └── survivors/           # the survivor key (section 6.4), and the ledger when it lands
 ├── profiles/                # one profile per launch class: the data init renders from
 ├── packages/                # eslint-plugin-webtops: the custom ESLint rules behind W-23, W-36 and W-37, built into the web-tops package
 ├── laws/                    # one W-NN.yaml per law (§8.3): the source of the §8.2 tables
 ├── schema/                  # web-tops, gate-report, baseline, acks, core (verdicts, modes) and law schemas
 ├── config/                  # drop-in templates, AGENTS.md.tmpl
-├── fixtures/                # config (with examples/), hygiene, init, lock, report, probe, laws
+├── fixtures/                # config (with examples/), hygiene, init, lock, report, probe, laws, plants
 ├── probes/                  # w22/: the W-22 proof, its own package and lock
-├── examples/                # node-service/: a node-service project that gates itself, its own package and lock (M4 adds astro-site/, web-app/)
+├── examples/                # node-service/, astro-site/, web-app/: a project of each of these classes, each with its own package and lock
 ├── poire/                   # ts/: the TS-POIRE exemplars (Hedronite/poire-tops), a ts-library project that gates itself
 ├── docs/brand/
-├── .github/workflows/       # the gate job and the law-diff job
+├── .github/workflows/       # the gate and law-diff jobs, and the browser examples
 ├── WEB_TOPS.md
 ├── AGENTS.md · CLAUDE.md · CHANGELOG.md · README.md
 ├── web-tops.yaml · web-tops.lock · package.json · bun.lock
@@ -1259,8 +1463,9 @@ web-tops/
 
 The law twins are in `fixtures/laws/W-NN/{bad,clean}/`: a bad and a clean twin per law, which `webtops laws probe` proves.
 
-Not yet in the tree: `src/budgets/` (the `dist/` byte reader, M4), `examples/astro-site/`, and `examples/web-app/`. The kit's tools already cover the rest: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service` gates itself.
+The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site`, `examples/web-app` and `poire/ts` gate themselves.
 
+The M5 HTML report has landed: `src/report/html/` holds the `report --format html` page, which escapes every finding and groups a theme's failing pairs by cause.
 Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any release.
 
 ---
@@ -1270,7 +1475,7 @@ Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any rele
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hedronite.com/schemas/web-tops/0.3/web-tops.schema.json",
+  "$id": "https://hedronite.com/schemas/web-tops/0.4/web-tops.schema.json",
   "type": "object",
   "required": ["protocol", "version", "package", "class"],
   "additionalProperties": false,
@@ -1384,12 +1589,12 @@ also takes `enabled` and `reason`, and `enabled: false` requires `reason`.)
 | **P3** | Protocol 0.3.0, the truth pass: one verdict set and failure table; required layers and laws per class; the report's shape, from which the baseline is projected; coverage, CRAP, mutation and suppression definitions; the protocol id by range; ESLint 10 with the fork, proved by `probes/w22/`; the catalog and template corrected; the kit's gate on Ubuntu and macOS | Protocol 0.3.0 is true in the text, the schemas and the fixtures, and the kit's own gate is green on it |
 | **M2** | The risk engine: a findings model; coverage per function; the complexity counter and the native CRAP layer; the diff engine; the Stryker adapter; the survivor ledger; baseline and ratchet; one cap per class set from measurement | A planted weak test fails the kit's own `hard` gate, with or without a source change, and every coverage and mutation trick in `fixtures/probe/` is caught |
 | **M3** | Laws v1: `laws/W-NN.yaml` with `laws list` and `laws explain`; importable drop-ins; law fixtures and `laws probe`; readers that prove their rules are live; `eslint-plugin-webtops` (W-23, W-36, W-37) and the Astro rules (W-28, W-30, W-31); the ack ledger; the non-lint readers; `law-diff` | Every law the class profile marks required is judged; the report prints N of M by class |
-| **M4** | Build output: one build, one static server and one page inventory; HTML validity (W-20); links; page bytes and route bytes (W-29); the axe layer (W-21, W-44); `size-limit` per `exports` entry | `examples/astro-site` and `examples/web-app` pass, and each of four planted defects fails with its law id |
+| **M4** | Build output: one build, one static server and one page inventory; HTML validity (W-20); links; page bytes and route bytes (W-29); the axe layer (W-21, W-44); `size-limit` per `exports` entry | `examples/astro-site` and `examples/web-app` pass, and each of four planted defects fails: three with their law ids, and the broken link on the `links` rule, since no law covers links |
 | **M5** | Rendered interface and themes: the render rig; reflow (W-46), focus (W-45) and motion (W-43); the theme contract and the token-pair trace (W-42); parity with the first adopter's scripted review; `report --format html` | On the first adopter at a known-bad commit (`570304b`) the kit reports the animation under reduced motion, the small checkbox targets and the two failing color pairs; at the known-good commit (`04cc3a3`) it reports none |
 | **M6** | Workspaces and adoption: the `workspace-root` and `cli` profiles; distribution; the adopter PRs (libraries under ratchet, mutation on the diff, build output, rendered checks); the gate swap | The first adopter's required status is `webtops gate` under ratchet, for every package and both apps |
 | **M7** | Calibration and 1.0: a second adopter; caps, floors and budgets set from data; tier 2 nightly and tier 3 release checks; agent skills; engine legs; SARIF; a red-team pass | Two adopters across at least four classes; caps and budgets set from their data; law ids and schemas frozen |
 
-**Status.** M0 to M3 are done. M3's exit criterion holds on this repo: `webtops gate` prints `laws: 22 of 22 judged (ts-library)` for the kit and `21 of 21 judged (node-service)` for `examples/node-service`, and a planted override that turns `@typescript-eslint/no-explicit-any` off fails W-01 with `refuse` at the line of the override.
+**Status.** M0 to M5 are done; **0.5.0** is the M5 release. M4's exit criterion holds in the `web-tops-examples` workflow: `examples/astro-site` and `examples/web-app` pass at `hard`, and the planted defects in `fixtures/plants/` fail with W-20, W-29, W-21 and W-44, and on the `links` rule. M3's holds on this repo: `webtops gate` prints `laws: 22 of 22 judged (ts-library)` for the kit and `21 of 21 judged (node-service)` for `examples/node-service`, and a planted override that turns `@typescript-eslint/no-explicit-any` off fails W-01 with `refuse` at the line of the override. M5's exit criterion holds: on the first adopter at `570304bddabb8f882b0131cdc36ef0d70365f21d` and at `04cc3a334f8233c00ffba9fe3ac4ae55a3dca903`, the parity check on hosted Chromium with SwiftShader WebGL and on Apple Metal WebGPU reports W-43 (Effects motion under reduce), W-44 (16 small checkbox `target-size` violations), and both failing Rosé Pine pairs under W-42 at the bad commit and none at the good commit. `examples/astro-site` and `examples/web-app` pass with `layers.rendered` and `layers.themes` enabled, and the M5 plants refuse W-42, W-43, W-45 and W-46 beside each reader's rule.
 
 An adopter PR (M6, M7) is written by this protocol's maintainers and approved and merged by the
 adopter's own maintainers under its own gate.

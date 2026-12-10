@@ -123,7 +123,7 @@ describe("the AGENTS section cites the stated rules and keeps no copy", () => {
     expect(text).toContain("axe judges that on the built page");
   });
 
-  it("names dead code as a review item, because nothing checks it until M3", () => {
+  it("names dead code as a review item, as the protocol leaves it to review", () => {
     expect(text).toContain("**[review, W-48]**");
   });
 

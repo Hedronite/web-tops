@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import { isRecord } from "../hygiene/tooling.ts";
 
 /** What `cov(f)` needs from a function: its place, its own hit count and the statements in its body (WEB_TOPS.md section 6.2). */
@@ -57,7 +58,7 @@ function startsAfter(position: Position, start: Position): boolean {
 
 function endsBefore(position: Position, end: Position): boolean {
   if (position.line !== end.line) {
-    return position.line < end.line;
+    return Math.sign(position.line - end.line) === -1;
   }
   return end.column === null || columnOf(position) <= end.column;
 }
@@ -72,15 +73,16 @@ interface Statement {
 }
 
 function hitCount(counts: unknown, id: string): number {
-  const value = isRecord(counts) ? counts[id] : undefined;
+  const value = isRecord(counts) ? ownValue(counts, id) : undefined;
   return typeof value === "number" ? value : 0;
 }
 
 function statementsOf(entry: Record<string, unknown>): Statement[] {
   const map = entry["statementMap"];
-  const found = isRecord(map) ? Object.keys(map) : [];
+  if (!isRecord(map)) return [];
+  const found = Object.keys(map);
   return found.flatMap((id): Statement[] => {
-    const span = spanOf(isRecord(map) ? map[id] : undefined);
+    const span = spanOf(isRecord(map) ? ownValue(map, id) : undefined);
     return span === undefined ? [] : [{ start: span.start, hits: hitCount(entry["s"], id) }];
   });
 }
@@ -134,7 +136,8 @@ function fileFunctions(file: string, entry: unknown): FunctionCoverage[] {
 /** The span of every function in a file's coverage entry. */
 function functionSpans(entry: Record<string, unknown>): Span[] {
   const map = entry["fnMap"];
-  const found = isRecord(map) ? Object.values(map) : [];
+  if (!isRecord(map)) return [];
+  const found = Object.values(map);
   return found.flatMap((fn): Span[] => {
     const span = isRecord(fn) ? spanOf(fn["loc"]) : undefined;
     return span === undefined ? [] : [span];
@@ -171,5 +174,5 @@ export function functionCoverage(coverage: unknown): FunctionCoverage[] {
   }
   return Object.keys(coverage)
     .sort()
-    .flatMap((file) => fileFunctions(file, coverage[file]).sort(bySource));
+    .flatMap((file) => fileFunctions(file, ownValue(coverage, file)).sort(bySource));
 }

@@ -1,6 +1,6 @@
 {
-  "report_version": "2.4.0",
-  "protocol": "0.3.0",
+  "report_version": "2.5.0",
+  "protocol": "0.4.0",
   "class": "ts-library",
   "enforce": "hard",
   "enforced": true,
@@ -182,6 +182,10 @@
       "tier": 1,
       "verdict": "pass",
       "required": true,
+      "shard_times": [
+        { "shard": 1, "stryker_ms": 412000, "budget_ms": 1800000 },
+        { "shard": 2, "vacuous": true }
+      ],
       "findings": [],
       "metrics": {
         "mutation": {

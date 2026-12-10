@@ -3,12 +3,16 @@ import { attwReader } from "../../laws/readers/attw.ts";
 import { axeReader } from "../../laws/readers/axe.ts";
 import { bytesReader, routeBytesReader } from "../../laws/readers/bytes.ts";
 import { bunReader } from "../../laws/readers/bun.ts";
+import { contrastReader } from "../../laws/readers/contrast.ts";
 import { depcruiseReader } from "../../laws/readers/depcruise.ts";
 import { eslintReader } from "../../laws/readers/eslint.ts";
+import { focusReader } from "../../laws/readers/focus.ts";
 import { htmlValidateReader } from "../../laws/readers/html-validate.ts";
 import { knipReader } from "../../laws/readers/knip.ts";
 import { lockReader } from "../../laws/readers/lock.ts";
+import { motionReader } from "../../laws/readers/motion.ts";
 import { publintReader } from "../../laws/readers/publint.ts";
+import { reflowReader } from "../../laws/readers/reflow.ts";
 import { secretsReader } from "../../laws/readers/secrets.ts";
 import { stylelintReader } from "../../laws/readers/stylelint.ts";
 import { tscReader } from "../../laws/readers/tsc.ts";
@@ -25,12 +29,16 @@ export function defaultReaders(): ReadonlyMap<string, LawReader> {
     ["axe", axeReader],
     ["bun", bunReader],
     ["bytes", bytesReader],
+    ["contrast", contrastReader],
     ["dependency-cruiser", depcruiseReader],
     ["eslint", eslintReader],
+    ["focus", focusReader],
     ["html-validate", htmlValidateReader],
     ["knip", knipReader],
     ["lock", lockReader],
+    ["motion", motionReader],
     ["publint", publintReader],
+    ["reflow", reflowReader],
     ["route-bytes", routeBytesReader],
     ["secretlint", secretsReader],
     ["stylelint", stylelintReader],
@@ -40,7 +48,7 @@ export function defaultReaders(): ReadonlyMap<string, LawReader> {
 
 /**
  * The artifact of gate 1 or gate 6 each tool's reader reads. The laws layer consumes each as optional (R92): the step
- * or sub-layer that writes it can be off for a class, or not built yet. A law that maps one of these rules while its
+ * or sub-layer that writes it can be off for a class, or have no reader. A law that maps one of these rules while its
  * artifact is missing is `not-evaluated`, so a required law whose input is missing ends the run instead of passing on
  * nothing. `bun` runs two checks, so its artifact follows the rule: the audit, or the frozen install.
  */
@@ -60,6 +68,10 @@ function gate6Artifacts(): ReadonlyMap<string, string> {
     ["route-bytes", "route-bytes-json"],
     ["axe", "axe-report"],
     ["bytes", "bytes-json"],
+    ["contrast", "render-report"],
+    ["focus", "render-report"],
+    ["motion", "render-report"],
+    ["reflow", "render-report"],
   ]);
 }
 

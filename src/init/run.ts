@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { serializeLock } from "../lock/format.ts";
@@ -13,7 +14,14 @@ import { readPackageMeta } from "./meta.ts";
 import type { DropIn } from "./profile.ts";
 import { LAUNCH_CLASSES, loadProfile } from "./profile.ts";
 import type { AstroCheck } from "./render.ts";
-import { agentsSection, eslintConfig, readTemplate, webTopsYaml, workflow } from "./render.ts";
+import {
+  agentsSection,
+  eslintConfig,
+  knipConfig,
+  readTemplate,
+  webTopsYaml,
+  workflow,
+} from "./render.ts";
 
 export interface InitOptions {
   readonly className: string | undefined;
@@ -101,16 +109,19 @@ function pinTools(
   profile: DropIn,
   astro: boolean,
 ): { lock: Record<string, string>; install: string[] } | string {
-  const lock: Record<string, string> = { webtops: pkg.version, node: NODE_RANGE };
+  const lock = new Map<string, string>([
+    ["webtops", pkg.version],
+    ["node", NODE_RANGE],
+  ]);
   const install: string[] = [`web-tops@${pkg.version}`];
   for (const tool of [...profile.tools, ...conditionalTools(profile, astro)]) {
-    const version: unknown = Reflect.get(TOOL_PINS, tool);
+    const version: unknown = ownValue(TOOL_PINS, tool);
     if (typeof version !== "string")
       return `profiles/${profile.class}.yaml pins ${tool}, which has no exact version`;
-    lock[tool] = version;
+    lock.set(tool, version);
     install.push(`${tool}@${version}`);
   }
-  return { lock, install };
+  return { lock: Object.fromEntries(lock), install };
 }
 
 /** What init does with an AGENTS.md block that holds text: write it, or leave it when it is already right. */
@@ -149,6 +160,9 @@ function planFiles(target: Target): Plan | InitOutcome {
     ["eslint.config.js", eslintConfig(profile)],
     ["stylelint.config.js", readTemplate("stylelint.config.js.template")],
     [".dependency-cruiser.cjs", readTemplate("dependency-cruiser.cjs.template")],
+    [".secretlintrc.json", readTemplate("secretlintrc.json.template")],
+    [".prettierignore", readTemplate("prettierignore.template")],
+    ["knip.json", knipConfig(profile)],
     [".github/workflows/web-tops.yml", workflow(profile)],
   ]);
   const withAgents = effect.text === undefined ? files : files.set("AGENTS.md", effect.text);

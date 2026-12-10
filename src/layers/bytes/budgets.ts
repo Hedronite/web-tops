@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import type { ClassName } from "../../config/profiles.ts";
 import type { BudgetsSettings } from "../../gate/types.ts";
 
@@ -23,13 +24,6 @@ function webAppBudget(budgets: BudgetsSettings | undefined): number {
   return budgets.routeJsBytes ?? budgets.pageJsBytes ?? WEB_APP_ROUTE_JS_BYTES;
 }
 
-function explicitPageBudget(
-  route: string,
-  pages: Readonly<Record<string, number>> | undefined,
-): number | undefined {
-  return pages === undefined ? undefined : pages[route];
-}
-
 /** Resolves the brotli JS byte ceiling for one built HTML page (WEB_TOPS.md §5.2/§7/§9). */
 export function budgetForPage(
   route: string,
@@ -38,7 +32,7 @@ export function budgetForPage(
   budgets: BudgetsSettings | undefined,
 ): number {
   const pages = budgets === undefined ? undefined : budgets.pages;
-  const perPage = explicitPageBudget(route, pages);
+  const perPage = ownValue(pages, route);
   if (perPage !== undefined) return perPage;
   return className === "web-app" ? webAppBudget(budgets) : astroBudget(hasIsland, budgets);
 }

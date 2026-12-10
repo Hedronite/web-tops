@@ -1,3 +1,4 @@
+import { ownValue } from "../../config/own.ts";
 import { selfGatedExample, type OwnsConfig } from "../../diff/examples.ts";
 import type { RawFinding } from "../../report/findings.ts";
 import type { LawEntry, LawReading } from "./types.ts";
@@ -50,7 +51,7 @@ export function strictFamily(): readonly string[] {
 
 /** A flag's resolved value: what the chain sets, and for a member of the family what `strict` gives it. */
 export function effective(project: Project, flag: string): boolean {
-  const own = project.options[flag];
+  const own = ownValue(project.options, flag);
   if (typeof own === "boolean") {
     return own;
   }
@@ -79,7 +80,7 @@ function flagRefusal(law: string, project: Project, flag: string): RawFinding[] 
   if (effective(project, flag)) {
     return [];
   }
-  const how = project.options[flag] === false ? "is false" : "is not set";
+  const how = ownValue(project.options, flag) === false ? "is false" : "is not set";
   return [refusal(law, project, spotOf(project, flag), `${flag} ${how}`)];
 }
 

@@ -123,3 +123,14 @@ describe("reading nodes by shape", () => {
     expect(linesBetween({}, at(3))).toBeUndefined();
   });
 });
+
+describe("a node field named for a prototype member", () => {
+  it("is absent unless the node holds it", () => {
+    for (const key of ["toString", "constructor", "__proto__"]) {
+      expect(child({}, key), key).toBeUndefined();
+      expect(children({}, key), key).toEqual([]);
+    }
+    expect(child({ toString: "own" }, "toString")).toBe("own");
+    expect(child({}, "__proto__")).toBeUndefined();
+  });
+});

@@ -3,9 +3,9 @@ import { BUILTIN_IDS, type GateConfig } from "./types.ts";
 import { cfg, noExec, off, opts, tickingClock } from "./testkit.ts";
 import { buildRegistry } from "./registry.ts";
 import { runGate } from "./runner.ts";
-import { stubLayer } from "./stubs.ts";
+import { stubLayer, unmappedCustomLayer } from "./stubs.ts";
 
-function runReal(config: GateConfig, extra = stubLayer("later", 6, 1, "M4")) {
+function runReal(config: GateConfig, extra = stubLayer("later", 6, 1, "a later layer")) {
   return runGate({
     layers: [...buildRegistry(config), extra],
     config,
@@ -41,7 +41,7 @@ describe("G2e stubs and custom layers: unbuilt stubs report not-run when enabled
     );
     const layer = report.layers.find((entry) => entry.id === "later");
     expect(layer?.verdict).toBe("not-run");
-    expect(layer?.reason).toContain("M4");
+    expect(layer?.reason).toContain("a later layer");
     expect(report.exit_code).toBe(1);
     expect(report.layers.filter((entry) => entry.verdict === "not-run")).toHaveLength(1);
     expect(report.counts.ran).toBe(0);
@@ -118,37 +118,33 @@ describe("G2e stubs and custom layers: unbuilt stubs report not-run when enabled
     expect(entry?.findings.some((finding) => finding.verdict === "skip")).toBe(true);
   });
 
-  it("a custom layer with a command is not-run too: custom layers run from M4", async () => {
-    const config = cfg({ custom: [{ id: "budgets", tier: 1, command: "bun run budgets" }] });
-    const report = await runGate({
-      layers: buildRegistry(config),
-      config,
-      options: opts({ keepGoing: true }),
+  it("a stub requires, produces and consumes nothing, unless it says what it requires", () => {
+    const bare = stubLayer("later", 6, 1, "a later milestone");
+    expect([bare.requires, bare.produces, bare.consumes]).toEqual([[], [], []]);
+    const waiting = stubLayer("later", "laws", 1, "a later milestone", ["hygiene"]);
+    expect(waiting.requires).toEqual(["hygiene"]);
+  });
+  it("an unmapped custom layer serves every launch class", async () => {
+    const layer = unmappedCustomLayer("budgets", 1);
+    expect(layer.classes).toEqual([
+      "ts-library",
+      "ui-components",
+      "astro-site",
+      "web-app",
+      "node-service",
+    ]);
+    expect([layer.requires, layer.produces]).toEqual([[], []]);
+    const result = await layer.run({
       cwd: "/unused",
+      config: cfg(),
+      base: "origin/main",
+      enforce: "hard",
       env: {},
       exec: noExec,
       outDir: "/unused/.web-tops/out",
-      now: tickingClock(),
+      artifacts: new Map(),
     });
-    const withEnabledKnown = cfg({
-      toggles: { hygiene: { enabled: true } },
-      custom: [{ id: "budgets", tier: 1, command: "bun run budgets" }],
-    });
-    const knownReport = await runGate({
-      layers: buildRegistry(withEnabledKnown),
-      config: withEnabledKnown,
-      options: opts({ keepGoing: true }),
-      cwd: "/unused",
-      env: {},
-      exec: noExec,
-      outDir: "/unused/.web-tops/out",
-      now: tickingClock(),
-    });
-    expect(knownReport.layers.filter((entry) => entry.id === "hygiene")).toHaveLength(1);
-
-    expect(report.layers.find((entry) => entry.id === "budgets")).toMatchObject({
-      verdict: "not-run",
-      reason: "custom layers run from M4",
-    });
+    expect(result.verdict).toBe("not-run");
+    expect(result.reason).toBe("no command is mapped to this layer");
   });
 });

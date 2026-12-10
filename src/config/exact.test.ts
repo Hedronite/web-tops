@@ -1,3 +1,4 @@
+import { PROTOCOL } from "./protocol.ts";
 import { rmSync } from "node:fs";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { madeDirs, put, tempDir } from "../init/test-support.ts";
@@ -17,7 +18,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const HEAD = 'protocol: "0.3.0"\nversion: "0.1.0"\npackage: pkg\n';
+const HEAD = 'protocol: "' + PROTOCOL + '"\nversion: "0.1.0"\npackage: pkg\n';
 
 function config(body: string): WebTopsConfig {
   const parsed = parseConfig(`${HEAD}${body}`);
@@ -62,7 +63,8 @@ describe("the semantic checks: the messages", () => {
   });
 
   it("names a custom layer id that is already taken, by its place", () => {
-    const layer = (id: string): string => `    - { id: ${id}, tier: 2, command: "true" }\n`;
+    const layer = (id: string): string =>
+      `    - { id: ${id}, tier: 2, command: "true", report: ".web-tops/out/${id}/report.json" }\n`;
     const body = `class: ts-library\nenforce: ratchet\nlayers:\n  custom:\n${layer("mine")}${layer("mine")}`;
     expect(problems(body)).toEqual([
       { pointer: "/layers/custom/1/id", message: 'layer id "mine" is already taken' },

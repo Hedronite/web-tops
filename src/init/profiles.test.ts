@@ -33,10 +33,14 @@ describe("drop-in profiles agree with the class table", () => {
       }
     });
 
-    it("gives a layer the class maps but M1 leaves off a milestone reason", () => {
+    it("says why a layer the class maps is left off, and never that a landed milestone will add it", () => {
+      const why =
+        /^(not set up by `webtops init`: |not turned on by `webtops init` yet; |ui-components fixture pages are deferred)/;
       for (const key of LAYER_KEYS.filter((layer) => table.layers.includes(layer))) {
-        expect(profile.disabled[key] ?? "milestone M2: none", key).toMatch(/^milestone M[234]: /);
+        const reason = profile.disabled[key];
+        if (reason !== undefined) expect(reason, key).toMatch(why);
       }
+      for (const reason of Object.values(profile.disabled)) expect(reason).not.toMatch(/\bM\d\b/);
     });
 
     it("disables stylelint exactly when the class table does not map that step", () => {
@@ -52,9 +56,15 @@ describe("drop-in profiles agree with the class table", () => {
       expect(profile.disabled["astro_check"]).toBeUndefined();
     });
 
-    it("leaves crap, mutation and laws off with a milestone, and no tier-1 gate off", () => {
-      for (const key of ["crap", "mutation", "laws"])
-        expect(profile.disabled[key], key).toMatch(/^milestone M/);
+    it("turns crap on, leaves mutation off with its reason, and laws off only with a true reason", () => {
+      expect(profile.disabled["crap"]).toBeUndefined();
+      if (profile.disabled["laws"] !== undefined) {
+        expect(profile.disabled["laws"]).toMatch(/^not set up by `webtops init`: \S/);
+      }
+      expect(profile.disabled["mutation"]).toBe(
+        "not set up by `webtops init`: it installs no Stryker",
+      );
+      expect(profile.tools.filter((tool) => tool.includes("stryker"))).toEqual([]);
       for (const key of ["eslint", "audit", "format", "tests", "coverage"]) {
         expect(profile.disabled[key], key).toBeUndefined();
       }

@@ -1,8 +1,8 @@
-protocol: "0.3.0"
+protocol: "0.4.0"
 version: "0.1.0"
 package: pkg
 class: ts-library
 enforce: hard
 layers:
   custom:
-    - { id: hygiene, tier: 1, command: "true" }
+    - { id: hygiene, tier: 1, command: "true", report: "r.json" }

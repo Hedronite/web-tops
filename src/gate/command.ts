@@ -1,11 +1,13 @@
 import { lstatSync, mkdirSync, rmSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { formatText } from "../report/text.ts";
-import { realOf, resolveReportPath, writeReport } from "../report/write.ts";
+import { realOf, resolveReportPath, writeReport, type ReportPath } from "../report/write.ts";
 import { checkEnvironment, type Versions } from "./environment.ts";
+import { GATE_ROOTS, markedExec, overRunningGate } from "./nested.ts";
 import { parseGateArgs } from "./options.ts";
 import { describeRun, recordTools } from "./run-info.ts";
 import { planGate, runGate } from "./runner.ts";
+import type { EssentialMotion } from "../config/types.ts";
 import type { Exec, GateConfig, GateOptions, Io, Layer } from "./types.ts";
 
 export type LoadedConfig =
@@ -20,6 +22,11 @@ export interface GateDeps {
   /** Validates `web-tops.yaml` and its semantic checks (WEB_TOPS.md section 12) before any layer runs. */
   readonly loadConfig: (cwd: string) => Promise<LoadedConfig>;
   readonly layers: (config: GateConfig) => readonly Layer[];
+  /** The `motion_allow` selectors Chromium refuses, checked once before any layer runs (W-43, section 7). */
+  readonly motionAllowProblems?: (
+    cwd: string,
+    entries: readonly EssentialMotion[],
+  ) => Promise<readonly string[]>;
   readonly now: () => number;
 }
 
@@ -39,7 +46,7 @@ export function isCi(env: Readonly<Record<string, string | undefined>>): boolean
   return value !== undefined && !CI_OFF.has(value);
 }
 
-function planLine(item: ReturnType<typeof planGate>[number]): string {
+export function planLine(item: ReturnType<typeof planGate>[number]): string {
   const what = item.skip === undefined ? "would run" : "skip";
   const name =
     item.requiredBy === undefined ? item.id : `${item.id} (required by ${item.requiredBy})`;
@@ -47,7 +54,7 @@ function planLine(item: ReturnType<typeof planGate>[number]): string {
   return `  ${what.padEnd(10)}${`${name} `.padEnd(15)}tier ${String(item.tier)}${why}`;
 }
 
-function planText(plan: ReturnType<typeof planGate>): string {
+export function planText(plan: ReturnType<typeof planGate>): string {
   const head = "webtops gate  dry run: nothing is executed and no report is written";
   return `${[head, "", ...plan.map(planLine)].join("\n")}\n`;
 }
@@ -67,7 +74,10 @@ function precheck(options: GateOptions, io: Io, deps: GateDeps): number | undefi
   return problems.length > 0 ? fail(io, 3, problems) : undefined;
 }
 
-function unknownOnly(only: string | undefined, layers: readonly Layer[]): string | undefined {
+export function unknownOnly(
+  only: string | undefined,
+  layers: readonly Layer[],
+): string | undefined {
   const known = layers.map((layer) => layer.id);
   return only === undefined || known.includes(only)
     ? undefined
@@ -75,7 +85,7 @@ function unknownOnly(only: string | undefined, layers: readonly Layer[]): string
 }
 
 /** The report path as git would list it: relative to the project, and again through any symlink. */
-function pathspecs(cwd: string, path: string): string[] {
+export function pathspecs(cwd: string, path: string): string[] {
   const direct = relative(cwd, path);
   const real = relative(realOf(cwd), realOf(path));
   return real.startsWith("..") ? [direct] : [...new Set([direct, real])];
@@ -92,13 +102,24 @@ async function trackedPath(deps: GateDeps, path: string): Promise<string | undef
 }
 
 /** Config 2: the report path (inside the directory, not a protected or tracked file), then `--only`. */
+/**
+ * Where the run will write its report. Under a linked `.web-tops` it is not judged here: nothing is written there
+ * before the run refuses that link itself (exit 3), and a dry run writes nothing.
+ */
+export function reportTarget(cwd: string, path: string): ReportPath {
+  const written = resolve(cwd, path);
+  return symlinkRefusal(cwd) !== undefined && written.startsWith(join(cwd, ".web-tops") + sep)
+    ? { ok: true, path: written }
+    : resolveReportPath(cwd, path);
+}
+
 async function resolveRun(
   options: GateOptions,
   config: GateConfig,
   io: Io,
   deps: GateDeps,
 ): Promise<Prepared | number> {
-  const target = resolveReportPath(deps.cwd, config.reportPath);
+  const target = reportTarget(deps.cwd, config.reportPath);
   if (!target.ok) {
     return fail(io, 2, [`web-tops.yaml /report/path: ${target.message}`]);
   }
@@ -109,13 +130,43 @@ async function resolveRun(
     ]);
   }
   const layers = deps.layers(config);
-  const unknown = unknownOnly(options.only, layers);
-  if (unknown !== undefined) {
-    return fail(io, 2, [unknown]);
-  }
-  return { options, config, layers, reportPath: target.path };
+  const problems = await layerProblems(deps, options, config, layers);
+  return problems.length > 0
+    ? fail(io, 2, problems)
+    : { options, config, layers, reportPath: target.path };
 }
-
+/** Config 2: the layers `--only` names, then the `motion_allow` selectors, in Chromium, when rendered will run. */
+async function layerProblems(
+  deps: GateDeps,
+  options: GateOptions,
+  config: GateConfig,
+  layers: readonly Layer[],
+): Promise<readonly string[]> {
+  const unknown = unknownOnly(options.only, layers);
+  return unknown === undefined
+    ? motionProblems(deps.cwd, options, config, deps.motionAllowProblems)
+    : [unknown];
+}
+export const renderedOn = (config: GateConfig): boolean =>
+  config.rendered !== undefined && config.subLayers?.["rendered"]?.enabled !== false;
+export const renderedOnly = (options: GateOptions): boolean =>
+  options.only === undefined || options.only === "build-output";
+/** The render rig runs inside gate 6: a run that skips it has no motion window to guard. */
+const renderedPlanned = (options: GateOptions, config: GateConfig): boolean =>
+  renderedOn(config) && renderedOnly(options);
+export const selectorsOf = (config: GateConfig): readonly EssentialMotion[] =>
+  config.rendered?.motionAllow ?? [];
+export async function motionProblems(
+  cwd: string,
+  options: GateOptions,
+  config: GateConfig,
+  validate: GateDeps["motionAllowProblems"],
+): Promise<readonly string[]> {
+  const entries = selectorsOf(config);
+  return entries.length > 0 && validate !== undefined && renderedPlanned(options, config)
+    ? validate(cwd, entries)
+    : [];
+}
 async function prepare(options: GateOptions, io: Io, deps: GateDeps): Promise<Prepared | number> {
   const early = precheck(options, io, deps);
   if (early !== undefined) {
@@ -142,6 +193,10 @@ function symlinkRefusal(cwd: string): string | undefined {
   return linked === undefined ? undefined : `refusing to clear a symlinked ${linked}`;
 }
 
+/** The joined directory a run reads, which it must not clear: the shards it joins, else the tests it joins. */
+export const joinedDir = (options: GateOptions): string | undefined =>
+  options.join ?? options.joinTests;
+
 /** Each real run wipes `.web-tops/out` and any stale report first, so no layer reads a file from an earlier run. */
 export function prepareOutDir(cwd: string, joinDir: string | undefined): string {
   const outDir = join(cwd, ".web-tops", "out");
@@ -157,9 +212,9 @@ async function execute(prepared: Prepared, io: Io, deps: GateDeps): Promise<numb
   if (refusal !== undefined) {
     return fail(io, 3, [refusal]);
   }
-  const outDir = prepareOutDir(deps.cwd, prepared.options.join);
+  const outDir = prepareOutDir(deps.cwd, joinedDir(prepared.options));
   rmSync(prepared.reportPath, { force: true });
-  const tools = recordTools(deps.exec);
+  const tools = recordTools(markedExec(deps.exec, deps.cwd, deps.env));
   const report = await runGate({
     layers: prepared.layers,
     config: prepared.config,
@@ -185,7 +240,18 @@ async function conclude(prepared: Prepared, io: Io, deps: GateDeps): Promise<num
   return execute(prepared, io, deps);
 }
 
-/** `webtops gate`: usage 2, policy 4, environment 3, config 2, then the run: 0 or 1 (WEB_TOPS.md section 12). */
+/** Why this run may not start: it would delete the outputs of a run that started it. A dry run removes nothing. */
+function nestedRefusal(
+  argv: readonly string[],
+  options: GateOptions,
+  deps: GateDeps,
+): string | undefined {
+  return options.dryRun || !overRunningGate(deps.cwd, deps.env)
+    ? undefined
+    : `refused "${["gate", ...argv].join(" ")}": it was started by a gate run over this project (named in ${GATE_ROOTS}), whose .web-tops/out it would delete`;
+}
+
+/** `webtops gate`: usage 2, nested 2, policy 4, environment 3, config 2, then the run: 0 or 1 (WEB_TOPS.md section 12). */
 export async function gateCommand(
   argv: readonly string[],
   io: Io,
@@ -194,6 +260,10 @@ export async function gateCommand(
   const parsed = parseGateArgs(argv);
   if (!parsed.ok) {
     return fail(io, 2, [parsed.error]);
+  }
+  const nested = nestedRefusal(argv, parsed.options, deps);
+  if (nested !== undefined) {
+    return fail(io, 2, [nested]);
   }
   const prepared = await prepare(parsed.options, io, deps);
   return typeof prepared === "number" ? prepared : conclude(prepared, io, deps);

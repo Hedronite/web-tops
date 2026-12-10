@@ -5,7 +5,7 @@ export type ParsedOptions =
   | { readonly ok: false; readonly error: string };
 
 /** The options as the arguments fill them in. */
-const MAX_SHARDS = 4;
+const MAX_SHARDS = 6;
 
 interface Draft {
   maxTier: Tier;
@@ -13,6 +13,7 @@ interface Draft {
   base?: string;
   shard?: ShardSpec;
   join?: string;
+  joinTests?: string;
   keepGoing: boolean;
   json: boolean;
   dryRun: boolean;
@@ -104,24 +105,28 @@ const shard: ValuedFlag = (draft, take) => {
   return value === undefined || value === "" ? "--shard takes i/n" : readShard(draft, value);
 };
 
-const joinFlag: ValuedFlag = (draft, take) => {
-  const value = take();
-  if (value === undefined || value === "") {
-    return "--join takes a directory";
-  }
-  if (draft.join !== undefined) {
-    return "--join is given once";
-  }
-  draft.join = value;
-  return undefined;
-};
+/** A flag that names one directory, given once. */
+const directoryFlag =
+  (flag: "--join" | "--join-tests", key: "join" | "joinTests"): ValuedFlag =>
+  (draft, take) => {
+    const value = take();
+    if (value === undefined || value === "") {
+      return `${flag} takes a directory`;
+    }
+    if (draft[key] !== undefined) {
+      return `${flag} is given once`;
+    }
+    draft[key] = value;
+    return undefined;
+  };
 
 const VALUED: ReadonlyMap<string, ValuedFlag> = new Map([
   ["--max-tier", maxTier],
   ["--only", only],
   ["--base", base],
   ["--shard", shard],
-  ["--join", joinFlag],
+  ["--join", directoryFlag("--join", "join")],
+  ["--join-tests", directoryFlag("--join-tests", "joinTests")],
 ]);
 
 /** Splits `--flag=value` into its parts; a bare `--flag` has no value. */
@@ -149,11 +154,16 @@ function applyFlag(
   return valued === undefined ? unknownFlag(flag, argument) : valued(draft, take);
 }
 
-function optionalJoin(draft: Draft): Pick<GateOptions, "join"> {
-  return draft.join === undefined ? {} : { join: draft.join };
+function optionalJoin(draft: Draft): Pick<GateOptions, "join" | "joinTests"> {
+  return {
+    ...(draft.join === undefined ? {} : { join: draft.join }),
+    ...(draft.joinTests === undefined ? {} : { joinTests: draft.joinTests }),
+  };
 }
 
-function optionalOf(draft: Draft): Pick<GateOptions, "only" | "base" | "shard" | "join"> {
+function optionalOf(
+  draft: Draft,
+): Pick<GateOptions, "only" | "base" | "shard" | "join" | "joinTests"> {
   return {
     ...(draft.only === undefined ? {} : { only: draft.only }),
     ...(draft.base === undefined ? {} : { base: draft.base }),
@@ -174,10 +184,25 @@ function optionsOf(draft: Draft): GateOptions {
 }
 
 /** Parses `webtops gate` arguments (WEB_TOPS.md section 12). A usage error is exit 2. */
+const loneJoinTests = (draft: Draft): string | undefined =>
+  draft.joinTests === undefined || draft.only !== undefined
+    ? undefined
+    : "--join-tests needs --join or --only";
+
+const shardJoinTests = (draft: Draft): string | undefined =>
+  draft.joinTests !== undefined && draft.shard !== undefined
+    ? "--join-tests and --shard cannot be used together"
+    : undefined;
+const joinOnly = (draft: Draft): string | undefined =>
+  draft.only === undefined ? undefined : "--join and --only cannot be used together";
 function joinConflict(draft: Draft): string | undefined {
-  if (draft.join === undefined) return undefined;
+  const both = shardJoinTests(draft);
+  if (both !== undefined) return both;
+  if (draft.join === undefined) {
+    return loneJoinTests(draft);
+  }
   if (draft.shard !== undefined) return "--join and --shard cannot be used together";
-  return draft.only === undefined ? undefined : "--join and --only cannot be used together";
+  return joinOnly(draft);
 }
 
 export function parseGateArgs(argv: readonly string[]): ParsedOptions {

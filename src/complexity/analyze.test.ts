@@ -21,6 +21,10 @@ describe("extensions", () => {
     expect(own("a.jsx", "export const f = (a) => <b>{a ? 1 : 2}</b>;", "f")).toBe(2);
   });
 
+  it("words the extension it cannot count", () => {
+    expect(() => analyze("a.py", "x")).toThrow("cannot count a .py file");
+    expect(() => analyze("Makefile", "x")).toThrow("cannot count a file with no extension");
+  });
   it("is case-insensitive about the extension", () => {
     expect(own("A.TS", "export function f(a) { return a ? 1 : 2; }", "f")).toBe(2);
   });
@@ -104,6 +108,202 @@ describe("a TypeScript that does not know a kind the spec counts", () => {
   });
 });
 
+describe("a kind the counter cannot weigh", () => {
+  it("is refused with the tool's own words, under its own file name", () => {
+    const lacking = new Proxy(ts, {
+      get(target, prop, receiver): unknown {
+        if (prop !== "SyntaxKind") return Reflect.get(target, prop, receiver);
+        return Object.fromEntries(
+          Object.entries(ts.SyntaxKind).filter(([name]) => name !== "WhileStatement"),
+        );
+      },
+    });
+    const error = (() => {
+      try {
+        analyzeFile(lacking, "a.ts", "while (a) {}", { nullishDiscount: true });
+      } catch (caught) {
+        return caught;
+      }
+      return undefined;
+    })();
+    expect(error instanceof ComplexityError && error.file).toBe("<typescript>");
+    expect(error instanceof Error && error.message).toContain(
+      `the TypeScript passed in (${ts.version}) has no SyntaxKind WhileStatement`,
+    );
+  });
+});
+describe("a TypeScript that hides what it parsed", () => {
+  const diagnosed = (entries: readonly unknown[]): typeof ts =>
+    new Proxy(ts, {
+      get(target, prop, receiver): unknown {
+        if (prop !== "createSourceFile") return Reflect.get(target, prop, receiver);
+        return (...args: Parameters<typeof ts.createSourceFile>) => {
+          const sf = ts.createSourceFile(...args);
+          Object.defineProperty(sf, "parseDiagnostics", { value: entries, configurable: true });
+          return sf;
+        };
+      },
+    });
+  const chain: Parameters<typeof ts.flattenDiagnosticMessageText>[0] = {
+    messageText: "a",
+    category: ts.DiagnosticCategory.Error,
+    code: 1,
+    next: [{ messageText: "b", category: ts.DiagnosticCategory.Error, code: 1 }],
+  };
+  it("words a TypeScript that does not report parse errors", () => {
+    const blind = new Proxy(ts, {
+      get(target, prop, receiver): unknown {
+        if (prop !== "createSourceFile") return Reflect.get(target, prop, receiver);
+        return () => ({ fileName: "a.ts", parseDiagnostics: undefined });
+      },
+    });
+    expect(() => analyzeFile(blind, "a.ts", "x", { nullishDiscount: true })).toThrow(
+      `the TypeScript passed in (${ts.version}) does not report parse errors`,
+    );
+  });
+  const refusedFor = (entries: readonly unknown[]): unknown => {
+    try {
+      analyzeFile(diagnosed(entries), "a.ts", "const a = 1;");
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  };
+  const noDiagnostics = (entries: readonly unknown[]): void => {
+    expect(analyzeFile(diagnosed(entries), "a.ts", "const a = 1;").diagnostics).toEqual([]);
+  };
+  const asRefusal = (error: unknown): ComplexityError | undefined =>
+    error instanceof ComplexityError ? error : undefined;
+  it("reads only a diagnostic with a numeric start, and flattens its chain with a space", () => {
+    const refused = asRefusal(refusedFor([{ start: 0, messageText: chain }]));
+    expect(refused?.line).toBe(1);
+    expect(refused?.column).toBe(1);
+    expect(refused?.message).toBe(`a.ts:1:1: ${ts.flattenDiagnosticMessageText(chain, " ")}`);
+    noDiagnostics([{ start: "0", messageText: "x" }]);
+    noDiagnostics([Object.assign(() => 1, { start: 0, messageText: "x" })]);
+    noDiagnostics([3]);
+  });
+});
+describe("the innermost containing record", () => {
+  it("places the first byte of a function that starts the file inside the function", () => {
+    expect(functionAt(analyzeFile(ts, "a.ts", "function f() { return 1; }"), 0).scored).toBe(
+      "a.ts::f",
+    );
+  });
+});
+describe("a type literal on a const", () => {
+  it("skips its computed name, so the conditional inside it is no branch", () => {
+    expect(
+      analyze("a.ts", 'const x: { [a ? "x" : "y"]: number } = { x: 1 };').records[0]?.own,
+    ).toBe(1);
+  });
+});
+describe("a branch inside a skipped node", () => {
+  it("is still skipped: a computed property name in an interface is no function body", () => {
+    expect(analyze("a.ts", 'interface I { [a ? "x" : "y"]: number }').records[0]?.own).toBe(1);
+  });
+});
+describe("two parents that meet without a dot", () => {
+  it("keeps their keys apart, and their anonymous children apart", () => {
+    const keys = analyze(
+      "a.ts",
+      "class a { bc() { return () => 1; } }\nclass ab { c() { return () => 1; } }",
+    ).records.map((found) => found.key);
+    expect(keys).toContain("a.ts::a.bc");
+    expect(keys).toContain("a.ts::ab.c");
+    expect(keys).toContain("a.ts::a.bc~1");
+    expect(keys).toContain("a.ts::ab.c~1");
+    expect(keys.some((key) => key.endsWith("~2"))).toBe(false);
+  });
+});
+describe("a class member, and a method of an object literal", () => {
+  it("scores a function expression in a class property, and not an object literal's method", () => {
+    const records = analyze(
+      "a.ts",
+      "function outer() { class C { f = function () { return 1; }; } }",
+    ).records;
+    expect(records.find((found) => found.key === "a.ts::outer.C.f")?.scored).toBe(true);
+  });
+});
+describe("what a walk names and skips", () => {
+  const keys = (source: string): string[] =>
+    analyze("a.ts", source).records.map((found) => found.key);
+  it("joins a nested key with a dot", () => {
+    expect(keys("class A { m() { return 1 ? 2 : 3; } }")).toContain("a.ts::A.m");
+  });
+  it("skips an interface's members and a type alias's aliased type", () => {
+    expect(keys("interface I { m(): void }")).toEqual(["a.ts::<module>"]);
+    expect(keys("type T = (a: number) => number;")).toEqual(["a.ts::<module>"]);
+  });
+  it("takes an overload signature with no body for no unit", () => {
+    const found = keys(
+      "export function f(a: number): number;\nexport function f(a: number) { return a ? 1 : 2; }",
+    ).filter((key) => key === "a.ts::f");
+    expect(found).toHaveLength(1);
+  });
+  it("names a function through the wrapper that holds it", () => {
+    expect(keys("const f = ((a: number) => (a ? 1 : 2)) as (a: number) => number;")).toContain(
+      "a.ts::f",
+    );
+    expect(keys("const g = function (a: number) { return a ? 1 : 2; };")).toContain("a.ts::g");
+  });
+});
+describe("a record given inner first", () => {
+  it("is the innermost for an offset it holds, though it is not a scored unit", () => {
+    const records = analyze("a.ts", "function outer() { const inner = () => 1; }").records;
+    const outer = records.find((found) => found.key === "a.ts::outer");
+    const inner = records.find((found) => found.key === "a.ts::outer.inner");
+    if (outer === undefined || inner === undefined) throw new Error("no records");
+    const inside = { file: "a.ts", diagnostics: [], records: [inner, outer] };
+    expect(functionAt(inside, inner.span.start).innermost).toBe("a.ts::outer.inner");
+  });
+});
+describe("the nullish discount", () => {
+  it("is on by default, and off when the options say so", () => {
+    const source = "function f(a: number | null) { return a ?? 1; }";
+    const own = (options?: { nullishDiscount: boolean }): number | undefined =>
+      (options === undefined
+        ? analyzeFile(ts, "a.ts", source)
+        : analyzeFile(ts, "a.ts", source, options)
+      ).records.find((found) => found.key === "a.ts::f")?.own;
+    expect(own()).toBe(own({ nullishDiscount: true }));
+    expect(own()).not.toBe(own({ nullishDiscount: false }));
+  });
+});
+describe("a template's diagnostics", () => {
+  it("reads the column of a first-line diagnostic two characters in from the wrapper", () => {
+    const found = analyze("a.astro", "<div class=card>\n</div>");
+    expect(found.diagnostics).toEqual([
+      { line: 1, column: 12, message: "'{' or JSX element expected." },
+    ]);
+  });
+  it("leaves a diagnostic on a later line at its own column", () => {
+    const found = analyze("a.astro", "<div>\n<br>\n</div>");
+    expect(found.diagnostics[0]).toMatchObject({ line: 2, column: 2 });
+  });
+});
+describe("a heritage clause", () => {
+  it("counts its expression, which is a type node that holds code", () => {
+    const own = (source: string): number | undefined => analyze("a.ts", source).records[0]?.own;
+    expect(own("class A extends (b ? C : D) {}")).toBe((own("class A extends C {}") ?? 0) + 1);
+  });
+});
+describe("the default count", () => {
+  it("discounts a nullish call, and counts it when asked to", () => {
+    const source = "export function f(a: { b?: () => number }) { return a.b?.() ?? 1; }";
+    const discounted = analyze("a.ts", source).records.find(
+      (found) => found.key === "a.ts::f",
+    )?.own;
+    const counted = analyzeFile(ts, "a.ts", source, { nullishDiscount: false }).records.find(
+      (found) => found.key === "a.ts::f",
+    )?.own;
+    expect(discounted).not.toBe(counted);
+  });
+  it("does not place an offset at a function's end inside it", () => {
+    const text = "function f() {}\nconst x = 1;";
+    expect(functionAt(analyze("a.ts", text), text.indexOf("}") + 1).scored).toBe("a.ts::<module>");
+  });
+});
 describe("functionAt", () => {
   const source = [
     "export function outer(a: number) {", // 1

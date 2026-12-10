@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/validate.ts";
 import { toGateConfig } from "./adapter.ts";
@@ -11,7 +12,7 @@ function adapt(yaml: string, dependsOnAstro = false): GateConfig {
   return toGateConfig(parsed.value, { dependsOnAstro });
 }
 
-const HEAD = 'protocol: "0.3.0"\nversion: "0.1.0"\npackage: pkg\n';
+const HEAD = 'protocol: "' + PROTOCOL + '"\nversion: "0.1.0"\npackage: pkg\n';
 
 describe("toGateConfig: the validated web-tops.yaml as the runner sees it", () => {
   it("carries the class, enforce mode, report path and mutation base", () => {
@@ -19,7 +20,7 @@ describe("toGateConfig: the validated web-tops.yaml as the runner sees it", () =
       `${HEAD}class: ts-library\nenforce: hard\ngates:\n  mutation: { base: develop }\nreport: { path: out/r.json }\n`,
     );
     expect(config).toMatchObject({
-      protocol: "0.3.0",
+      protocol: PROTOCOL,
       package: "pkg",
       class: "ts-library",
       enforce: "hard",
@@ -30,13 +31,13 @@ describe("toGateConfig: the validated web-tops.yaml as the runner sees it", () =
 
   it("switches off exactly what the config switches off, with the config's reason", () => {
     const config = adapt(
-      `${HEAD}class: ts-library\nenforce: hard\ngates:\n  crap: { enabled: false, reason: "M2" }\n  mutation: { enabled: false, reason: "M2", unexplained_survivors_max: 0 }\nlayers:\n  size_limit: { enabled: false, reason: "M4" }\nlaws: { enabled: false, reason: "M3" }\n`,
+      `${HEAD}class: ts-library\nenforce: hard\ngates:\n  crap: { enabled: false, reason: "off in this test" }\n  mutation: { enabled: false, reason: "off in this test", unexplained_survivors_max: 0 }\nlayers:\n  size_limit: { enabled: false, reason: "off in this test" }\nlaws: { enabled: false, reason: "off in this test" }\n`,
     );
     expect(config.toggles).toEqual({
-      crap: { enabled: false, reason: "M2" },
-      mutation: { enabled: false, reason: "M2" },
-      "build-output": { enabled: false, reason: "M4" },
-      laws: { enabled: false, reason: "M3" },
+      crap: { enabled: false, reason: "off in this test" },
+      mutation: { enabled: false, reason: "off in this test" },
+      "build-output": { enabled: false, reason: "off in this test" },
+      laws: { enabled: false, reason: "off in this test" },
     });
   });
 
@@ -58,11 +59,18 @@ describe("toGateConfig: the validated web-tops.yaml as the runner sees it", () =
     });
   });
 
-  it("passes custom layers through with their tier and command", () => {
+  it("passes custom layers through with their tier, command and report", () => {
     const config = adapt(
-      `${HEAD}class: ts-library\nlayers:\n  custom:\n    - { id: budgets, tier: 2, command: "bun run budgets" }\n`,
+      `${HEAD}class: ts-library\nlayers:\n  custom:\n    - { id: budgets, tier: 2, command: "bun run budgets", report: ".web-tops/out/budgets/report.json" }\n`,
     );
-    expect(config.custom).toEqual([{ id: "budgets", tier: 2, command: "bun run budgets" }]);
+    expect(config.custom).toEqual([
+      {
+        id: "budgets",
+        tier: 2,
+        command: "bun run budgets",
+        report: ".web-tops/out/budgets/report.json",
+      },
+    ]);
   });
 
   it("derives the gate 1 steps from the class profile and the config switches", () => {
@@ -168,6 +176,17 @@ describe("toGateConfig: the validated web-tops.yaml as the runner sees it", () =
       pages: { "/big/": 90000 },
       routes: { "/docs/": 120000 },
     });
+    // Plain own keys: they show in JSON and a later writer may set them.
+    expect(Object.keys(rich.budgets ?? {})).toEqual([
+      "pageJsBytes",
+      "staticPageJsBytes",
+      "routeJsBytes",
+      "pages",
+      "routes",
+    ]);
+    expect(Reflect.set(rich.budgets ?? {}, "pageJsBytes", 1)).toBe(true);
+    // Configurable too: a later pass may take the key away.
+    expect(Reflect.deleteProperty(rich.budgets ?? {}, "pageJsBytes")).toBe(true);
   });
 
   it("passes size_limit and budgets.entries through with layer precedence and omits when unset", () => {

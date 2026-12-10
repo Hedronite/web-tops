@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hedronite.com/schemas/web-tops/0.3/law.schema.json",
+  "$id": "https://hedronite.com/schemas/web-tops/0.4/law.schema.json",
   "title": "law (laws/W-NN.yaml)",
   "description": "One law of WEB_TOPS.md section 8.2, with the fields of section 8.3. The section 8.2 table is generated from these files.",
   "type": "object",
@@ -84,7 +84,7 @@
     },
     "judged": {
       "description": "v0.1: ticked in section 8.2. m3: gets a reader in milestone M3. m4: gets a reader in milestone M4. no: not judged yet.",
-      "enum": ["v0.1", "m3", "m4", "no"]
+      "enum": ["v0.1", "m3", "m4", "m5", "no"]
     },
     "rationale": { "type": "string", "minLength": 1 },
     "fix": { "type": "string", "minLength": 1 },

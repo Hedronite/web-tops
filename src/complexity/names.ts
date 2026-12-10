@@ -26,7 +26,7 @@ function kindIgnoringBody(ts: Ts, node: TsNode): FunctionKind | undefined {
 /** The function kind of a node that has a body: an overload, a `declare` function or an abstract member is not one. */
 export function functionKindOf(ts: Ts, node: TsNode): FunctionKind | undefined {
   const kind = kindIgnoringBody(ts, node);
-  return kind !== undefined && Reflect.get(node, "body") !== undefined ? kind : undefined;
+  return Reflect.get(node, "body") !== undefined ? kind : undefined;
 }
 
 const isNode = (value: unknown): value is TsNode =>
@@ -99,7 +99,7 @@ export function functionName(
 export function isClassMember(ts: Ts, node: TsNode, kind: FunctionKind): boolean {
   if (kind !== "arrow" && kind !== "function") return ts.isClassLike(node.parent);
   const holder = holderOf(ts, node);
-  return ts.isPropertyDeclaration(holder) && ts.isClassLike(holder.parent);
+  return ts.isPropertyDeclaration(holder);
 }
 
 /** A class or namespace in a key's chain; `name` is undefined for an anonymous class. */

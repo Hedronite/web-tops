@@ -14,25 +14,6 @@ survivors:
     reason: A blanked code character only has to keep the line breaks; leaving it
       out instead changes columns, and the census reads lines.
     owner: web-platform
-  - file: src/census/tsconfig.ts
-    function: src/census/tsconfig.ts::readHits
-    mutator: StringLiteral
-    original: "\" \""
-    replacement: "\"\""
-    occurrence: 1
-    reason: The separator only shows in a diagnostic that is a chain of messages;
-      the syntax error tsc reports for a tsconfig.json is a single message.
-    owner: web-platform
-  - file: src/census/tsconfig.ts
-    function: src/census/tsconfig.ts::withoutExclude
-    mutator: ArrayDeclaration
-    original: "[]"
-    replacement: "[\"Stryker was here\"]"
-    occurrence: 1
-    reason: The array only has to be empty; a one-element array holding a pattern
-      that matches nothing empties the exclude just as well, so no test can tell
-      them apart.
-    owner: web-platform
   - file: src/cli/doctor.ts
     function: src/cli/doctor.ts::playwrightCheck
     mutator: StringLiteral
@@ -44,31 +25,12 @@ survivors:
       require.
     owner: web-platform
   - file: src/cli/lock.ts
-    function: src/cli/lock.ts::confirm
-    mutator: StringLiteral
-    original: "\"?\""
-    replacement: "\"\""
-    occurrence: 1
-    reason: confirm runs only when verify found no problem, which needs a Node on
-      the PATH inside the lock's range; the fallback is a dead branch the types
-      require.
-    owner: web-platform
-  - file: src/cli/lock.ts
     function: src/cli/lock.ts::parseMode
     mutator: StringLiteral
     original: "\"\""
     replacement: "\"Stryker was here!\""
     occurrence: 1
     reason: parseMode reads argv[0] only when argv.length is 1, so it is never
-      undefined; the fallback is a dead branch the types require.
-    owner: web-platform
-  - file: src/cli/lock.ts
-    function: src/cli/lock.ts::toolProblems
-    mutator: StringLiteral
-    original: "\"?\""
-    replacement: "\"\""
-    occurrence: 1
-    reason: toolProblems visits the keys of the lock, so lock[tool] is never
       undefined; the fallback is a dead branch the types require.
     owner: web-platform
   - file: src/cli/main.ts
@@ -97,17 +59,6 @@ survivors:
       satisfies it). The spawn tests in main.test.ts (bun src/cli/main.ts: an
       unknown command exits 2, and check exits 0 and 2) cover it."
     owner: web-platform
-  - file: src/cli/main.ts
-    function: src/cli/main.ts::<module>
-    mutator: ConditionalExpression
-    original: "import.meta.main"
-    replacement: "true"
-    occurrence: 1
-    reason: "The mutation runner cannot mutate a spawned process, and only a spawned
-      bun reaches the import.meta.main guard (an import under test never
-      satisfies it). The spawn tests in main.test.ts (bun src/cli/main.ts: an
-      unknown command exits 2, and check exits 0 and 2) cover it."
-    owner: web-platform
   - file: src/config/profiles.ts
     function: src/config/profiles.ts::lawIds
     mutator: StringLiteral
@@ -116,24 +67,6 @@ survivors:
     occurrence: 1
     reason: lawIds is called with ids of two digits (20 to 31, 42 to 46), where
       padStart has nothing to pad; the pad character cannot show.
-    owner: web-platform
-  - file: src/config/validate.ts
-    function: src/config/validate.ts::loadConfig
-    mutator: StringLiteral
-    original: "\"unknown error\""
-    replacement: "\"\""
-    occurrence: 1
-    reason: readFileSync throws only Error instances, so the fallback text is a dead
-      branch.
-    owner: web-platform
-  - file: src/config/validate.ts
-    function: src/config/validate.ts::parseYaml
-    mutator: StringLiteral
-    original: "\"cannot read the YAML document\""
-    replacement: "\"\""
-    occurrence: 1
-    reason: document.toJS throws only Error instances (the YAML library), so the
-      fallback text is a dead branch.
     owner: web-platform
   - file: src/diff/coverage.ts
     function: src/diff/coverage.ts::innermostHolding
@@ -163,36 +96,6 @@ survivors:
     occurrence: 1
     reason: An arrow function has no name, so the next line gives undefined for it
       as well; the test exists for the type of the node, not for the result.
-    owner: web-platform
-  - file: src/diff/scope.ts
-    function: src/diff/scope.ts::scopeOf
-    mutator: ConditionalExpression
-    original: "file.status !== \"deleted\""
-    replacement: "true"
-    occurrence: 1
-    reason: A deleted file has no added lines, so it adds no range to mutate and no
-      function to the changed ones, whether or not it is counted among the
-      sources.
-    owner: web-platform
-  - file: src/diff/test-support.ts
-    function: src/diff/test-support.ts::<module>
-    mutator: ArrayDeclaration
-    original: "[]"
-    replacement: "[\"Stryker was here\"]"
-    occurrence: 1
-    reason: The list only holds directories to remove; a name that is no directory
-      is removed with force and changes nothing, so a first entry in the list is
-      not seen.
-    owner: web-platform
-  - file: src/diff/test-support.ts
-    function: src/diff/test-support.ts::showOf
-    mutator: StringLiteral
-    original: "\"\""
-    replacement: "\"Stryker was here!\""
-    occurrence: 1
-    reason: "The fallback is the key of a file that is not in the table of
-      merge-base files, and any other string is not in it either: the same
-      failure comes back."
     owner: web-platform
   - file: src/gate/adapter.ts
     function: src/gate/adapter.ts::classCap
@@ -234,15 +137,6 @@ survivors:
       message for a class with no launch profile; the second throw is a dead
       branch the types require.
     owner: web-platform
-  - file: src/gate/exec.ts
-    function: src/gate/exec.ts::environmentOf
-    mutator: ConditionalExpression
-    original: "value !== undefined"
-    replacement: "true"
-    occurrence: 1
-    reason: Node drops an environment variable whose value is undefined when it
-      starts a process, so passing one makes no difference to the child.
-    owner: web-platform
   - file: src/init/meta.ts
     function: src/init/meta.ts::readPackageMeta
     mutator: BlockStatement
@@ -254,23 +148,58 @@ survivors:
       unreadable or invalid package.json and a missing one both leave doc
       undefined."
     owner: web-platform
-  - file: src/layers/hygiene/package.ts
-    function: src/layers/hygiene/package.ts::<module>
-    mutator: Regex
-    original: "/^\\d+\\. (.+)$/u"
-    replacement: "/^\\d+\\. (.+)/u"
+  - file: src/lawdiff/budgets.ts
+    function: src/lawdiff/budgets.ts::budgetEntriesOf
+    mutator: ConditionalExpression
+    original: "!hasBudgetSurface(config)"
+    replacement: "false"
     occurrence: 1
-    reason: The pattern is applied to one line, and (.+) already runs to its end, so
-      the closing anchor cannot change a match.
+    reason: A bare node-service head emits the same keys whether the budget merge
+      short-circuits or not.
     owner: web-platform
-  - file: src/lock/candidates.ts
-    function: src/lock/candidates.ts::readPackage
-    mutator: StringLiteral
-    original: "\"unreadable\""
-    replacement: "\"\""
+  - file: src/lawdiff/budgets.ts
+    function: src/lawdiff/budgets.ts::budgetMaps
+    mutator: ConditionalExpression
+    original: "raw.pages === undefined"
+    replacement: "false"
     occurrence: 1
-    reason: JSON.parse and readFileSync throw only Error instances, so the fallback
-      text is a dead branch.
+    reason: Omitting budgets.pages versus spreading pages undefined does not change
+      ranked law-diff entries.
+    owner: web-platform
+  - file: src/lawdiff/budgets.ts
+    function: src/lawdiff/budgets.ts::budgetMaps
+    mutator: ConditionalExpression
+    original: "raw.routes === undefined"
+    replacement: "false"
+    occurrence: 1
+    reason: Omitting budgets.routes versus spreading routes undefined does not
+      change ranked law-diff entries.
+    owner: web-platform
+  - file: src/lawdiff/budgets.ts
+    function: src/lawdiff/budgets.ts::budgetsSettings
+    mutator: ConditionalExpression
+    original: "typeof value === \"number\""
+    replacement: "true"
+    occurrence: 1
+    reason: parseConfig rejects non-integer budget scalars before budgetsSettings runs.
+    owner: web-platform
+  - file: src/lawdiff/budgets.ts
+    function: src/lawdiff/budgets.ts::hasBudgetSurface
+    mutator: ConditionalExpression
+    original: "config.budgets !== undefined"
+    replacement: "true"
+    occurrence: 1
+    reason: Configs without a budgets block still rank the same on classes the tests
+      exercise.
+    owner: web-platform
+  - file: src/lawdiff/budgets.ts
+    function: src/lawdiff/budgets.ts::hasBudgetSurface
+    mutator: ConditionalExpression
+    original: "config.layers?.size_limit !== undefined"
+    replacement: "true"
+    occurrence: 1
+    reason: Configs without a size_limit layer still rank the same on classes the
+      tests exercise.
     owner: web-platform
   - file: src/lock/config.ts
     function: src/lock/config.ts::firstMessage
@@ -280,15 +209,6 @@ survivors:
     occurrence: 1
     reason: firstMessage is called with a problem list that schema validation made
       non-empty, so the fallback is a dead branch the types require.
-    owner: web-platform
-  - file: src/lock/format.ts
-    function: src/lock/format.ts::readYaml
-    mutator: StringLiteral
-    original: "\"unreadable\""
-    replacement: "\"\""
-    occurrence: 1
-    reason: The YAML parser throws only Error instances, so the fallback text is a
-      dead branch.
     owner: web-platform
   - file: src/lock/installed.ts
     function: src/lock/installed.ts::parts
@@ -319,81 +239,72 @@ survivors:
     reason: The branch runs only when b !== y, so b > y and b >= y give the same
       answer.
     owner: web-platform
-  - file: src/survivors/path.ts
-    function: src/survivors/path.ts::<module>~1
-    mutator: ConditionalExpression
-    original: "path === \"\""
-    replacement: "false"
+  - file: src/layers/coverage/glob.ts
+    function: src/layers/coverage/glob.ts::closing
+    mutator: AssignmentOperator
+    original: "depth += weight(char, open, close)"
+    replacement: "depth -= weight(char, open, close)"
     occurrence: 1
-    reason: 'path === "" is a second spelling of the first check: an empty path
-      resolves to the project directory itself, and escapes() already refuses
-      that with the same message.'
+    reason: depth starts at 0, every step adds one of -1, 0 or 1, and the only
+      read is depth === 0 to return the closing index. Negating each step gives
+      -depth at every index, so -depth is 0 at exactly the indices where depth
+      is 0; the returned index, and the -1 for an unclosed bracket, are the same
+      for every input.
     owner: web-platform
-  - file: src/survivors/path.ts
-    function: src/survivors/path.ts::<module>~1
-    mutator: StringLiteral
-    original: "\"\""
-    replacement: "\"Stryker was here!\""
+  - file: src/complexity/analyze.ts
+    function: src/complexity/analyze.ts::innermostOf
+    mutator: EqualityOperator
+    original: "lengthOf(found) < lengthOf(best)"
+    replacement: "lengthOf(found) <= lengthOf(best)"
     occurrence: 1
-    reason: 'path === "" is a second spelling of the first check: an empty path
-      resolves to the project directory itself, and escapes() already refuses
-      that with the same message.'
+    reason: A tie needs two different records of equal length that both contain
+      one offset. Containing spans from analyzeFile are strictly nested, so they
+      have different starts and different ends and different lengths; identical
+      spans are the same record. The equality arm is unreachable, and the two
+      comparisons take the same branch for every record set the function is
+      given by analyzeFile.
     owner: web-platform
-  - file: src/survivors/path.ts
-    function: src/survivors/path.ts::existingAncestor
+  - file: src/complexity/analyze.ts
+    function: src/complexity/analyze.ts::walkTemplate
+    mutator: ArrayDeclaration
+    original: "[]"
+    replacement: '["Stryker was here"]'
+    occurrence: 1
+    reason: The seed chain is read only when a function opens a unit, and walk.ts
+      returns at once for a template scope (its template branch), so no unit is
+      ever named from it; the probe shows a template's records are its module
+      alone for every template tried, seeded or not.
+    owner: web-platform
+  - file: src/complexity/names.ts
+    function: src/complexity/names.ts::isNode
     mutator: ConditionalExpression
-    original: "dirname(current) !== current"
+    original: 'typeof Reflect.get(value, "kind") === "number"'
     replacement: "true"
     occurrence: 1
-    reason: existingAncestor stops at the first path that exists, and the root of
-      the file system always does, so the guard only restates that.
-    owner: web-platform
-  - file: src/survivors/path.ts
-    function: src/survivors/path.ts::lower
-    mutator: MethodExpression
-    original: "path.toLowerCase()"
-    replacement: "path.toUpperCase()"
-    occurrence: 1
-    reason: lower is only used to compare two paths with each other, so folding both
-      to upper case compares them the same.
-    owner: web-platform
-  - file: src/layers/coverage/glob.ts
-    function: src/layers/coverage/glob.ts::translate
-    mutator: EqualityOperator
-    original: "at < glob.length"
-    replacement: "at <= glob.length"
-    occurrence: 1
-    reason: "Equivalent. One more step at the end reads past the glob, where no rule matches, so it appends the literal of an empty character: an empty string, and the pattern is unchanged."
-    owner: web-platform
-  - file: src/layers/coverage/glob.ts
-    function: src/layers/coverage/glob.ts::closing
-    mutator: EqualityOperator
-    original: "index < glob.length"
-    replacement: "index <= glob.length"
-    occurrence: 1
-    reason: "Equivalent. The extra step reads an empty character, which weighs nothing, so the depth is unchanged and an unclosed bracket still ends at -1."
-    owner: web-platform
-  - file: src/layers/coverage/glob.ts
-    function: src/layers/coverage/glob.ts::closing
-    mutator: AssignmentOperator
-    original: "depth += weight(glob.charAt(index), open, close)"
-    replacement: "depth -= weight(glob.charAt(index), open, close)"
-    occurrence: 1
-    reason: "Equivalent. Subtracting every weight negates the depth at every step, and only depth === 0 is tested, which holds at the same index either way."
-    owner: web-platform
-  - file: src/layers/coverage/glob.ts
-    function: src/layers/coverage/glob.ts::splitTop
-    mutator: EqualityOperator
-    original: "index < text.length"
-    replacement: "index <= text.length"
-    occurrence: 1
-    reason: "Equivalent. The extra step reads an empty character: it weighs nothing and is not a comma, so no part is pushed."
+    reason: isNode narrows the unknown a Reflect.get returns to a syntax node
+      without a cast. Every parent the walk gives it is either undefined (caught
+      by value !== null? no, by typeof value === "object") — a syntax node always
+      carries a numeric kind, and a plain object that is not a node never reaches
+      this guard, so the kind test can never turn a node away.
     owner: web-platform
   - file: src/layers/coverage/glob.ts
     function: src/layers/coverage/glob.ts::splitTop
     mutator: AssignmentOperator
-    original: "depth += weight(char, \"{\", \"}\") + weight(char, \"(\", \")\")"
-    replacement: "depth -= weight(char, \"{\", \"}\") + weight(char, \"(\", \")\")"
+    original: 'depth += weight(char, "{", "}") + weight(char, "(", ")")'
+    replacement: 'depth -= weight(char, "{", "}") + weight(char, "(", ")")'
     occurrence: 1
-    reason: "Equivalent. Subtracting the whole sum negates the depth at every step, and a comma splits only at depth 0, which holds at the same commas either way."
+    reason: depth starts at 0, every step adds one of -2, -1, 0, 1 or 2, and the
+      only read is depth === 0 to split a comma. Negating every step gives -depth
+      at every index, so -depth is 0 at exactly the indices where depth is 0; the
+      same commas split and the same parts come out, for every text splitTop reads.
+    owner: web-platform
+  - file: src/baseline/ratchet.ts
+    function: src/baseline/ratchet.ts::refusal
+    mutator: ConditionalExpression
+    original: "breach.file === undefined"
+    replacement: "false"
+    occurrence: 1
+    reason: A finding with no file must omit the key under exactOptionalPropertyTypes;
+      keeping it as file undefined reaches completeFindings, whose placeOf maps
+      raw.file ?? null to the same null, so no caller can observe the mutant.
     owner: web-platform

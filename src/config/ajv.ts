@@ -2,6 +2,7 @@ import Ajv2020 from "ajv/dist/2020";
 import type { ErrorObject } from "ajv";
 import core from "../../schema/core.schema.json" with { type: "json" };
 import type { Problem } from "./types.ts";
+import { ownValue } from "./own.ts";
 
 /** The one validator: JSON Schema 2020-12, strict, schema defaults filled in. */
 export const ajv = new Ajv2020({ allErrors: true, strict: true, useDefaults: true });
@@ -24,7 +25,7 @@ function pointerOf(error: ErrorObject): string {
     additionalProperties: "additionalProperty",
     unevaluatedProperties: "unevaluatedProperty",
   };
-  const key = names[error.keyword];
+  const key = ownValue(names, error.keyword);
   const name = key === undefined ? undefined : param(error, key);
   return typeof name === "string" ? `${error.instancePath}/${token(name)}` : error.instancePath;
 }

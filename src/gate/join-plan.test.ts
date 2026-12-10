@@ -1,8 +1,10 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { prepareOutDir } from "./command.ts";
+import { joinedDir, prepareOutDir } from "./command.ts";
+import { parseGateArgs } from "./options.ts";
 import { planGate } from "./plan.ts";
 import { contextOf, inputProblem } from "./runner.ts";
 import type { Exec, GateConfig, GateOptions, Layer } from "./types.ts";
@@ -16,7 +18,7 @@ afterEach(() => {
 const noExec: Exec = () => Promise.resolve({ code: 0, stdout: "", stderr: "" });
 
 const BASE_CONFIG: GateConfig = {
-  protocol: "0.3.0",
+  protocol: PROTOCOL,
   package: "pkg",
   class: "ts-library",
   enforce: "hard",
@@ -53,12 +55,27 @@ function stubLayer(id: string, gate: Layer["gate"], consumes: Layer["consumes"] 
 }
 
 describe("planGate, runner, and outDir wiring for --join", () => {
-  it("skips non-mutation layers with ran in shard jobs and keeps mutation in range", () => {
-    const layers = [stubLayer("tests", 2), stubLayer("mutation", 5), stubLayer("laws", "laws")];
-    const plan = planGate(layers, BASE_CONFIG, { ...BASE_OPTS, join: "shards" });
-    expect(plan.find((item) => item.id === "tests")?.skip).toBe("ran in shard jobs");
-    expect(plan.find((item) => item.id === "laws")?.skip).toBe("ran in shard jobs");
-    expect(plan.find((item) => item.id === "mutation")?.skip).toBeUndefined();
+  it("judges every layer under --join, and leaves the whole-suite layers to it under --shard", () => {
+    const layers = [
+      stubLayer("hygiene", 1),
+      stubLayer("tests", 2),
+      stubLayer("coverage", 3),
+      stubLayer("mutation", 5),
+      stubLayer("laws", "laws"),
+    ];
+    const skips = (
+      options: typeof BASE_OPTS & { shard?: { index: number; count: number }; join?: string },
+    ) => planGate(layers, BASE_CONFIG, options).map((item) => [item.id, item.skip]);
+    expect(
+      skips({ ...BASE_OPTS, join: "shards" }).filter(([, skip]) => skip !== undefined),
+    ).toEqual([]);
+    expect(skips({ ...BASE_OPTS, shard: { index: 1, count: 4 } })).toEqual([
+      ["hygiene", undefined],
+      ["tests", undefined],
+      ["coverage", "judged at the join"],
+      ["mutation", undefined],
+      ["laws", "judged at the join"],
+    ]);
   });
 
   it("passes joinDir in contextOf and waives vitest-config input only for mutation under --join", () => {
@@ -80,6 +97,13 @@ describe("planGate, runner, and outDir wiring for --join", () => {
       new Map(),
     );
     expect(joined.joinDir).toBe("shards");
+    expect("testsJoinDir" in joined).toBe(false);
+    const both = contextOf(
+      { ...baseInput, options: { ...BASE_OPTS, join: "shards", joinTests: "partials" } },
+      "origin/main",
+      new Map(),
+    );
+    expect(both.testsJoinDir).toBe("partials");
 
     const mut = stubLayer("mutation", 5, [{ artifact: "vitest-config", from: "tests" }]);
     const crap = stubLayer("crap", 4, [{ artifact: "coverage-json", from: "tests" }]);
@@ -95,6 +119,14 @@ describe("planGate, runner, and outDir wiring for --join", () => {
     expect(inputProblem(crap, emptyState, "shards")).toContain("coverage-json");
   });
 
+  it("hands the joined tests directory along when no shards are joined", () => {
+    const tests = parseGateArgs(["--join-tests", "partials", "--only", "coverage"]);
+    if (!tests.ok) throw new Error(tests.error);
+    expect(joinedDir(tests.options)).toBe("partials");
+    const both = parseGateArgs(["--join", "shards", "--join-tests", "partials"]);
+    if (!both.ok) throw new Error(both.error);
+    expect(joinedDir(both.options)).toBe("shards");
+  });
   it("preserves .web-tops/out when --join is set and wipes it otherwise", () => {
     const dir = mkdtempSync(join(tmpdir(), "wt-join-outdir-"));
     dirs.push(dir);

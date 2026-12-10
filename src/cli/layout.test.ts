@@ -25,6 +25,13 @@ function entries(): { top: string[]; src: string[] } {
   return { top: pick(false), src: pick(true) };
 }
 
+/** The `src/…/` paths a section names on the line that starts with `prefix`. */
+const pathsNamedAfter = (prefix: string): string[] => {
+  const text = section.split("\n").find((line) => line.startsWith(prefix)) ?? "";
+  return [...text.matchAll(/`(src\/[^`]+\/)`/g)].map((match) => match[1] ?? "");
+};
+/** The top-level directories a run sees, minus the mutation sandbox a gate creates and removes around a run. */
+const trackedTop = (dir: string): string[] => dirsIn(dir).filter((name) => name !== ".stryker-tmp");
 const dirsIn = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -45,18 +52,19 @@ describe("G10a: section 17 matches the tree", () => {
 
   it("lists every directory under src, and every top-level directory the repo tracks", () => {
     expect([...src].sort()).toEqual(dirsIn(join(root, "src")).sort());
-    const real = dirsIn(root).filter(
+    const real = trackedTop(root).filter(
       (name) =>
         !["node_modules", "coverage", "dist", "tmp", ".git", ".web-tops", ".astro"].includes(name),
     );
     for (const name of real) expect(top, name).toContain(name);
   });
 
-  it("says what is not in the tree yet, and none of those paths exists", () => {
-    const paragraph =
-      section.split("\n").find((line) => line.startsWith("Not yet in the tree")) ?? "";
-    const paths = [...paragraph.matchAll(/`([^`]+\/)`/g)].map((match) => match[1] ?? "");
-    expect(paths).toEqual(expect.arrayContaining(["src/budgets/"]));
-    for (const path of paths) expect(existsSync(join(root, path)), path).toBe(false);
+  it("says where the byte readers are, in directories that exist, and names as still to come only paths that are not there", () => {
+    const readers = pathsNamedAfter("The `dist/` byte readers");
+    expect(readers).toEqual(["src/layers/bytes/", "src/layers/route-bytes/"]);
+    for (const path of readers) expect(existsSync(join(root, path)), path).toBe(true);
+    for (const path of pathsNamedAfter("Not yet in the tree")) {
+      expect(existsSync(join(root, path)), path).toBe(false);
+    }
   });
 });

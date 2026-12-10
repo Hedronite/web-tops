@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { applyRatchet } from "../baseline/ratchet.ts";
@@ -17,6 +18,7 @@ import {
   type Problem,
   type Report,
   type ReportLayer,
+  type LayerTimes,
   type Verdict,
 } from "../report/types.ts";
 import { DEFAULT_LEDGER } from "../survivors/check.ts";
@@ -92,7 +94,10 @@ function entry(
   verdict: Verdict,
   reason: string | undefined,
   rest: Partial<
-    Pick<ReportLayer, "findings" | "artifacts" | "duration_ms" | "seed" | "metrics">
+    Pick<
+      ReportLayer,
+      "findings" | "artifacts" | "duration_ms" | "seed" | "metrics" | keyof LayerTimes
+    >
   > = {},
 ): ReportLayer {
   return {
@@ -245,6 +250,17 @@ function providerOf(input: RunInput, base: string): DiffProvider {
   return fresh;
 }
 
+/** The parts of a sharded or joined run a layer is told. */
+function shardingOf(
+  options: GateOptions,
+): Pick<LayerContext, "shard" | "joinDir" | "testsJoinDir"> {
+  return {
+    ...(options.shard === undefined ? {} : { shard: options.shard }),
+    ...(options.join === undefined ? {} : { joinDir: options.join }),
+    ...(options.joinTests === undefined ? {} : { testsJoinDir: options.joinTests }),
+  };
+}
+
 /** The context a layer runs in: the run's settings and the day, from the runner's clock. */
 export function contextOf(
   input: RunInput,
@@ -269,8 +285,7 @@ export function contextOf(
       registerCleanup(input, close);
     },
     ...(ledger === undefined ? {} : { explained: ledger.explained }),
-    ...(input.options.shard === undefined ? {} : { shard: input.options.shard }),
-    ...(input.options.join === undefined ? {} : { joinDir: input.options.join }),
+    ...shardingOf(input.options),
   };
 }
 
@@ -325,6 +340,7 @@ async function execute(
         artifacts: Object.values(kept).map((path) => relative(input.cwd, path)),
         duration_ms: input.now() - started,
         ...(result.seed === undefined ? {} : { seed: result.seed }),
+        ...result.times,
       }),
     };
   } catch (error: unknown) {
@@ -348,7 +364,7 @@ function verdictOf(state: RunState, id: string): Verdict {
 }
 
 function producedPath(state: RunState, need: Consumed): string | undefined {
-  return state.produced.get(need.from)?.[need.artifact];
+  return ownValue(state.produced.get(need.from), need.artifact);
 }
 
 /** R29 N5: the first input this layer consumes that its named producer did not leave on disk, worded for the report. */

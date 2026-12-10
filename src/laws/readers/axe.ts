@@ -1,6 +1,7 @@
 import { isRecord, parseJson, readOutput } from "../../layers/hygiene/tooling.ts";
 import type { RawFinding } from "../../report/findings.ts";
-import { notEvaluated, readingOf, rulesOf } from "./reading.ts";
+import { lawOfAxeRule } from "../../layers/axe/scope.ts";
+import { notEvaluated, readingOf } from "./reading.ts";
 import type { LawEntry, LawReader, LawReading, ReadInput } from "./types.ts";
 
 /** One element a rule reported, as the axe layer writes it. */
@@ -41,8 +42,7 @@ function readReport(text: string | undefined): AxeReport | undefined {
 const isFailingImpact = (entry: AxeEntry): boolean =>
   entry.impact !== "moderate" && entry.impact !== "minor";
 
-const matchesLaw = (entry: AxeEntry, targetOnly: boolean): boolean =>
-  (entry.rule === "target-size") === targetOnly;
+const matchesLaw = (entry: AxeEntry, law: string): boolean => lawOfAxeRule(entry.rule) === law;
 
 const fileField = (value: unknown): { readonly file?: string } =>
   typeof value === "string" && value !== "" ? { file: value } : {};
@@ -55,9 +55,9 @@ const toFinding = (entry: AxeEntry): RawFinding => ({
   ...fileField(entry.file),
 });
 
-function failingBreaks(report: AxeReport, targetOnly: boolean): RawFinding[] {
+function failingBreaks(report: AxeReport, law: string): RawFinding[] {
   return report.violations
-    .filter((entry) => matchesLaw(entry, targetOnly) && isFailingImpact(entry))
+    .filter((entry) => matchesLaw(entry, law) && isFailingImpact(entry))
     .map(toFinding);
 }
 
@@ -66,9 +66,8 @@ function judgeLaw(report: AxeReport, law: LawEntry): LawReading {
   if (report.routes.length === 0) {
     return notEvaluated(law, "no routes were evaluated in axe-report");
   }
-  const targetOnly = rulesOf(law, "axe").includes("target-size");
-  const breaks = failingBreaks(report, targetOnly);
-  const open = report.incomplete.filter((entry) => matchesLaw(entry, targetOnly));
+  const breaks = failingBreaks(report, law.id);
+  const open = report.incomplete.filter((entry) => matchesLaw(entry, law.id));
   return breaks.length === 0 && open.length > 0
     ? notEvaluated(law, `axe left ${String(open.length)} result(s) incomplete`)
     : readingOf(law, breaks, false);

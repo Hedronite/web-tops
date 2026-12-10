@@ -1,5 +1,8 @@
+import type { EssentialMotion } from "../config/types.ts";
+import type { ExemptSelector } from "../config/types.ts";
 import type { ScopeResult } from "../diff/types.ts";
 import type { ClassName } from "../config/profiles.ts";
+import type { LayerTimes } from "../config/report.ts";
 import type { Enforce, GateRef, Metrics, RawFinding, Verdict } from "../report/types.ts";
 
 export type Tier = 0 | 1 | 2 | 3;
@@ -48,6 +51,8 @@ export interface LayerResult {
   readonly artifacts: Readonly<Record<string, string>>;
   /** The shuffle seed the tests layer passed, so a shuffled failure can be rerun (WEB_TOPS.md section 6.6). */
   readonly seed?: number;
+  /** Stryker's own time, from the mutation layer (section 6.4). */
+  readonly times?: LayerTimes;
   /** Shaped for `webtops baseline` (section 6.6); omitted when the layer has none. */
   readonly metrics?: Metrics;
 }
@@ -93,6 +98,8 @@ export interface LayerContext {
   readonly shard?: ShardSpec;
   /** `--join <dir>`: when set, the mutation layer joins partial artifacts from `<dir>` instead of running Stryker. */
   readonly joinDir?: string;
+  /** `--join-tests <dir>`: under `--join`, the shards' test partials and blobs; without it the tests layer fails. */
+  readonly testsJoinDir?: string;
   /** Per-run in-memory cache shared across layers in a single `runGate` call. */
   readonly runCache?: Map<string, unknown>;
   /** Opt-in SPA fallback to root `index.html` on extensionless static-server misses (enabled by `build-output` for `web-app`). */
@@ -139,9 +146,30 @@ export interface BuildSettings {
   readonly dir: string;
 }
 
+/** Gate 6's render rig (WEB_TOPS.md sections 7 and 9): what `layers.rendered` declares. */
+export interface RenderedSettings {
+  /** `layers.rendered.routes`, else the project's `routes`; empty means every built page of a site. */
+  readonly routes?: readonly string[];
+  /** `layers.rendered.widths`, else the desktop width and 320 CSS px of section 7. */
+  readonly widths?: readonly number[];
+  /** `layers.rendered.reduced_motion`: render each cell again with reduce emulated. */
+  readonly reducedMotion: boolean;
+  /** `layers.rendered.motion_allow`: the motion a project declares essential, each with its reason (W-43). */
+  readonly motionAllow: readonly EssentialMotion[];
+  /** `layers.rendered.exempt` over the protocol's defaults: what may overflow at 320 px, and why (W-46). */
+  readonly exempt: readonly ExemptSelector[];
+}
+/** Gate 6's theme axis (WEB_TOPS.md sections 7 and 9): `layers.themes`, when it declares a switch and schemes. */
+export interface ThemesSettings {
+  readonly mechanism: "attribute" | "class" | "media";
+  readonly name: string;
+  readonly schemes: readonly string[];
+  /** `layers.themes.tokens`: the custom properties a sentinel render traces (W-42), when the project declares them. */
+  readonly tokens?: readonly string[];
+}
 export interface SizeLimitSettings {
   readonly skipPrivate?: string;
-  readonly defaultBytes?: number;
+  readonly defaultBytes?: number | undefined;
   readonly entries?: Readonly<Record<string, number>>;
 }
 
@@ -156,7 +184,9 @@ export interface BudgetsSettings {
 export interface CustomLayer {
   readonly id: string;
   readonly tier: Tier;
-  readonly command?: string;
+  readonly command: string;
+  /** Where the command writes its findings report (WEB_TOPS.md section 7). */
+  readonly report: string;
 }
 
 /** Gate 1 steps (WEB_TOPS.md section 9); `package_exports` runs publint and attw inside the gate. */
@@ -229,6 +259,9 @@ export interface MutationSettings {
   readonly ledger?: string;
 }
 
+/** Partial custom config used in tests and when command/report are not yet mapped. */
+export type CustomLayerEntry = CustomLayer | { readonly id: string; readonly tier: Tier };
+
 /** What the runner needs from a validated `web-tops.yaml`; a layer's own settings join it in G3 and G4. */
 export interface GateConfig {
   readonly protocol: string;
@@ -247,7 +280,7 @@ export interface GateConfig {
   readonly toggles: Readonly<Record<string, Toggle>>;
   /** Gate 6 sub-layer switches keyed by sub-layer id (`size-limit`, `html`, `axe`, `rendered`, `themes`). */
   readonly subLayers?: Readonly<Record<string, Toggle>>;
-  readonly custom: readonly CustomLayer[];
+  readonly custom: readonly CustomLayerEntry[];
   /** Built-in layers the class profile does not require (section 3.3); every other layer is required. */
   readonly optionalLayers: readonly string[];
   readonly hygiene: HygieneSettings;
@@ -259,6 +292,8 @@ export interface GateConfig {
   readonly routes?: readonly string[];
   readonly budgets?: BudgetsSettings;
   readonly sizeLimit?: SizeLimitSettings;
+  readonly rendered?: RenderedSettings;
+  readonly themes?: ThemesSettings;
 }
 
 export interface ShardSpec {
@@ -271,10 +306,12 @@ export interface GateOptions {
   /** `--only`: one layer id. */
   readonly only?: string;
   readonly base?: string;
-  /** `--shard i/n`: partition mutation entries across `count` jobs (`1 <= index <= count <= 4`). */
+  /** `--shard i/n`: partition mutation entries across `count` jobs (`1 <= index <= count <= 6`). */
   readonly shard?: ShardSpec;
   /** `--join <dir>`: directory of shard partial mutation artifacts to unify. */
   readonly join?: string;
+  /** `--join-tests <dir>`: directory of the shards' test partials and blobs. */
+  readonly joinTests?: string;
   readonly keepGoing: boolean;
   readonly json: boolean;
   readonly dryRun: boolean;

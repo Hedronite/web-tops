@@ -1,3 +1,4 @@
+import { ownValue } from "../config/own.ts";
 import pkg from "../../package.json" with { type: "json" };
 import { candidateTools } from "./candidates.ts";
 import { NO_NODE_RANGE } from "./config.ts";
@@ -17,7 +18,7 @@ export const toolNames = (lock: Lock): string[] =>
 
 function toolProblems(lock: Lock, cwd: string): string[] {
   return toolNames(lock).flatMap((tool) => {
-    const locked = String(lock[tool]);
+    const locked = String(ownValue(lock, tool));
     const now = installed(cwd, tool);
     if (now === undefined) return [`${tool}: locked ${locked}, not installed`];
     return now === locked ? [] : [`${tool}: locked ${locked}, installed ${now}`];
@@ -29,7 +30,7 @@ function missingFromLock(lock: Lock, cwd: string): string[] {
   const found = candidateTools(cwd);
   if (!found.ok) return [found.error];
   return found.names.flatMap((tool) => {
-    const now = lock[tool] === undefined ? installedVersion(cwd, tool) : undefined;
+    const now = ownValue(lock, tool) === undefined ? installedVersion(cwd, tool) : undefined;
     return now === undefined
       ? []
       : [`${tool}: installed ${now}, pinned in section 2, missing from web-tops.lock`];
@@ -37,22 +38,34 @@ function missingFromLock(lock: Lock, cwd: string): string[] {
 }
 
 /** The line to print when the Node on the PATH is missing or outside the lock's range, else none. */
-function nodeProblems(lock: Lock, env: Env): string[] {
+function nodeProblems(lock: Lock, found: string | undefined): string[] {
   const range = lock["node"];
   if (range === undefined) return [NO_NODE_RANGE];
-  const found = hostVersion("node", env);
   if (found === undefined) return [`node: the lock needs ${range}, and no node is on the PATH`];
   return satisfiesNodeRange(found, range)
     ? []
     : [`node: running ${found}, the lock needs ${range}`];
 }
 
+/** The differences from the lock, and the Node version they were judged on, read once. */
+export function checkLock(
+  lock: Lock,
+  cwd: string,
+  env: Env,
+): { readonly node: string | undefined; readonly problems: string[] } {
+  // With no range in the lock there is nothing to judge a version by, so Node is not asked for one.
+  const node = lock["node"] === undefined ? undefined : hostVersion("node", env);
+  const problems = [
+    ...toolProblems(lock, cwd),
+    ...missingFromLock(lock, cwd),
+    ...nodeProblems(lock, node),
+  ];
+  return { node, problems };
+}
+
 /**
  * What differs between `web-tops.lock` and what is installed (W-41): a locked tool at another version or not installed, a pinned tool the lock does
  * not name, and a Node outside the locked range. None is a difference.
  */
-export const lockProblems = (lock: Lock, cwd: string, env: Env): string[] => [
-  ...toolProblems(lock, cwd),
-  ...missingFromLock(lock, cwd),
-  ...nodeProblems(lock, env),
-];
+export const lockProblems = (lock: Lock, cwd: string, env: Env): string[] =>
+  checkLock(lock, cwd, env).problems;

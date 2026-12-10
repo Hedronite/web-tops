@@ -1,8 +1,11 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -29,10 +32,23 @@ function git(dir: string, args: readonly string[]): void {
   execFileSync("git", [...args], { cwd: dir, stdio: "ignore" });
 }
 
+/**
+ * The kit's packages linked one by one, and none of its caches. Vitest keeps its module cache in
+ * `node_modules/.vitest-cache` and clears the folder when the lockfile hash differs, so a project with no lockfile
+ * that shared the folder would clear it under the run that reads it.
+ */
+function linkPackages(dir: string): void {
+  const kit = join(root, "node_modules");
+  mkdirSync(join(dir, "node_modules"));
+  for (const name of readdirSync(kit).filter((entry) => !entry.startsWith(".vite"))) {
+    symlinkSync(join(kit, name), join(dir, "node_modules", name));
+  }
+}
+
 function initRepo(files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "wt-shard-cli-"));
   dirs.push(dir);
-  symlinkSync(join(root, "node_modules"), join(dir, "node_modules"));
+  linkPackages(dir);
   put(dir, ".gitignore", "node_modules\n.web-tops\n");
   put(dir, "package.json", JSON.stringify({ name: "shard-probe", private: true, type: "module" }));
   put(
@@ -55,7 +71,7 @@ function initRepo(files: Record<string, string>): string {
     dir,
     "web-tops.yaml",
     [
-      'protocol: "0.3.0"',
+      'protocol: "' + PROTOCOL + '"',
       'version: "0.1.0"',
       "package: shard-probe",
       "class: ts-library",
@@ -85,11 +101,26 @@ function initRepo(files: Record<string, string>): string {
 
 const field = (value: unknown, key: string): unknown => Reflect.get(Object(value), key);
 
+/** The mutation layer's entry of a report. */
+function mutationEntry(text: string): unknown {
+  const report: unknown = JSON.parse(text);
+  const layers = field(report, "layers");
+  const list: unknown[] = Array.isArray(layers) ? layers : [];
+  return list.find((layer) => field(layer, "id") === "mutation");
+}
+
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
 
 describe.skipIf(insideStryker)("webtops gate --shard i/n CLI end-to-end", () => {
+  it("gives its projects a node_modules of their own, with none of the kit's caches", () => {
+    const modules = join(initRepo({ "src/a.ts": "export const a = 1;\n" }), "node_modules");
+    expect(lstatSync(modules).isSymbolicLink()).toBe(false);
+    expect(readdirSync(modules).filter((entry) => entry.startsWith(".vite"))).toEqual([]);
+    expect(existsSync(join(modules, "vitest", "package.json"))).toBe(true);
+  });
+
   it("exits 2 on malformed or out-of-range --shard and 0 on --dry-run", () => {
-    for (const bad of ["0/2", "3/2", "1/5", "bad"]) {
+    for (const bad of ["0/2", "3/2", "1/7", "bad"]) {
       const res = spawnSync("bun", [join(root, "src/cli/main.ts"), "gate", "--shard", bad], {
         cwd: root,
         encoding: "utf8",
@@ -132,6 +163,13 @@ describe.skipIf(insideStryker)("webtops gate --shard i/n CLI end-to-end", () => 
       const p1: unknown = JSON.parse(
         readFileSync(join(dir, ".web-tops/out/mutation/partial.json"), "utf8"),
       );
+
+      // A shard says how long Stryker itself ran, and under what budget, in its report and its partial alike.
+      const stryker = mutationEntry(readFileSync(join(dir, ".web-tops/report.json"), "utf8"));
+      const time = { stryker_ms: field(stryker, "stryker_ms"), budget_ms: 600_000 };
+      expect(field(stryker, "budget_ms")).toBe(time.budget_ms);
+      expect(time.stryker_ms).toBeGreaterThan(0);
+      expect(field(p1, "time")).toEqual(time);
 
       const s2 = spawnSync(
         "bun",

@@ -1,0 +1,13 @@
+diff --git a/examples/astro-site/src/styles/global.css b/examples/astro-site/src/styles/global.css
+index e7bf2e0..587aa17 100644
+--- a/examples/astro-site/src/styles/global.css
++++ b/examples/astro-site/src/styles/global.css
+@@ -31,3 +31,8 @@
+ }
+ 
+ @custom-variant current (&[aria-current="page"]);
++
++/* The planted W-45 defect: a keyboard stop that shows no focus indicator at all. */
++a:focus-visible {
++  outline: none;
++}

@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -112,7 +113,7 @@ describe("G2d report: written to report.path, valid against the schema, text pri
       now: tickingClock(),
     });
     const text = formatText(report);
-    expect(text).toContain("webtops gate  ts-library  hard  protocol 0.3.0");
+    expect(text).toContain("webtops gate  ts-library  hard  protocol " + PROTOCOL);
     expect(text).toMatch(/hygiene\s+tier 1\s+pass/);
     expect(text).toMatch(/tests\s+tier 1\s+fail\s+fake fail/);
     expect(text).toMatch(/coverage\s+tier 1\s+not-run\s+stopped: gate 2 failed/);
@@ -164,7 +165,7 @@ describe("G2d report: written to report.path, valid against the schema, text pri
 function parseReportFixture(): Report {
   return {
     report_version: "1.0.0",
-    protocol: "0.3.0",
+    protocol: PROTOCOL,
     package: "p",
     subject: { package: "p", root: "." },
     run: { sha: null, bun: null, node: null, tools: {}, seed: null },

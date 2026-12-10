@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { ownValue } from "../../config/own.ts";
 import type { BudgetsSettings } from "../../gate/types.ts";
 import { brotliBytes, createBrotliCache } from "../bytes/index.ts";
 import { WEB_APP_ROUTE_JS_BYTES } from "../bytes/budgets.ts";
@@ -29,8 +30,7 @@ const everyRoute = (budgets: BudgetsSettings): number =>
 
 /** The route's own ceiling, else the one for every route, else the class default (WEB_TOPS.md section 5.2). */
 export function routeBudget(route: string, budgets: BudgetsSettings = {}): number {
-  const own = budgets.routes ?? {};
-  return own[route] ?? everyRoute(budgets);
+  return ownValue(budgets.routes, route) ?? everyRoute(budgets);
 }
 
 interface Asked {

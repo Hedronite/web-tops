@@ -1,12 +1,12 @@
-protocol: "0.3.0"
+protocol: "0.4.0"
 version: "0.1.0"
 package: pkg
 class: ts-library
 enforce: hard
 gates:
-  crap: { enabled: false, reason: "M2" }
-  mutation: { enabled: false, reason: "M2", unexplained_survivors_max: 1 }
+  crap: { enabled: false, reason: "disabled in this fixture: CRAP is judged in its own fixture" }
+  mutation: { enabled: false, reason: "disabled in this fixture: no Stryker is installed", unexplained_survivors_max: 1 }
 layers:
-  size_limit: { enabled: false, reason: "M4" }
-  html_validate: { enabled: false, reason: "M4" }
-laws: { enabled: false, reason: "M3" }
+  size_limit: { enabled: false, reason: "disabled in this fixture: build output is judged in its own fixture" }
+  html_validate: { enabled: false, reason: "disabled in this fixture: build output is judged in its own fixture" }
+laws: { enabled: false, reason: "disabled in this fixture: laws are judged in their own fixture" }

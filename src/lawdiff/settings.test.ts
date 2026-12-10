@@ -1,9 +1,10 @@
+import { PROTOCOL } from "../config/protocol.ts";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/validate.ts";
 import type { WebTopsConfig } from "../config/types.ts";
 import { at, notCompared, settingsOf } from "./settings.ts";
 
-const HEAD = 'protocol: "0.3.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n';
+const HEAD = 'protocol: "' + PROTOCOL + '"\nversion: "1"\npackage: fixture\nclass: ts-library\n';
 
 function config(extra = ""): WebTopsConfig {
   const read = parseConfig(`${HEAD}${extra}`);
@@ -70,6 +71,14 @@ describe("every setting of a default config", () => {
       ["baseline", ".web-tops/baseline.json", 0],
       ["gates.mutation.ledger", "unset", 0],
       ["laws.ack_ledger", "unset", 0],
+      ["build.dir", "dist", 0],
+      ["build.command", "unset", 0],
+      ["budgets.class_js_ceiling", "51200", -51200],
+      ["layers.rendered.reduced_motion", "on", 1],
+      ["layers.rendered.exempt", "0 declared", 0],
+      ["layers.rendered.motion_allow", "0 declared", 0],
+      ["layers.rendered.motion_allow of seen motion", "0 declared", 0],
+      ["layers.themes.switch", "unset", 0],
     ]);
   });
 });
@@ -88,6 +97,16 @@ describe("the switches of a config", () => {
       "off",
     );
     expect(shown('laws: { enabled: false, reason: "later" }\n', "laws")).toBe("off");
+  });
+
+  it("ranks rendered reduced_motion off weaker than on", () => {
+    expect(
+      rank("layers:\n  rendered:\n    reduced_motion: false\n", "layers.rendered.reduced_motion"),
+    ).toBe(0);
+    expect(rank("", "layers.rendered.reduced_motion")).toBe(1);
+    expect(
+      shown("layers:\n  rendered:\n    reduced_motion: false\n", "layers.rendered.reduced_motion"),
+    ).toBe("off");
   });
 });
 
@@ -165,9 +184,10 @@ describe("what a config grants", () => {
     expect(values.get("laws.ack_ledger")).toEqual({ shown: "acks.yaml", rank: 0, review: true });
   });
 
-  it("says what it does not compare, size budgets included", () => {
+  it("compares effective byte budgets and leaves them out of what it does not compare", () => {
     expect(notCompared()).toContain("not compared: gates.tests.runner");
-    expect(notCompared()).toContain("size budgets: only whether size_limit is on, until M4");
+    expect(notCompared()).not.toContain("size budgets");
+    expect(settingsOf(config()).values.get("budgets.class_js_ceiling")?.shown).toBe("51200");
     expect(notCompared()).toContain(
       "an .eslintignore file, which ESLint 10 does not read (flat config only)",
     );

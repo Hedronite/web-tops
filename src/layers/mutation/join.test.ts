@@ -1,3 +1,4 @@
+import { PROTOCOL } from "../../config/protocol.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +8,7 @@ import { keyString } from "../../survivors/key.ts";
 import { judgeJoined } from "./index.ts";
 import { isRecord, loadJoined } from "./join.ts";
 import type { PartialMutation } from "./partial.ts";
+import { hashEntries, shardOf } from "./shard.ts";
 import type { SurvivorRow } from "./read.ts";
 
 const dirs: string[] = [];
@@ -16,7 +18,7 @@ afterEach(() => {
 });
 
 const BASE_CONFIG: GateConfig = {
-  protocol: "0.3.0",
+  protocol: PROTOCOL,
   package: "pkg",
   class: "ts-library",
   enforce: "hard",
@@ -45,15 +47,17 @@ function makeCtx(dir: string, maxSurvivors = 0, explained?: ReadonlySet<string>)
   };
 }
 
+const ENTRIES = ["src/a.ts:1-5", "src/b.ts:1-3"];
+
 function makePartial(over: Partial<PartialMutation> = {}): PartialMutation {
   return {
     version: 1,
     shard: 1,
     shards: 2,
     base: "base-sha",
-    entriesHash: "hash-abc",
+    entriesHash: hashEntries(ENTRIES),
     entriesCount: 2,
-    shardEntries: ["src/a.ts:1-5"],
+    shardEntries: shardOf(ENTRIES, over.shard ?? 1, over.shards ?? 2),
     counts: {
       killed: 2,
       timeout: 0,
@@ -69,6 +73,7 @@ function makePartial(over: Partial<PartialMutation> = {}): PartialMutation {
     timedOut: false,
     starved: false,
     vacuous: false,
+    time: { stryker_ms: 1, budget_ms: 2 },
     ...over,
   };
 }
@@ -491,5 +496,42 @@ describe("loadJoined and judgeJoined unify counts, survivors, starvation, and ti
     expect(judgeJoined(makeCtx(sumStarvedDir), loadJoined(sumStarvedDir)).verdict).toBe(
       "not-evaluated",
     );
+  });
+});
+
+describe("RW16 a shard whose dry run was run again", () => {
+  it("accepts the one retry value, carries it, and names the shard in the join's own findings", () => {
+    const dir = dirWith({
+      "a.json": makePartial({
+        shard: 1,
+        time: { stryker_ms: 9, budget_ms: 100 },
+        dryRunRetry: "related-false",
+      }),
+      "b.json": makePartial({ shard: 2 }),
+    });
+    const joined = loadJoined(dir);
+    expect("read" in joined).toBe(true);
+    if (!("read" in joined)) return;
+    expect(joined.retried).toEqual(["1/2"]);
+    expect(joined.times[0]).toEqual({ shard: 1, stryker_ms: 9, budget_ms: 100 });
+    const judged = judgeJoined(makeCtx(dir, 1), joined);
+    const retry = judged.findings.find((item) => item.rule === "dry-run-retry");
+    expect(retry).toMatchObject({ tool: "stryker", verdict: "pass" });
+    expect(retry?.message).toContain("shard 1/2");
+    expect(retry?.message).toContain("vitest.related=false");
+  });
+
+  it("refuses any other dryRunRetry value, and takes a partial that carries none", () => {
+    for (const bad of ["related-true", true, "RELATED-FALSE"]) {
+      const dir = dirWith({ "a.json": { ...makePartial(), dryRunRetry: bad } });
+      expect(findingOf(loadJoined(dir))).toMatchObject({ rule: "join-invalid" });
+    }
+    const plain = dirWith({
+      "a.json": makePartial({ shard: 1 }),
+      "b.json": makePartial({ shard: 2 }),
+    });
+    const loaded = loadJoined(plain);
+    expect("read" in loaded).toBe(true);
+    if ("read" in loaded) expect(loaded.retried).toEqual([]);
   });
 });

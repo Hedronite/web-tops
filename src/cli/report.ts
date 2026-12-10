@@ -1,28 +1,42 @@
+import { isReport as isContrastReport } from "../layers/contrast/report.ts";
+import { parseJson, readOutput } from "../layers/hygiene/tooling.ts";
 import { field, readConfigDoc } from "../lock/config.ts";
 import type { ConfigRead } from "../lock/config.ts";
+import { resolve } from "node:path";
 import type { ReportFormat } from "../report/render.ts";
 import { loadReport, renderReport } from "../report/render.ts";
 import { resolveReportPath } from "../report/write.ts";
+import type { Report } from "../report/types.ts";
 import type { Io } from "./io.ts";
 
-const USAGE = "usage: webtops report [--format text|json]\n";
+const USAGE = "usage: webtops report [--format text|json|html]\n";
 const DEFAULT_PATH = ".web-tops/report.json";
 
-const inlineValue = (arg: string | undefined): string | undefined =>
-  arg?.startsWith("--format=") === true ? arg.slice("--format=".length) : undefined;
-
-/** The text after `--format`, in either spelling: `--format=json` or `--format json`. */
+const FORMATS: ReadonlyMap<string, ReportFormat> = new Map([
+  ["text", "text"],
+  ["json", "json"],
+  ["html", "html"],
+]);
+/** The one-argument spelling: `--format=json`, and nothing else. */
+const NAMED = /^--format=(?<value>.*)$/u;
+/** The value of a two-argument form: `--format json`, and nothing else. */
+const spelledValue = (
+  first: string,
+  second: string | undefined,
+  count: number,
+): string | undefined => (count === 2 && first === "--format" ? second : undefined);
+/** The one-argument spelling, when the word starts with `--format=`. */
+const inlineValue = (first: string): string | undefined => NAMED.exec(first)?.groups?.value;
+/** The format word given on the command line: "text" when none was given at all. */
 function formatValue(argv: readonly string[]): string | undefined {
-  if (argv.length === 1) return inlineValue(argv[0]);
-  return argv.length === 2 && argv[0] === "--format" ? argv[1] : undefined;
+  const [first, second] = argv;
+  if (first === undefined) return "text";
+  return argv.length === 1 ? inlineValue(first) : spelledValue(first, second, argv.length);
 }
-
 function parseFormat(argv: readonly string[]): ReportFormat | undefined {
-  if (argv.length === 0) return "text";
   const value = formatValue(argv);
-  return value === "text" || value === "json" ? value : undefined;
+  return value === undefined ? undefined : FORMATS.get(value);
 }
-
 type Located =
   { readonly ok: true; readonly path: string } | { readonly ok: false; readonly error: string };
 
@@ -48,6 +62,40 @@ function locate(cwd: string): Located {
     : { ok: false, error: `web-tops.yaml /report/path: ${resolved.message}` };
 }
 
+/** The render-report path the stored report itself names: the artifact the rendered layer recorded. */
+function tracePathOf(report: Report, cwd: string): string | undefined {
+  for (const layer of report.layers) {
+    const named = layer.artifacts?.find((path) => path.endsWith("rendered/report.json"));
+    if (named !== undefined) {
+      return resolve(cwd, named);
+    }
+  }
+  return undefined;
+}
+/** The render report the stored report names, read and checked; undefined when there is none to read. */
+function traceAt(report: Report, cwd: string) {
+  const path = tracePathOf(report, cwd);
+  const parsed = path === undefined ? undefined : parseJson(readOutput(path));
+  return isContrastReport(parsed) ? parsed : undefined;
+}
+/** The pairs the trace measured, every cell that carried a block. */
+function pairsOf(parsed: NonNullable<ReturnType<typeof traceAt>>) {
+  const measured = parsed.cells.filter((cell) => cell.contrast !== undefined);
+  const first = measured[0];
+  return first === undefined
+    ? undefined
+    : {
+        mode: first.contrast?.mode ?? "render",
+        pairs: measured.flatMap((cell) => cell.contrast?.pairs ?? []),
+        unattributed: measured.flatMap((cell) => cell.contrast?.unattributed ?? []),
+      };
+}
+/** The pair trace the report's own artifact holds, read where the numbers already are: the same data both formats show. */
+function withContrast(report: Report, cwd: string): Report {
+  const parsed = traceAt(report, cwd);
+  const contrast = parsed === undefined ? undefined : pairsOf(parsed);
+  return contrast === undefined ? report : { ...report, contrast };
+}
 function reportCommand(argv: readonly string[], io: Io): number {
   const format = parseFormat(argv);
   if (format === undefined) {
@@ -64,11 +112,11 @@ function reportCommand(argv: readonly string[], io: Io): number {
     io.err(`webtops report: ${loaded.error}\n`);
     return 2;
   }
-  io.out(renderReport(loaded.report, format));
+  io.out(renderReport(withContrast(loaded.report, io.cwd), format));
   return 0;
 }
 
-/** `webtops report [--format text|json]`: renders the last report. It is a viewer: it exits 0 whatever the stored verdict. */
+/** `webtops report [--format text|json|html]`: renders the last report. It is a viewer: it exits 0 whatever the stored verdict. */
 export function runReportCli(argv: readonly string[], io: Io): Promise<number> {
   return Promise.resolve(reportCommand(argv, io));
 }
