@@ -32,6 +32,9 @@ jobs:
       # The example project is reached by the root tsconfig references and gates itself with the kit's source.
       - run: bun install --frozen-lockfile
         working-directory: examples/node-service
+      # The TS-POIRE exemplars (poire/ts) are reached by the root tsconfig references too, and gate themselves.
+      - run: bun install --frozen-lockfile
+        working-directory: poire/ts
       # The kit's lint reads each browser example with that example's own config, which needs its install.
       - run: bun install --frozen-lockfile
         working-directory: examples/astro-site
@@ -87,6 +90,9 @@ jobs:
       # The example project is reached by the root tsconfig references and gates itself with the kit's source.
       - run: bun install --frozen-lockfile
         working-directory: examples/node-service
+      # The TS-POIRE exemplars (poire/ts) are reached by the root tsconfig references too, and gate themselves.
+      - run: bun install --frozen-lockfile
+        working-directory: poire/ts
       # The kit's lint reads each browser example with that example's own config, which needs its install.
       - run: bun install --frozen-lockfile
         working-directory: examples/astro-site
@@ -132,6 +138,9 @@ jobs:
       # The example project is reached by the root tsconfig references and gates itself with the kit's source.
       - run: bun install --frozen-lockfile
         working-directory: examples/node-service
+      # The TS-POIRE exemplars (poire/ts) are reached by the root tsconfig references too, and gate themselves.
+      - run: bun install --frozen-lockfile
+        working-directory: poire/ts
       # The kit's lint reads each browser example with that example's own config, which needs its install.
       - run: bun install --frozen-lockfile
         working-directory: examples/astro-site
@@ -148,6 +157,8 @@ jobs:
       - run: bun src/cli/main.ts gate --join .web-tops/out/shards --join-tests .web-tops/out/shard-tests
       - run: bun ../../src/cli/main.ts gate --max-tier 1
         working-directory: examples/node-service
+      - run: bun ../../src/cli/main.ts gate --max-tier 1
+        working-directory: poire/ts
   gate-macos:
     name: gate (macos-latest)
     needs: [gate-shard, gate-macos-shard]
@@ -171,6 +182,9 @@ jobs:
       # The example project is reached by the root tsconfig references and gates itself with the kit's source.
       - run: bun install --frozen-lockfile
         working-directory: examples/node-service
+      # The TS-POIRE exemplars (poire/ts) are reached by the root tsconfig references too, and gate themselves.
+      - run: bun install --frozen-lockfile
+        working-directory: poire/ts
       # The kit's lint reads each browser example with that example's own config, which needs its install.
       - run: bun install --frozen-lockfile
         working-directory: examples/astro-site
@@ -187,3 +201,5 @@ jobs:
       - run: bun src/cli/main.ts gate --max-tier 1 --only laws
       - run: bun ../../src/cli/main.ts gate --max-tier 1
         working-directory: examples/node-service
+      - run: bun ../../src/cli/main.ts gate --max-tier 1
+        working-directory: poire/ts

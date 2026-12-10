@@ -1,0 +1,68 @@
+# The TS-POIRE exemplars: class ts-library, enforce hard, same floors as the kit.
+# CRAP, mutation and laws are on. A layer the class does not map is off with the class as the reason.
+protocol: 0.4.0
+version: 0.2.0
+package: poire-ts
+class: ts-library
+enforce: hard
+baseline: .web-tops/baseline.json
+toolchain:
+  typescript: 6.0.3
+  runtime: bun
+gates:
+  hygiene:
+    eslint:
+      config: eslint.config.js
+    format:
+      tool: prettier
+    astro_check:
+      enabled: false
+      reason: "not mapped for class: only Astro projects run astro check"
+    stylelint:
+      enabled: false
+      reason: "not mapped for class: a TypeScript library has no CSS"
+    audit:
+      fail_on: high
+  tests:
+    runner: vitest
+    shuffle: true
+  coverage:
+    lines_floor: 85
+    exclude:
+      - { glob: "vitest.config.ts", reason: "the test runner's configuration: no production code" }
+  crap:
+    cap: 4
+    scope: all
+    complexity:
+      nullish_discount: true
+  mutation:
+    engine: stryker
+    scope: diff
+    base: origin/main
+    unexplained_survivors_max: 0
+    ledger: .web-tops/survivors.yaml
+layers:
+  size_limit:
+    tier: 1
+    enabled: false
+    reason: "the package is private and is not published, so no byte budget is held for its exports"
+  package_exports:
+    tier: 1
+  html_validate:
+    enabled: false
+    reason: "not mapped for class: a TypeScript library has no HTML output"
+  axe:
+    enabled: false
+    reason: "not mapped for class: a TypeScript library has no pages"
+  rendered:
+    enabled: false
+    reason: "not mapped for class: a TypeScript library has no pages"
+  themes:
+    enabled: false
+    reason: "not mapped for class: a TypeScript library has no themes"
+  custom: []
+laws:
+  select: default
+  ack_ledger: .web-tops/acks.yaml
+report:
+  path: .web-tops/report.json

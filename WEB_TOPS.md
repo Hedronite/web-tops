@@ -418,8 +418,10 @@ banned shortcuts, `!` and `as`, cheaper than handling the case. The profile key
   judged. A pure deletion belongs to the smallest function that holds the lines on both sides of
   it, else to the file's `<module>` (§6.7). The data trees of §17, `fixtures/` and `probes/` at the top of the tree, are
   not part of the diff: a file changed under them is neither mutated nor run, because it breaks rules on purpose. Nor
-  is a file under `examples/<name>/` when that folder tracks its own `web-tops.yaml`: such an example is a project that
-  gates itself, with its own tools and tests. Any other file under `examples/` is part of the diff.
+  is a file under `examples/<name>/` or `poire/<name>/` when that folder tracks its own `web-tops.yaml`: such an
+  example is a project that gates itself, with its own tools and tests. Any other file under `examples/` or `poire/` is
+  part of the diff. The diff is taken with `--relative`, so a project that gates itself below the top of the repository
+  diffs its own directory, with paths from it.
 - **Statuses.** Stryker's status of each mutant decides what counts:
 
 | Status | Counts as |
@@ -494,7 +496,7 @@ checked tsconfig project, `tsconfig.json` and the projects it references, throug
 be on, no member of its family may be `false` beside it, and every flag W-04 lists must be set. File-set completeness: a checked project is `tsconfig.json` and the projects it references, followed
 transitively, and nothing else; a nested tsconfig that no reference reaches is not checked, and its files are in no
 project. The compiler's file set leaves out what the diff leaves out as an example that gates itself (section 6.4: a file
-under `examples/<name>/` when that folder tracks its own `web-tops.yaml`), and the reading names each example left out. A tracked source file (`.ts`, `.tsx`, `.mts`, `.cts`) in no checked project's program is `refuse` at that
+under `examples/<name>/` or `poire/<name>/` when that folder tracks its own `web-tops.yaml`), and the reading names each example left out. A tracked source file (`.ts`, `.tsx`, `.mts`, `.cts`) in no checked project's program is `refuse` at that
 file. The same holds for ESLint, over `.ts`, `.tsx`, `.mts`, `.cts` and `.astro` files: a tracked source file that no config block reaches, or that an `ignores` entry drops,
 is a `refuse` file-set finding, because no lint law judges it. A nested project reaches ESLint through its own
 `eslint.config`, which ESLint looks up from each file's directory: ESLint finds the nearest config for each file, so a nested `eslint.config.js` governs its folder, and law-diff reads each tracked file, so it sees a nested config that is weaker than the root's. The data trees `fixtures/` and `probes/`
@@ -1450,6 +1452,7 @@ web-tops/
 ├── fixtures/                # config (with examples/), hygiene, init, lock, report, probe, laws, plants
 ├── probes/                  # w22/: the W-22 proof, its own package and lock
 ├── examples/                # node-service/, astro-site/, web-app/: a project of each of these classes, each with its own package and lock
+├── poire/                   # ts/: the TS-POIRE exemplars (Hedronite/poire-tops), a ts-library project that gates itself
 ├── docs/brand/
 ├── .github/workflows/       # the gate and law-diff jobs, and the browser examples
 ├── WEB_TOPS.md
@@ -1460,7 +1463,7 @@ web-tops/
 
 The law twins are in `fixtures/laws/W-NN/{bad,clean}/`: a bad and a clean twin per law, which `webtops laws probe` proves.
 
-The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site` and `examples/web-app` gate themselves.
+The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site`, `examples/web-app` and `poire/ts` gate themselves.
 
 The M5 HTML report has landed: `src/report/html/` holds the `report --format html` page, which escapes every finding and groups a theme's failing pairs by cause.
 Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any release.
