@@ -98,7 +98,7 @@ describe("G9a: the baseline command", () => {
 
   it("names the config problem and every schema problem it found", async () => {
     const dir = project();
-    write(dir, { "web-tops.yaml": 'protocol: "0.4.0"\n' });
+    write(dir, { "web-tops.yaml": `protocol: "${PROTOCOL}"\n` });
     const streams = io(dir);
     expect(await runBaselineCli([], streams.io)).toBe(2);
     expect(streams.err()).toContain("webtops baseline: web-tops.yaml:");
