@@ -23,6 +23,7 @@ const written: (() => void)[] = [];
 const KIT = resolve(import.meta.dirname, "../../..");
 /** A browser run proves the rig; it kills no mutant a stand-in does and is too slow to repeat (R112). */
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] !== undefined;
 const servers: Server[] = [];
 afterAll(() => {
   for (const server of servers.splice(0)) server.close();
@@ -327,7 +328,7 @@ const CANVAS_PLANTS: readonly Plant[] = [
 /** The plants whose page draws with WebGL, and the rest: a 2D canvas, or a change over a canvas. */
 const GL_PLANTS = CANVAS_PLANTS.filter(([, html]) => html.includes(GL));
 const C2D_PLANTS = CANVAS_PLANTS.filter(([, html]) => !html.includes(GL));
-describe.skipIf(insideStryker)("a canvas is judged as a page region is", () => {
+describe.skipIf(insideStryker || scopeCoverage)("a canvas is judged as a page region is", () => {
   it("passes one early change of its own, and refuses a late one, a second change, or a change in the last steps", async () => {
     expect((await check(GL_PLANTS)).join("\n")).toBe("");
   }, 300_000);
