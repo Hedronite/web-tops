@@ -14,6 +14,7 @@ import type { Cell, SettleSettings } from "./types.ts";
 
 const KIT = resolve(import.meta.dirname, "../../..");
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] !== undefined;
 const settle: SettleSettings = { quietMs: 40, stableSamples: 2, sampleMs: 20, timeoutMs: 2500 };
 const made: (() => void)[] = [];
 const servers: Server[] = [];
@@ -201,7 +202,7 @@ async function axePage(html: string): Promise<readonly AxeViolation[]> {
 const targetHits = (violations: readonly AxeViolation[], id: string): number =>
   violations.filter((one) => one.id === id).flatMap((one) => one.nodes).length;
 
-describe.skipIf(insideStryker)("G7 parity in the render driver", () => {
+describe.skipIf(insideStryker || scopeCoverage)("G7 parity in the render driver", () => {
   it("launches Chromium with WEBTOPS_CHROMIUM_ARGS when the variable is set", async () => {
     const run = await drive([{ route: "/decor", width: 640, height: 480, reducedMotion: false }], {
       ...process.env,

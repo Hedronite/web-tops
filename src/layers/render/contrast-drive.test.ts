@@ -14,6 +14,7 @@ import type { Cell, SettleSettings } from "./types.ts";
 const KIT = resolve(import.meta.dirname, "../../..");
 /** A browser run proves the contrast trace; it kills no mutant a stand-in does and is too slow to repeat (R112). */
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] !== undefined;
 const settle: SettleSettings = { quietMs: 40, stableSamples: 2, sampleMs: 20, timeoutMs: 2500 };
 const made: (() => void)[] = [];
 const servers: Server[] = [];
@@ -173,7 +174,7 @@ async function drive(cells: readonly Cell[], tokens: readonly string[] = []): Pr
   return { report, code: result.code, stdout: result.stdout, stderr: result.stderr };
 }
 
-describe.skipIf(insideStryker)("G6 contrast trace in the render driver", () => {
+describe.skipIf(insideStryker || scopeCoverage)("G6 contrast trace in the render driver", () => {
   it("traces tokens with an adopted sheet under a policy that refuses injected styles, and names them", async () => {
     const run = await drive(
       [{ route: "/csp-tokens", width: 640, height: 480, reducedMotion: false }],
