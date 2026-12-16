@@ -100,6 +100,7 @@ function tree(files: Readonly<Record<string, string>>): string {
     }),
   );
   put(dir, "web-tops.yaml", CONFIG);
+  put(dir, "vitest.config.ts", 'export default { test: { include: ["src/**/*.test.ts"] } };\n');
   git(dir, ["init", "-q", "-b", "main"]);
   put(dir, "README.md", "base\n");
   git(dir, ["add", "README.md"]);
@@ -138,17 +139,41 @@ function rulesOf(dir: string): string[] {
   return list.map((one) => String(field(one, "rule")));
 }
 
-/** The messages of the mutation layer's failed findings. */
-function failuresOf(dir: string): string[] {
-  const findings = field(mutationOf(dir), "findings");
-  const list: readonly unknown[] = Array.isArray(findings) ? findings : [];
-  return list
-    .filter((one) => field(one, "verdict") === "fail")
-    .map((one) => String(field(one, "message")));
-}
-
 const partialOf = (dir: string): string =>
   join(dir, ".web-tops", "out", "mutation", "partial.json");
+
+const findingsOf = (dir: string): readonly unknown[] => {
+  const findings = field(mutationOf(dir), "findings");
+  return Array.isArray(findings) ? findings : [];
+};
+
+const mutationMetricsOf = (dir: string): unknown =>
+  field(field(mutationOf(dir), "metrics"), "mutation");
+
+const keyOf = (value: unknown): string =>
+  JSON.stringify([
+    field(value, "file"),
+    field(value, "function"),
+    field(value, "mutator"),
+    field(value, "original"),
+    field(value, "replacement"),
+    field(value, "occurrence"),
+  ]);
+
+const survivorKeysOf = (dir: string, file: string): string[] =>
+  findingsOf(dir)
+    .filter((one) => field(one, "rule") === "no-coverage" && field(one, "file") === file)
+    .map((one) => keyOf(field(one, "survivor")))
+    .sort();
+
+const partialSurvivorKeysOf = (partial: unknown, file: string): string[] => {
+  const rows = field(partial, "survivors");
+  const list: readonly unknown[] = Array.isArray(rows) ? rows : [];
+  return list
+    .filter((row) => field(row, "file") === file)
+    .map((row) => keyOf(field(row, "key")))
+    .sort();
+};
 
 /** What the mutation layer's retry finding says, or "" when it made none. */
 function retryOf(dir: string): string {
@@ -241,32 +266,74 @@ describe.skipIf(insideStryker)("RW16 a slice with 0 mutants and no related tests
   );
 });
 
+const TESTED_SOURCE = "export const add = (a: number, b: number): number => a + b;\n";
+const TESTED_TEST = `${[
+  'import { expect, it } from "vitest";',
+  'import { add } from "./tested.ts";',
+  'it("adds", () => { expect(add(1, 2)).toBe(3); expect(add(-1, -2)).toBe(-3); });',
+].join("\n")}\n`;
+
 describe.skipIf(insideStryker)("RW16 a slice that holds mutants and no related tests", () => {
   it(
-    "stays red, naming the count, never retries, writes no partial, and the join says the shard is missing",
+    "keeps true NoCoverage parity between unsharded and two shards plus the join through the sentinel retry",
     () => {
-      const dir = tree({ "src/mutants.ts": mutants(10), "src/still.test.ts": STILL });
+      const dir = tree({
+        "src/tested.ts": TESTED_SOURCE,
+        "src/tested.test.ts": TESTED_TEST,
+        "src/untested.ts": mutants(3),
+      });
       const unsharded = runGate(dir, []);
       expect(unsharded.status, unsharded.said).toBe(1);
       expect(field(mutationOf(dir), "verdict")).toBe("fail");
+      const unshardedMetrics = mutationMetricsOf(dir);
+      const unshardedKeys = survivorKeysOf(dir, "src/untested.ts");
+      expect(unshardedKeys.length).toBeGreaterThan(0);
+      expect(rulesOf(dir)).not.toContain("survived");
       expect(rulesOf(dir)).not.toContain("dry-run-retry");
-      expect(failuresOf(dir).join("\n")).toMatch(/no related tests for \d+ mutants/u);
+      expect(field(unshardedMetrics, "no_coverage")).toBe(unshardedKeys.length);
+      expect(field(unshardedMetrics, "survived")).toBe(0);
 
       const joins: Joins = { mutation: join(dir, "join"), tests: join(dir, "join-tests") };
-      const first = runGate(dir, ["--shard", "1/4"]);
-      expect(first.status, first.said).toBe(1);
-      expect(rulesOf(dir)).not.toContain("dry-run-retry");
-      expect(existsSync(partialOf(dir))).toBe(false);
-      collectTests(dir, joins, 1);
-
-      for (const index of [2, 3, 4]) {
-        const shard = runGate(dir, ["--shard", `${String(index)}/4`]);
+      const partials: unknown[] = [];
+      for (const index of [1, 2]) {
+        const shard = runGate(dir, ["--shard", `${String(index)}/2`]);
         expect(shard.status, shard.said).toBe(0);
+        const partial = readJson(partialOf(dir));
+        partials.push(partial);
         collect(dir, joins, index);
       }
+      const retried = partials.filter((one) => field(one, "dryRunRetry") === "sentinel");
+      expect(retried).toHaveLength(1);
+      expect(field(retried[0], "shardEntries")).toEqual(["src/untested.ts"]);
+      expect(field(retried[0], "counts")).toMatchObject({
+        killed: 0,
+        survived: 0,
+        no_coverage: unshardedKeys.length,
+      });
+      const untestedPartial = partials.find(
+        (one) => field(one, "shard") === field(retried[0], "shard"),
+      );
+      expect(partialSurvivorKeysOf(untestedPartial, "src/untested.ts")).toEqual(unshardedKeys);
+      const testedPartial = partials.find(
+        (one) => field(one, "shard") !== field(retried[0], "shard"),
+      );
+      expect(field(testedPartial, "dryRunRetry")).toBeUndefined();
+      expect(field(testedPartial, "survivors")).toEqual([]);
+
       const joined = runGate(dir, ["--join", joins.mutation, "--join-tests", joins.tests]);
       expect(joined.status, joined.said).toBe(1);
-      expect(failuresOf(dir).join("\n")).toContain("missing shard 1/4");
+      expect(joined.status, joined.said).toBe(1);
+      expect(field(mutationOf(dir), "verdict")).toBe("fail");
+      expect(mutationMetricsOf(dir)).toEqual(unshardedMetrics);
+      expect(survivorKeysOf(dir, "src/untested.ts")).toEqual(unshardedKeys);
+      expect(rulesOf(dir)).not.toContain("survived");
+      expect(rulesOf(dir)).toContain("dry-run-retry");
+      expect(field(mutationOf(dir), "metrics")).toMatchObject({
+        mutation: { no_coverage: unshardedKeys.length, survived: 0 },
+      });
+      expect(retryOf(dir)).toContain("one-test sentinel config");
+      const retries = findingsOf(dir).filter((one) => field(one, "rule") === "dry-run-retry");
+      expect(retries).toHaveLength(1);
     },
     REAL_TOOL_TIMEOUT * 8,
   );

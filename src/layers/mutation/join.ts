@@ -117,7 +117,8 @@ const isTime = (value: unknown): boolean =>
 
 const noTimeOrOne = (value: unknown): boolean => value === undefined || isTime(value);
 
-const noRetryOrOne = (value: unknown): boolean => value === undefined || value === "related-false";
+const noRetryOrOne = (value: unknown): boolean =>
+  value === undefined || value === "related-false" || value === "sentinel";
 
 function validShardPair(shard: unknown, shards: unknown): boolean {
   return isPosInt(shard) && isPosInt(shards) && shard <= shards;
@@ -376,6 +377,15 @@ function unionUnknown(partials: readonly PartialMutation[]): string[] {
   return [...new Set(partials.flatMap((item) => item.unknown))];
 }
 
+/** A shard whose dry run ran again, labelled with its retry kind; the zero-mutant retry keeps its old label. */
+function retriedOf(item: PartialMutation): readonly string[] {
+  if (item.dryRunRetry === undefined) {
+    return [];
+  }
+  const pair = `${String(item.shard)}/${String(item.shards)}`;
+  return [item.dryRunRetry === "sentinel" ? `${pair}:sentinel` : pair];
+}
+
 function aggregate(partials: readonly PartialMutation[]): JoinedMutation {
   const sorted = [...partials].sort((a, b) => a.shard - b.shard);
   const counts = sumCounts(sorted);
@@ -407,9 +417,7 @@ function aggregate(partials: readonly PartialMutation[]): JoinedMutation {
     shardStarved,
     starvedReason: shardStarved ? `shard ${starvedNames} timed out too many mutants (starved)` : "",
     times,
-    retried: sorted
-      .filter((item) => item.dryRunRetry !== undefined)
-      .map((item) => `${String(item.shard)}/${String(item.shards)}`),
+    retried: sorted.flatMap(retriedOf),
   };
 }
 

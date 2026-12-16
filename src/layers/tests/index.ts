@@ -59,9 +59,10 @@ function kitConfig(
   vite: string,
   setupPath: string,
   onFailurePath: string,
+  cachePath: string,
 ): string {
   if (project === undefined) {
-    return "export default {};\n";
+    return `export default { test: { fsModuleCachePath: ${JSON.stringify(cachePath)} } };\n`;
   }
   return [
     'import { writeFileSync } from "node:fs";',
@@ -70,6 +71,7 @@ function kitConfig(
     `const project = ${JSON.stringify(project)};`,
     `const setupPath = ${JSON.stringify(setupPath)};`,
     `const onFailurePath = ${JSON.stringify(onFailurePath)};`,
+    `const cachePath = ${JSON.stringify(cachePath)};`,
     "export default async function config(env) {",
     // A dynamic import by variable, so Vite's config loader does not bundle Vite into the kit config.
     "  const { loadConfigFromFile } = await import(/* @vite-ignore */ viteUrl);",
@@ -84,7 +86,7 @@ function kitConfig(
     "  const listed = [].concat(otherTest.setupFiles ?? []).map((entry) =>",
     '    relative(process.cwd(), resolve(root, String(entry))).split(sep).join("/"));',
     "  writeFileSync(setupPath, JSON.stringify(listed));",
-    "  return { ...rest, test: { ...otherTest, coverage: otherCoverage } };",
+    "  return { ...rest, test: { ...otherTest, coverage: otherCoverage, fsModuleCachePath: cachePath } };",
     "}",
     "",
   ].join("\n");
@@ -105,9 +107,13 @@ export function writeKitConfig(cwd: string, directory: string): string {
   const configPath = join(directory, "vitest.config.mjs");
   const setupPath = join(directory, "setup-files.json");
   const onFailurePath = join(directory, REPORT_ON_FAILURE);
+  const cachePath = join(directory, "module-cache");
   writeFileSync(setupPath, "[]");
   writeFileSync(onFailurePath, "false");
-  writeFileSync(configPath, kitConfig(projectConfig(cwd), viteUrl(cwd), setupPath, onFailurePath));
+  writeFileSync(
+    configPath,
+    kitConfig(projectConfig(cwd), viteUrl(cwd), setupPath, onFailurePath, cachePath),
+  );
   return configPath;
 }
 

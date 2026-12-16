@@ -6,8 +6,10 @@ import { loadTypeScript } from "../../complexity/index.ts";
 import { cfg } from "../../gate/testkit.ts";
 import type { Exec, ExecOptions, ExecResult, LayerContext, LayerResult } from "../../gate/types.ts";
 import { budgetLeft, mutationLayer, readReport } from "./index.ts";
+import { writeSentinel } from "./sentinel.ts";
 import { writePartial } from "./partial.ts";
-import { readPartial, type ShardMeta } from "./partial.ts";
+import { readPartial, zeroCounts, type ShardMeta } from "./partial.ts";
+import { hashEntries, shardOf } from "./shard.ts";
 import { VACUOUS } from "./failed.ts";
 
 /**
@@ -27,6 +29,28 @@ const BUDGET = 30 * 60 * 1000;
 const OK: ExecResult = { code: 0, stdout: "", stderr: "" };
 const NO_TESTS_TEXT =
   "No tests were executed. Stryker will exit prematurely. Please check your configuration.";
+const SENTINEL_CONFIG = ".web-tops/out/mutation/sentinel/vitest.sentinel.config.mjs";
+
+/** A Stryker report with one NoCoverage mutant of the project's one-line `price` constant. */
+function noCoverageReport(): string {
+  return JSON.stringify({
+    files: {
+      "src/price.ts": {
+        mutants: [
+          {
+            mutatorName: "ArithmeticOperator",
+            replacement: "2",
+            status: "NoCoverage",
+            location: {
+              start: { line: 1, column: 22 },
+              end: { line: 1, column: 23 },
+            },
+          },
+        ],
+      },
+    },
+  });
+}
 
 function put(dir: string, file: string, text: string): void {
   mkdirSync(dirname(join(dir, file)), { recursive: true });
@@ -218,6 +242,16 @@ function expectConfigs(configs: readonly unknown[]): void {
   expect(relatedOf(configs[1])).toBe(false);
 }
 
+function expectSentinelFinding(result: LayerResult): void {
+  const retry = result.findings.find((item) => item.rule === "dry-run-retry");
+  expect(retry).toMatchObject({ tool: "stryker", verdict: "pass" });
+  expect(retry?.message).toBe(
+    "no test is related to the 1 entries and they hold 5 mutants: " +
+      "Stryker's dry run ran once more with a one-test sentinel config " +
+      "(.web-tops/out/mutation/sentinel/vitest.sentinel.config.mjs)",
+  );
+}
+
 /** Both runs are in the time, and the partial says the dry run was run again. */
 function expectSpent(result: LayerResult, dir: string): void {
   expect(result.times).toMatchObject({ budget_ms: BUDGET });
@@ -250,18 +284,147 @@ describe("RW16 a slice whose files no test is related to", () => {
     expectSpent(result, dir);
   });
 
-  it("stays red for a slice that holds mutants and no related tests, naming the count and never retrying", async () => {
+  it("runs its dry run once more with the one-test sentinel when it holds mutants, and keeps NoCoverage", async () => {
     const dir = project();
     const run = stagedExec(
       ["src/price.ts"],
-      [{ result: dryRunFailure(5) }, { report: '{"files":{}}', result: OK }],
+      [
+        { result: dryRunFailure(5), pauseMs: 10 },
+        { report: noCoverageReport(), result: OK, pauseMs: 15 },
+      ],
     );
     const result = await mutationLayer.run(contextFor(dir, run.exec, SHARD_ONE));
+    expect(result.verdict).toBe("pass");
+    expect(result.metrics?.mutation).toMatchObject({ killed: 0, survived: 0, no_coverage: 1 });
+    expect(result.findings.some((item) => item.rule === "no-coverage")).toBe(true);
+    expect(result.findings.some((item) => item.rule === "survived")).toBe(false);
+    expectSentinelFinding(result);
+    const calls = strykerCalls(run);
+    expect(calls).toHaveLength(2);
+    expectTimeouts(calls);
+    expect(run.configs).toHaveLength(2);
+    expect(hasAllowEmpty(run.configs[0])).toBe(false);
+    expect(hasAllowEmpty(run.configs[1])).toBe(false);
+    expect(relatedOf(run.configs[0])).toBeUndefined();
+    expect(relatedOf(run.configs[1])).toBe(false);
+    expect(Reflect.get(Object(vitestOf(run.configs[1])), "configFile")).toBe(SENTINEL_CONFIG);
+    const sentinelDir = join(dir, ".web-tops", "out", "mutation", "sentinel");
+    const testText = readFileSync(join(sentinelDir, "sentinel.mjs"), "utf8");
+    expect(testText).toContain("expect(1).toBe(1)");
+    expect(testText).not.toContain("price");
+    const setup = readFileSync(join(sentinelDir, "sentinel-setup.mjs"), "utf8");
+    expect(setup).toContain("globalThis.__stryker__ ??= {};");
+    expect(setup).toContain(
+      "globalThis.__stryker__.mutantCoverage ??= { static: {}, perTest: {} };",
+    );
+    const configText = readFileSync(join(sentinelDir, "vitest.sentinel.config.mjs"), "utf8");
+    expect(configText).toContain(JSON.stringify(".web-tops/out/mutation/sentinel/sentinel.mjs"));
+    expect(configText).toContain(
+      JSON.stringify(".web-tops/out/mutation/sentinel/sentinel-setup.mjs"),
+    );
+    expect(configText).toContain('environment: "node"');
+    expect(configText).toContain(JSON.stringify(join(sentinelDir, "module-cache")));
+    expect(configText).not.toContain("import");
+    expect(result.times).toMatchObject({ budget_ms: BUDGET });
+    expect(result.times?.stryker_ms ?? 0).toBeGreaterThanOrEqual(20);
+    expect(readJson(partialPath(dir))).toMatchObject({
+      dryRunRetry: "sentinel",
+      vacuous: false,
+      time: result.times,
+      counts: { killed: 0, survived: 0, no_coverage: 1 },
+    });
+  });
+
+  it("writes the exact sentinel files, creating every missing directory", () => {
+    const dir = project();
+    const outDir = join(dir, "nested", "out");
+    const config = writeSentinel(dir, outDir);
+    expect(config).toBe("nested/out/mutation/sentinel/vitest.sentinel.config.mjs");
+    const sentinelDir = join(outDir, "mutation", "sentinel");
+    expect(readFileSync(join(sentinelDir, "sentinel.mjs"), "utf8")).toBe(
+      [
+        'import { expect, it } from "vitest";',
+        'it("sentinel", () => { expect(1).toBe(1); });',
+        "",
+      ].join("\n"),
+    );
+    expect(readFileSync(join(sentinelDir, "sentinel-setup.mjs"), "utf8")).toBe(
+      [
+        "globalThis.__stryker__ ??= {};",
+        "globalThis.__stryker__.mutantCoverage ??= { static: {}, perTest: {} };",
+        "",
+      ].join("\n"),
+    );
+    expect(readFileSync(join(sentinelDir, "vitest.sentinel.config.mjs"), "utf8")).toBe(
+      [
+        "export default {",
+        "  test: {",
+        '    include: ["nested/out/mutation/sentinel/sentinel.mjs"],',
+        '    setupFiles: ["nested/out/mutation/sentinel/sentinel-setup.mjs"],',
+        '    environment: "node",',
+        '    forceRerunTriggers: ["**/*"],',
+        `    fsModuleCachePath: ${JSON.stringify(join(sentinelDir, "module-cache"))},`,
+        "  },",
+        "};",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("accepts a sentinel retry in a shard join and names it in the join findings", async () => {
+    const dir = project();
+    const entries = ["src/price.ts:1-1", "src/other.ts:1-1"];
+    const joinDir = join(dir, ".web-tops", "out", "shards");
+    mkdirSync(joinDir, { recursive: true });
+    const base = {
+      version: 1,
+      shards: 2,
+      base: "abc1234",
+      entriesHash: hashEntries(entries),
+      entriesCount: entries.length,
+      counts: { ...zeroCounts(), killed: 1 },
+      survivors: [],
+      excluded: 0,
+      unknown: [],
+      timedOut: false,
+      starved: false,
+      vacuous: false,
+      time: { stryker_ms: 1, budget_ms: 10 },
+    };
+    writeFileSync(
+      join(joinDir, "1.json"),
+      JSON.stringify({
+        ...base,
+        shard: 1,
+        shardEntries: shardOf(entries, 1, 2),
+        dryRunRetry: "sentinel",
+      }),
+    );
+    writeFileSync(
+      join(joinDir, "2.json"),
+      JSON.stringify({ ...base, shard: 2, shardEntries: shardOf(entries, 2, 2) }),
+    );
+    const result = await mutationLayer.run(contextFor(dir, stagedExec([], []).exec, { joinDir }));
+    expect(result.verdict).toBe("pass");
+    const retry = result.findings.find((item) => item.rule === "dry-run-retry");
+    expect(retry).toMatchObject({ tool: "stryker", verdict: "pass" });
+    expect(retry?.message).toContain("shard 1/2");
+    expect(retry?.message).toContain("one-test sentinel config");
+  });
+
+  it("judges the sentinel report unsharded and fails on a NoCoverage mutant", async () => {
+    const dir = project();
+    const run = stagedExec(
+      ["src/price.ts"],
+      [{ result: dryRunFailure(5) }, { report: noCoverageReport(), result: OK }],
+    );
+    const result = await mutationLayer.run(contextFor(dir, run.exec));
     expect(result.verdict).toBe("fail");
-    expect(result.findings.some((item) => item.rule === "dry-run-retry")).toBe(false);
-    expect(result.findings[0]?.message).toContain("no related tests for 5 mutants; ");
-    expect(strykerCalls(run)).toHaveLength(1);
-    expect(() => readFileSync(partialPath(dir))).toThrow();
+    expect(result.metrics?.mutation).toMatchObject({ killed: 0, survived: 0, no_coverage: 1 });
+    expect(result.findings.some((item) => item.rule === "no-coverage")).toBe(true);
+    expect(result.findings.some((item) => item.rule === "survived")).toBe(false);
+    expectSentinelFinding(result);
+    expect(strykerCalls(run)).toHaveLength(2);
   });
 
   it("stays red, and never retries, for another ConfigError or a failure that is not the dry run's", async () => {
@@ -287,46 +450,56 @@ describe("RW16 a slice whose files no test is related to", () => {
   });
 
   it("never retries when the instrumenter's line is missing, malformed, or repeated", async () => {
-    const exact = dryRunFailure(0);
-    const cases = [
-      exact.stdout.replace(/Instrumented 1 source file\(s\) with 0 mutant\(s\)/u, ""),
-      exact.stdout.replace("Instrumented 1 source file(s) with 0 mutant(s)", "Instrumented nope"),
-      `${exact.stdout}\n00:16:04 (91000) INFO Instrumenter Instrumented 1 source file(s) with 0 mutant(s)`,
-    ];
-    for (const stdout of cases) {
-      const dir = project();
-      const run = stagedExec(
-        ["src/price.ts"],
-        [{ result: { ...exact, stdout } }, { report: '{"files":{}}', result: OK }],
-      );
-      const judged = await mutationLayer.run(contextFor(dir, run.exec, SHARD_ONE));
-      expect(judged.verdict).toBe("fail");
-      expect(judged.findings.some((item) => item.rule === "dry-run-retry")).toBe(false);
-      expect(strykerCalls(run)).toHaveLength(1);
+    for (const mutants of [0, 5]) {
+      const exact = dryRunFailure(mutants);
+      const cases = [
+        exact.stdout
+          .split("\n")
+          .filter((line) => !line.includes("INFO Instrumenter"))
+          .join("\n"),
+        exact.stdout.replace(
+          /Instrumented 1 source file\(s\) with \d+ mutant\(s\)/u,
+          "Instrumented nope",
+        ),
+        `${exact.stdout}\n00:16:04 (91000) INFO Instrumenter Instrumented 1 source file(s) with ${String(mutants)} mutant(s)`,
+      ];
+      for (const stdout of cases) {
+        const dir = project();
+        const run = stagedExec(
+          ["src/price.ts"],
+          [{ result: { ...exact, stdout } }, { report: '{"files":{}}', result: OK }],
+        );
+        const judged = await mutationLayer.run(contextFor(dir, run.exec, SHARD_ONE));
+        expect(judged.verdict).toBe("fail");
+        expect(judged.findings.some((item) => item.rule === "dry-run-retry")).toBe(false);
+        expect(strykerCalls(run)).toHaveLength(1);
+      }
     }
   });
 
   it("stays red when the retry itself fails, and still says it retried", async () => {
-    const dir = project();
-    const run = stagedExec(
-      ["src/price.ts"],
-      [
-        { result: dryRunFailure(0) },
-        {
-          result: {
-            code: 1,
-            stdout: "00:00:02 (1) INFO DryRunExecutor Initial test run failed\n",
-            stderr: "dry run failed: nozzle\n",
+    for (const mutants of [0, 5]) {
+      const dir = project();
+      const run = stagedExec(
+        ["src/price.ts"],
+        [
+          { result: dryRunFailure(mutants) },
+          {
+            result: {
+              code: 1,
+              stdout: "00:00:02 (1) INFO DryRunExecutor Initial test run failed\n",
+              stderr: "dry run failed: nozzle\n",
+            },
           },
-        },
-      ],
-    );
-    const result = await mutationLayer.run(contextFor(dir, run.exec, SHARD_ONE));
-    expect(result.verdict).toBe("fail");
-    expect(result.findings.some((item) => item.rule === "dry-run-retry")).toBe(true);
-    expect(result.findings.some((item) => item.rule === "stryker-failed")).toBe(true);
-    expect(strykerCalls(run)).toHaveLength(2);
-    expect(() => readFileSync(partialPath(dir))).toThrow();
+        ],
+      );
+      const result = await mutationLayer.run(contextFor(dir, run.exec, SHARD_ONE));
+      expect(result.verdict).toBe("fail");
+      expect(result.findings.some((item) => item.rule === "dry-run-retry")).toBe(true);
+      expect(result.findings.some((item) => item.rule === "stryker-failed")).toBe(true);
+      expect(strykerCalls(run)).toHaveLength(2);
+      expect(() => readFileSync(partialPath(dir))).toThrow();
+    }
   });
 
   it("is not-evaluated, with a timed-out partial, when the first run is cut at the budget", async () => {
@@ -387,7 +560,10 @@ describe("RW16 what the layer writes and asks around the run", () => {
 
   it("asks the diff for its entries when the scope is a diff, which are kept whole", async () => {
     const dir = project();
-    const run = stagedExec(["src/price.ts"], [{ result: dryRunFailure(5) }]);
+    const run = stagedExec(
+      ["src/price.ts"],
+      [{ result: dryRunFailure(5) }, { report: noCoverageReport(), result: OK }],
+    );
     const result = await mutationLayer.run(
       contextFor(dir, run.exec, {
         ...SHARD_ONE,
@@ -406,8 +582,8 @@ describe("RW16 what the layer writes and asks around the run", () => {
           }),
       }),
     );
-    expect(result.verdict).toBe("fail");
-    expect(strykerCalls(run)).toHaveLength(1);
+    expect(result.verdict).toBe("pass");
+    expect(strykerCalls(run)).toHaveLength(2);
   });
 
   it("refuses to start without the wrapper the tests layer hands over", async () => {
