@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -10,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import { afterEach, describe, expect, it } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
@@ -281,7 +283,8 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
       "bun install --frozen-lockfile",
       "bun install --frozen-lockfile",
       "bun install --frozen-lockfile",
-      "bunx playwright install --with-deps chromium",
+      "bash .github/playwright-deps.sh",
+      "bunx playwright install chromium",
       "bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/6",
     ]);
     const gateCommands = stepsOf("gate")
@@ -485,7 +488,7 @@ describe("the joins fail closed, and a failed shard keeps its timings", () => {
     "      - run: bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/6\n";
   const MACOS_GATE =
     "      - run: bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/2 --only tests\n";
-  const BROWSER_STEP = "      - run: bunx playwright install --with-deps chromium\n";
+  const BROWSER_STEP = "      - run: bunx playwright install chromium\n";
   const UBUNTU_IF = "    if: ${{ always() }}\n    runs-on: ubuntu-latest\n";
   const MACOS_IF = "    needs: [gate-shard, gate-macos-shard]\n    if: ${{ always() }}\n";
   const UBUNTU_CHECK = '      - run: test "${{ needs.gate-shard.result }}" = success\n';
@@ -542,9 +545,21 @@ describe("the joins fail closed, and a failed shard keeps its timings", () => {
       ["gate-macos: the one if: is the job's always()"],
     ],
     [
+      "the cache step gains an if:",
+      "      - uses: actions/cache@",
+      "      - if: ${{ !cancelled() }}\n        uses: actions/cache@",
+      ["gate-shard: the one if: is the timing upload's"],
+    ],
+    [
+      "the apt step gains an if:",
+      "      - run: bash .github/playwright-deps.sh\n",
+      "      - if: ${{ !cancelled() }}\n        run: bash .github/playwright-deps.sh\n",
+      ["gate-shard: the one if: is the timing upload's"],
+    ],
+    [
       "a second shard step gains an if:",
       BROWSER_STEP,
-      "      - if: ${{ !cancelled() }}\n        run: bunx playwright install --with-deps chromium\n",
+      "      - if: ${{ !cancelled() }}\n        run: bunx playwright install chromium\n",
       ["gate-shard: the one if: is the timing upload's"],
     ],
     [
@@ -911,4 +926,380 @@ describe("G7: .dependency-cruiser.cjs", () => {
     expect(out).toContain("not-to-dev-dependency");
     expect(status).not.toBe(0);
   }, 30_000);
+});
+
+const PLAYWRIGHT_PACKAGES = [
+  "xvfb",
+  "fonts-noto-color-emoji",
+  "fonts-unifont",
+  "libfontconfig1",
+  "libfreetype6",
+  "xfonts-cyrillic",
+  "xfonts-scalable",
+  "fonts-liberation",
+  "fonts-ipafont-gothic",
+  "fonts-wqy-zenhei",
+  "fonts-tlwg-loma-otf",
+  "fonts-freefont-ttf",
+  "libasound2t64",
+  "libatk-bridge2.0-0t64",
+  "libatk1.0-0t64",
+  "libatspi2.0-0t64",
+  "libcairo2",
+  "libcups2t64",
+  "libdbus-1-3",
+  "libdrm2",
+  "libgbm1",
+  "libglib2.0-0t64",
+  "libnspr4",
+  "libnss3",
+  "libpango-1.0-0",
+  "libx11-6",
+  "libxcb1",
+  "libxcomposite1",
+  "libxdamage1",
+  "libxext6",
+  "libxfixes3",
+  "libxkbcommon0",
+  "libxrandr2",
+];
+const CACHE_ACTION = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9";
+const CACHE_WITH = {
+  path: "~/.cache/playwright-apt",
+  key: "${{ runner.os }}-playwright-deps-${{ hashFiles('.github/playwright-deps.txt', '.github/playwright-deps.sh') }}",
+  "restore-keys": "${{ runner.os }}-playwright-deps-\n",
+};
+const CACHE_STEP_PINNED = { uses: CACHE_ACTION, with: CACHE_WITH };
+const APT_STEP_OBJ = { run: "bash .github/playwright-deps.sh" };
+const BROWSER_STEP_OBJ = { run: "bunx playwright install chromium" };
+const APT_FAULT =
+  "gate-shard: the Ubuntu cache, apt script, and plain Chromium install are pinned and ordered; macOS and joins carry none";
+const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
+const stepRun = (step: unknown): string => textOf(get(step, "run"));
+const stepUses = (step: unknown): string => textOf(get(step, "uses"));
+const stepsOfJob = (flow: unknown, name: string): unknown[] => stepsIn(at(flow, ["jobs", name]));
+const cacheSteps = (steps: readonly unknown[]): unknown[] =>
+  steps.filter((step) => stepUses(step).startsWith("actions/cache@"));
+const aptSteps = (steps: readonly unknown[]): unknown[] =>
+  steps.filter((step) => stepRun(step) === APT_STEP_OBJ.run);
+const browserSteps = (steps: readonly unknown[]): unknown[] =>
+  steps.filter((step) => stepRun(step).includes("playwright install"));
+const firstAt = (steps: readonly unknown[], predicate: (step: unknown) => boolean): number =>
+  steps.findIndex(predicate);
+const shardOrderOk = (steps: readonly unknown[]): boolean => {
+  const points = [
+    firstAt(steps, (step) => stepUses(step).startsWith("actions/cache@")),
+    firstAt(steps, (step) => stepRun(step) === APT_STEP_OBJ.run),
+    firstAt(steps, (step) => stepRun(step).includes("playwright install")),
+    firstAt(steps, (step) => stepRun(step).includes("main.ts gate")),
+  ];
+  return points.every(
+    (value, index) => value >= 0 && (index === 0 || (points[index - 1] ?? 0) < value),
+  );
+};
+const shardShapeOk = (steps: readonly unknown[]): boolean =>
+  isDeepStrictEqual(cacheSteps(steps), [CACHE_STEP_PINNED]) &&
+  isDeepStrictEqual(aptSteps(steps), [APT_STEP_OBJ]) &&
+  isDeepStrictEqual(browserSteps(steps), [BROWSER_STEP_OBJ]);
+const macOk = (flow: unknown): boolean => {
+  const steps = stepsOfJob(flow, "gate-macos-shard");
+  const noApt = cacheSteps(steps).length === 0 && aptSteps(steps).length === 0;
+  return noApt && isDeepStrictEqual(browserSteps(steps), [BROWSER_STEP_OBJ]);
+};
+const joinsOk = (flow: unknown): boolean =>
+  ["gate", "gate-macos"].every((name) => {
+    const steps = stepsOfJob(flow, name);
+    return (
+      cacheSteps(steps).length === 0 &&
+      aptSteps(steps).length === 0 &&
+      browserSteps(steps).length === 0
+    );
+  });
+const withDepsUsed = (flow: unknown): boolean =>
+  ["gate-shard", "gate-macos-shard", "gate", "gate-macos"]
+    .flatMap((name) => stepsOfJob(flow, name))
+    .some((step) => stepRun(step).includes("--with-deps"));
+const platformOk = (flow: unknown): boolean => macOk(flow) && joinsOk(flow);
+const aptAllOk = (flow: unknown): boolean => {
+  const shard = stepsOfJob(flow, "gate-shard");
+  return shardShapeOk(shard) && shardOrderOk(shard) && platformOk(flow) && !withDepsUsed(flow);
+};
+const aptFaults = (flow: unknown): string[] => (aptAllOk(flow) ? [] : [APT_FAULT]);
+
+describe("P5b: the Playwright apt cache, script and guard hold", () => {
+  const flow = (): unknown => yamlOf(".github/workflows/web-tops.yml");
+  const text = (): string => readFileSync(join(root, ".github/workflows/web-tops.yml"), "utf8");
+  const CACHE_BLOCK =
+    "      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n" +
+    "        with:\n" +
+    "          path: ~/.cache/playwright-apt\n" +
+    "          key: ${{ runner.os }}-playwright-deps-${{ hashFiles('.github/playwright-deps.txt', '.github/playwright-deps.sh') }}\n" +
+    "          restore-keys: |\n" +
+    "            ${{ runner.os }}-playwright-deps-\n";
+  const APT_LINE = "      - run: bash .github/playwright-deps.sh\n";
+  const BROWSER_LINE = "      - run: bunx playwright install chromium\n";
+  const MACOS_GATE =
+    "      - run: bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/2 --only tests\n";
+  const EXPECTED = [APT_FAULT];
+
+  it("holds in the workflow as it is", () => {
+    expect(aptFaults(flow())).toEqual([]);
+  });
+
+  it("pins the cache step exactly on gate-shard and nowhere else", () => {
+    expect(cacheSteps(stepsOfJob(flow(), "gate-shard"))).toEqual([CACHE_STEP_PINNED]);
+    expect(aptSteps(stepsOfJob(flow(), "gate-shard"))).toEqual([APT_STEP_OBJ]);
+    expect(text()).not.toContain("--with-deps");
+  });
+
+  it.each([
+    ["the cache step is missing", CACHE_BLOCK, "", EXPECTED],
+    ["the apt step is missing", APT_LINE, "", EXPECTED],
+    [
+      "cache and apt move after the browser install",
+      CACHE_BLOCK + APT_LINE + BROWSER_LINE,
+      BROWSER_LINE + CACHE_BLOCK + APT_LINE,
+      EXPECTED,
+    ],
+    [
+      "the cache action is unpinned",
+      "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "actions/cache@v6",
+      EXPECTED,
+    ],
+    [
+      "the cache action pin is wrong",
+      "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "actions/cache@0000000000000000000000000000000000000000",
+      EXPECTED,
+    ],
+    ["the cache path changes", "path: ~/.cache/playwright-apt\n", "path: ~/other-apt\n", EXPECTED],
+    [
+      "the cache key changes",
+      "hashFiles('.github/playwright-deps.txt', '.github/playwright-deps.sh')",
+      "hashFiles('.github/playwright-deps.txt')",
+      EXPECTED,
+    ],
+    [
+      "the restore key changes",
+      "            ${{ runner.os }}-playwright-deps-\n",
+      "            ${{ runner.os }}-other-\n",
+      EXPECTED,
+    ],
+    [
+      "--with-deps is reintroduced",
+      APT_LINE + BROWSER_LINE,
+      APT_LINE + "      - run: bunx playwright install --with-deps chromium\n",
+      EXPECTED,
+    ],
+    [
+      "the cache step is injected into gate-macos-shard",
+      MACOS_GATE,
+      CACHE_BLOCK + MACOS_GATE,
+      EXPECTED,
+    ],
+    [
+      "the apt step is injected into gate-macos-shard",
+      BROWSER_LINE + MACOS_GATE,
+      BROWSER_LINE + APT_LINE + MACOS_GATE,
+      EXPECTED,
+    ],
+  ])("goes red when %s", (_name, from, to, faults) => {
+    expect(text().split(from)).toHaveLength(2);
+    expect(aptFaults(workflowOf(text().replace(from, () => to)))).toEqual(faults);
+  });
+});
+
+describe("P5b: the checked-in apt script and package list", () => {
+  const scriptPath = join(root, ".github/playwright-deps.sh");
+  const listPath = join(root, ".github/playwright-deps.txt");
+  const scriptText = readFileSync(scriptPath, "utf8");
+  const listText = readFileSync(listPath, "utf8");
+
+  it("checks the script and package list that are checked in", () => {
+    expect(existsSync(scriptPath)).toBe(true);
+    expect(existsSync(listPath)).toBe(true);
+    expect(scriptText).toContain("playwright-deps.txt");
+  });
+
+  it("lists the exact Playwright 1.65.1 tools and chromium packages, no ranges, comments or duplicates", () => {
+    const lines = listText.trimEnd().split("\n");
+    expect(lines).toEqual(PLAYWRIGHT_PACKAGES);
+    expect(new Set(lines).size).toBe(lines.length);
+    for (const line of lines) expect(line).toMatch(/^[a-z0-9][a-z0-9+.-]*$/);
+    expect(listText.endsWith("\n")).toBe(true);
+  });
+
+  it("passes bash -n", () => {
+    const result = spawnSync("bash", ["-n", scriptPath], { encoding: "utf8" });
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
+  it("uses Ubuntu-only sources, the no-download fast path, bounded apt options and a cleanup trap", () => {
+    for (const piece of [
+      "set -euo pipefail",
+      'if [ "$(uname -s)" = "Darwin" ]; then',
+      "ubuntu:24.04)",
+      "ubuntu:26.04)",
+      "--no-download",
+      '-o "Dir::Etc::sourcelist=$source_list"',
+      '-o "Dir::Etc::sourceparts=-"',
+      '-o "Acquire::Retries=3"',
+      '-o "APT::Get::List-Cleanup=0"',
+      '-o "APT::Keep-Downloaded-Packages=true"',
+      '-o "Binary::apt::APT::Keep-Downloaded-Packages=true"',
+      'mkdir -p "$HOME/.cache/playwright-apt/archives/partial" "$HOME/.cache/playwright-apt/lists/partial"',
+      "trap cleanup EXIT",
+      'sudo chown -R "$(id -u):$(id -g)" "$HOME/.cache/playwright-apt"',
+    ]) {
+      expect(scriptText, piece).toContain(piece);
+    }
+    expect(scriptText.indexOf("--no-download")).toBeLessThan(
+      scriptText.indexOf('apt-get "${apt_opts[@]}" update'),
+    );
+    expect(scriptText).not.toMatch(
+      /GITHUB_ENV|GITHUB_PATH|BASH_ENV|ACTIONS_ALLOW_UNSECURE_COMMANDS/,
+    );
+    expect(scriptText).not.toMatch(/\bexport PATH=/);
+  });
+});
+
+describe("P5b: the apt script's guards and fast path run without root installs", () => {
+  const made: string[] = [];
+  afterEach(() => {
+    for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+  const scriptText = readFileSync(join(root, ".github/playwright-deps.sh"), "utf8");
+  const listText = readFileSync(join(root, ".github/playwright-deps.txt"), "utf8");
+
+  interface Probe {
+    readonly uname: string;
+    readonly osRelease?: string;
+    readonly fastFails?: boolean;
+  }
+
+  const osReleaseText = (options: Probe): string => options.osRelease ?? "";
+  const fastFailsScript = (fastFails: boolean): string =>
+    fastFails ? 'if [[ "$*" == *--no-download* ]]; then exit 1; fi\n' : "";
+  const envPath = (): string => process.env["PATH"] ?? "/usr/bin:/bin";
+  const readLog = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
+
+  function probe(options: Probe): { status: number | null; out: string; log: string; dir: string } {
+    const dir = mkdtempSync(join(tmpdir(), "wt-apt-probe-"));
+    made.push(dir);
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
+    const osRelease = join(dir, "os-release");
+    writeFileSync(osRelease, osReleaseText(options));
+    const script = join(dir, "playwright-deps.sh");
+    writeFileSync(
+      script,
+      scriptText.replace('os_release="/etc/os-release"', `os_release="${osRelease}"`),
+    );
+    writeFileSync(join(dir, "playwright-deps.txt"), listText);
+    const uname = join(bin, "uname");
+    writeFileSync(uname, `#!/usr/bin/env bash\nprintf '%s\\n' '${options.uname}'\n`);
+    chmodSync(uname, 0o755);
+    const log = join(dir, "sudo.log");
+    const sudo = join(bin, "sudo");
+    writeFileSync(
+      sudo,
+      `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\n${fastFailsScript(options.fastFails === true)}exit 0\n`,
+    );
+    chmodSync(sudo, 0o755);
+    const home = join(dir, "home");
+    mkdirSync(home);
+    const result = spawnSync("bash", [script], {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HOME: home,
+        PATH: `${bin}:${envPath()}`,
+      },
+    });
+    return {
+      status: result.status,
+      out: result.stdout + result.stderr,
+      log: readLog(log),
+      dir,
+    };
+  }
+
+  it("skips Darwin cleanly without calling sudo", () => {
+    const result = probe({ uname: "Darwin" });
+    expect(result.status).toBe(0);
+    expect(result.out).toBe("");
+    expect(result.log).toBe("");
+  });
+
+  it("rejects another OS and an unsupported Ubuntu release", () => {
+    const other = probe({ uname: "FreeBSD" });
+    expect(other.status).toBe(1);
+    expect(other.out).toContain("unsupported OS");
+    expect(other.log).toBe("");
+    const unsupported = probe({
+      uname: "Linux",
+      osRelease: "ID=ubuntu\nVERSION_ID=25.10\nVERSION_CODENAME=oracular\n",
+    });
+    expect(unsupported.status).toBe(1);
+    expect(unsupported.out).toContain("unsupported runner");
+    expect(unsupported.log).toBe("");
+    const debian = probe({ uname: "Linux", osRelease: "ID=debian\nVERSION_ID=12\n" });
+    expect(debian.status).toBe(1);
+    expect(debian.log).toBe("");
+  });
+
+  it.each([
+    ["24.04", "noble"],
+    ["26.04", "resolute"],
+  ])("uses the no-download fast path on Ubuntu %s without network", (version, codename) => {
+    const result = probe({
+      uname: "Linux",
+      osRelease: `ID=ubuntu\nVERSION_ID=${version}\nVERSION_CODENAME=${codename}\n`,
+    });
+    expect(result.status).toBe(0);
+    expect(result.log).toContain("--no-download");
+    expect(result.log).toContain("Dir::Etc::sourcelist=");
+    expect(result.log).toContain("Dir::Etc::sourceparts=-");
+    expect(result.log).toContain("Acquire::Retries=3");
+    expect(result.log).toContain("APT::Get::List-Cleanup=0");
+    expect(result.log).toContain("APT::Keep-Downloaded-Packages=true");
+    expect(result.log).toContain("Binary::apt::APT::Keep-Downloaded-Packages=true");
+    expect(result.log).not.toContain(" update");
+    expect(result.log).toContain("partial");
+    expect(result.log).toContain("lock");
+    expect(result.log).toContain("chown -R");
+    const sources = readFileSync(
+      join(result.dir, "home/.cache/playwright-apt/ubuntu.list"),
+      "utf8",
+    );
+    expect(sources).toContain(
+      `archive.ubuntu.com/ubuntu ${codename} main restricted universe multiverse`,
+    );
+    expect(sources).toContain(`archive.ubuntu.com/ubuntu ${codename}-updates`);
+    expect(sources).toContain(`security.ubuntu.com/ubuntu ${codename}-security`);
+  });
+
+  it("falls back to update and install when the cache is cold", () => {
+    const result = probe({
+      uname: "Linux",
+      osRelease: "ID=ubuntu\nVERSION_ID=24.04\nVERSION_CODENAME=noble\n",
+      fastFails: true,
+    });
+    expect(result.status).toBe(0);
+    expect(result.log).toContain("--no-download");
+    expect(result.log).toContain("apt-get -o Dir::Cache::archives");
+    expect(result.log).toContain("update");
+    expect(result.log).toContain("DEBIAN_FRONTEND=noninteractive apt-get");
+    const lines = result.log.trim().split("\n");
+    const update = lines.findIndex((line) => line.endsWith(" update"));
+    const install = lines.findIndex(
+      (line) => line.includes("install --no-install-recommends") && !line.includes("--no-download"),
+    );
+    expect(update).toBeGreaterThan(-1);
+    expect(install).toBeGreaterThan(update);
+    expect(result.log).toContain("chown -R");
+  });
 });

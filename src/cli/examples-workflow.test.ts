@@ -80,20 +80,28 @@ describe("the examples join", () => {
 });
 
 const SHARD_ONE = "matrix.shard == 1";
+const LINUX = "runner.os == 'Linux'";
 const has = (value: unknown, key: string): boolean => keys(value).includes(key);
 const jobOf = (flow: unknown, name: string): unknown => get(get(flow, "jobs"), name);
 const stepsOf = (flow: unknown, name: string): unknown[] => items(get(jobOf(flow, name), "steps"));
+const CACHE_ACTION = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9";
+const APT_RUN = "bash .github/playwright-deps.sh";
+const STEP_IF_FAULT =
+  "examples-shard: step if:s are only a green example's gate on shard 1 and the Linux cache/apt steps";
 
-/** A step may be conditional only as a green example's gate, which runs on the first shard. */
-const allowedIf = (step: unknown): boolean =>
-  !has(step, "if") ||
-  (get(step, "if") === SHARD_ONE && String(get(step, "run")).includes("main.ts gate"));
+const isLinuxAptStep = (step: unknown): boolean =>
+  String(get(step, "uses")).startsWith("actions/cache@") || get(step, "run") === APT_RUN;
+
+/** A step is conditional only as a green example's gate on shard 1, or the Linux cache/apt steps. */
+const allowedIf = (step: unknown): boolean => {
+  if (isLinuxAptStep(step)) return get(step, "if") === LINUX;
+  if (get(step, "if") === undefined) return true;
+  return get(step, "if") === SHARD_ONE && String(get(step, "run")).includes("main.ts gate");
+};
 
 const shardFaults = (flow: unknown): string[] => [
   ...(has(jobOf(flow, "examples-shard"), "if") ? ["examples-shard: the job has no if:"] : []),
-  ...(stepsOf(flow, "examples-shard").every(allowedIf)
-    ? []
-    : ["examples-shard: the one if: on a step is a green example's gate, on shard 1"]),
+  ...(stepsOf(flow, "examples-shard").every(allowedIf) ? [] : [STEP_IF_FAULT]),
 ];
 
 const joinFaults = (flow: unknown): string[] =>
@@ -123,7 +131,7 @@ describe("the examples workflow's conditions let nothing be skipped or forgiven"
   const JOIN_LIMIT = "    timeout-minutes: 5\n";
   const TOLERATED = ["no job or step sets continue-on-error"];
   const JOB_IF = ["examples-shard: the job has no if:"];
-  const STEP_IF = ["examples-shard: the one if: on a step is a green example's gate, on shard 1"];
+  const STEP_IF = [STEP_IF_FAULT];
 
   it("holds in the workflow as it is", () => {
     expect(conditionFaults(workflow())).toEqual([]);
@@ -168,8 +176,32 @@ describe("the examples workflow's conditions let nothing be skipped or forgiven"
     ],
     [
       "an install step becomes conditional",
-      "      - run: bunx playwright install --with-deps chromium\n",
-      "      - if: matrix.shard == 1\n        run: bunx playwright install --with-deps chromium\n",
+      "      - run: bunx playwright install chromium\n",
+      "      - if: matrix.shard == 1\n        run: bunx playwright install chromium\n",
+      STEP_IF,
+    ],
+    [
+      "the cache step loses its Linux if:",
+      "      - if: runner.os == 'Linux'\n        uses: actions/cache@",
+      "      - uses: actions/cache@",
+      STEP_IF,
+    ],
+    [
+      "the apt step loses its Linux if:",
+      "      - if: runner.os == 'Linux'\n        run: bash .github/playwright-deps.sh\n",
+      "      - run: bash .github/playwright-deps.sh\n",
+      STEP_IF,
+    ],
+    [
+      "the cache step becomes always()",
+      "      - if: runner.os == 'Linux'\n        uses: actions/cache@",
+      "      - if: ${{ always() }}\n        uses: actions/cache@",
+      STEP_IF,
+    ],
+    [
+      "the apt step becomes a shard condition",
+      "      - if: runner.os == 'Linux'\n        run: bash .github/playwright-deps.sh\n",
+      "      - if: matrix.shard == 1\n        run: bash .github/playwright-deps.sh\n",
       STEP_IF,
     ],
     [
@@ -301,5 +333,127 @@ describe("the examples workflow's gates and legs are pinned", () => {
   ])("goes red when %s", (_plant, from, to, expected) => {
     expect(text().split(from)).toHaveLength(2);
     expect(faults(parse(text().replace(from, () => to)))).toEqual(expected);
+  });
+});
+
+const CACHE_STEP = {
+  if: LINUX,
+  uses: CACHE_ACTION,
+  with: {
+    path: "~/.cache/playwright-apt",
+    key: "${{ runner.os }}-playwright-deps-${{ hashFiles('.github/playwright-deps.txt', '.github/playwright-deps.sh') }}",
+    "restore-keys": "${{ runner.os }}-playwright-deps-\n",
+  },
+};
+const APT_STEP = { if: LINUX, run: APT_RUN };
+const BROWSER_STEP = { run: "bunx playwright install chromium" };
+const APT_FAULT =
+  "examples-shard: the Linux cache, apt script, and plain Chromium install are as written, in order before the gates and plants";
+
+const isCacheStep = (step: unknown): boolean =>
+  String(get(step, "uses")).startsWith("actions/cache@");
+const isAptStep = (step: unknown): boolean => get(step, "run") === APT_RUN;
+const isBrowserStep = (step: unknown): boolean =>
+  String(get(step, "run")).includes("playwright install");
+const isGateStep = (step: unknown): boolean => String(get(step, "run")).includes("main.ts gate");
+const isPlantsStep = (step: unknown): boolean =>
+  String(get(step, "run")).includes("fixtures/plants/run.sh");
+
+/** The cache, Ubuntu apt script and plain browser install: exact fields and exact order before gates and plants. */
+const aptFieldsOk = (steps: readonly unknown[]): boolean =>
+  isDeepStrictEqual(steps.filter(isCacheStep), [CACHE_STEP]) &&
+  isDeepStrictEqual(steps.filter(isAptStep), [APT_STEP]) &&
+  isDeepStrictEqual(steps.filter(isBrowserStep), [BROWSER_STEP]);
+
+const stepsOrdered = (
+  steps: readonly unknown[],
+  markers: readonly ((step: unknown) => boolean)[],
+): boolean => {
+  const points = markers.map((predicate) => steps.findIndex(predicate));
+  return points.every(
+    (value, index) => value >= 0 && (index === 0 || (points[index - 1] ?? -1) < value),
+  );
+};
+
+const aptFaults = (flow: unknown): string[] => {
+  const steps = stepsOf(flow, "examples-shard");
+  const order = stepsOrdered(steps, [
+    isCacheStep,
+    isAptStep,
+    isBrowserStep,
+    isGateStep,
+    isPlantsStep,
+  ]);
+  return aptFieldsOk(steps) && order ? [] : [APT_FAULT];
+};
+
+describe("the examples workflow's Playwright apt layer is pinned and ordered", () => {
+  const text = (): string => read(".github/workflows/web-tops-examples.yml");
+  const APT_FAULT_EXPECTED = [APT_FAULT];
+  const CACHE_LINE =
+    "      - if: runner.os == 'Linux'\n        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n" +
+    "        with:\n" +
+    "          path: ~/.cache/playwright-apt\n" +
+    "          key: ${{ runner.os }}-playwright-deps-${{ hashFiles('.github/playwright-deps.txt', '.github/playwright-deps.sh') }}\n" +
+    "          restore-keys: |\n" +
+    "            ${{ runner.os }}-playwright-deps-\n";
+  const APT_ONLY =
+    "      - if: runner.os == 'Linux'\n        run: bash .github/playwright-deps.sh\n";
+  const BROWSER_LINE =
+    "      # The built-page layers drive the Chromium of the pinned Playwright.\n" +
+    "      - run: bunx playwright install chromium\n";
+  const CACHE_APT_BROWSER = CACHE_LINE + APT_ONLY + BROWSER_LINE;
+  const BROWSER_FIRST = BROWSER_LINE + CACHE_LINE + APT_ONLY;
+
+  it("holds in the workflow as it is", () => {
+    expect(aptFaults(workflow())).toEqual([]);
+  });
+
+  it.each([
+    [
+      "the cache action is unpinned",
+      "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+      "actions/cache@v6",
+      APT_FAULT_EXPECTED,
+    ],
+    [
+      "the cache path changes",
+      "path: ~/.cache/playwright-apt\n",
+      "path: ~/other-apt\n",
+      APT_FAULT_EXPECTED,
+    ],
+    [
+      "the cache key changes",
+      "hashFiles('.github/playwright-deps.txt', '.github/playwright-deps.sh')",
+      "hashFiles('.github/playwright-deps.txt')",
+      APT_FAULT_EXPECTED,
+    ],
+    [
+      "the restore key changes",
+      "            ${{ runner.os }}-playwright-deps-\n",
+      "            ${{ runner.os }}-other-\n",
+      APT_FAULT_EXPECTED,
+    ],
+    [
+      "the apt script is replaced by inline apt",
+      "      - if: runner.os == 'Linux'\n        run: bash .github/playwright-deps.sh\n",
+      "      - if: runner.os == 'Linux'\n        run: sudo apt-get update && sudo apt-get install -y xvfb\n",
+      APT_FAULT_EXPECTED,
+    ],
+    [
+      "--with-deps is reintroduced",
+      "      - run: bunx playwright install chromium\n",
+      "      - run: bunx playwright install --with-deps chromium\n",
+      APT_FAULT_EXPECTED,
+    ],
+    [
+      "the cache and apt steps move after the browser install",
+      CACHE_APT_BROWSER,
+      BROWSER_FIRST,
+      APT_FAULT_EXPECTED,
+    ],
+  ])("goes red when %s", (_plant, from, to, faults) => {
+    expect(text().split(from)).toHaveLength(2);
+    expect(aptFaults(parse(text().replace(from, () => to)))).toEqual(faults);
   });
 });

@@ -50,8 +50,18 @@ jobs:
         working-directory: examples/astro-site
       - run: bun install --frozen-lockfile
         working-directory: examples/web-app
+      # On Linux the Chromium system libraries come from the cached Ubuntu apt layer; macOS uses its own.
+      - if: runner.os == 'Linux'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/playwright-apt
+          key: ${{ runner.os }}-playwright-deps-${{ hashFiles('.github/playwright-deps.txt', '.github/playwright-deps.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-deps-
+      - if: runner.os == 'Linux'
+        run: bash .github/playwright-deps.sh
       # The built-page layers drive the Chromium of the pinned Playwright.
-      - run: bunx playwright install --with-deps chromium
+      - run: bunx playwright install chromium
       - if: matrix.shard == 1
         run: bun ../../src/cli/main.ts gate --max-tier 1
         working-directory: examples/astro-site
