@@ -27,5 +27,12 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - run: bunx playwright install --with-deps chromium
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/playwright-apt
+          key: ${{ runner.os }}-playwright-deps-${{ hashFiles('.github/playwright-deps.txt', '.github/playwright-deps.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-deps-
+      - run: bash .github/playwright-deps.sh
+      - run: bunx playwright install chromium
       - run: bunx webtops gate --max-tier 1

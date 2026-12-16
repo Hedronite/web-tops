@@ -44,12 +44,23 @@ export function eslintConfig(profile: DropIn): string {
   return fill(readTemplate("eslint.config.js.template"), { VARIANT: profile.eslint });
 }
 
+/** The cached apt layer and plain Chromium install that a class with browser tests gets. */
+const PLAYWRIGHT_CACHE_STEP = [
+  "      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0",
+  "        with:",
+  "          path: ~/.cache/playwright-apt",
+  "          key: ${{ runner.os }}-playwright-deps-${{ hashFiles('.github/playwright-deps.txt', '.github/playwright-deps.sh') }}",
+  "          restore-keys: |",
+  "            ${{ runner.os }}-playwright-deps-",
+].join("\n");
+const PLAYWRIGHT_APT_STEP = "      - run: bash .github/playwright-deps.sh";
+const PLAYWRIGHT_BROWSER_STEP = "      - run: bunx playwright install chromium";
+
 export function workflow(profile: DropIn): string {
-  const step = profile.playwright
-    ? "      - run: bunx playwright install --with-deps chromium"
-    : "";
   return fill(readTemplate("workflow.yml.template"), {
-    PLAYWRIGHT_STEP: step,
+    PLAYWRIGHT_CACHE_STEP: profile.playwright ? PLAYWRIGHT_CACHE_STEP : "",
+    PLAYWRIGHT_APT_STEP: profile.playwright ? PLAYWRIGHT_APT_STEP : "",
+    PLAYWRIGHT_STEP: profile.playwright ? PLAYWRIGHT_BROWSER_STEP : "",
     NODE_VERSION: NODE_CI,
   });
 }

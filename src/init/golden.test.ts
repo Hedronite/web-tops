@@ -27,7 +27,7 @@ afterAll(() => {
 const same = (text: string): string => text;
 
 /** What `init` writes, each file with the one step that hides a value a release changes. */
-const WRITTEN: readonly (readonly [string, (text: string) => string])[] = [
+const BASE_WRITTEN: readonly (readonly [string, (text: string) => string])[] = [
   ["eslint.config.js", same],
   ["stylelint.config.js", same],
   [".dependency-cruiser.cjs", same],
@@ -40,6 +40,17 @@ const WRITTEN: readonly (readonly [string, (text: string) => string])[] = [
   ["web-tops.lock", (text) => text.replace(/^webtops: .*$/m, "webtops: <kit>")],
   ["AGENTS.md", (text) => text.replaceAll(PROTOCOL, "<protocol>")],
 ];
+
+const PLAYWRIGHT_WRITTEN: readonly (readonly [string, (text: string) => string])[] = [
+  [".github/playwright-deps.sh", same],
+  [".github/playwright-deps.txt", same],
+];
+
+function writtenFor(className: string): readonly (readonly [string, (text: string) => string])[] {
+  const loaded = loadProfile(className);
+  if (!loaded.ok) throw new Error(loaded.error);
+  return loaded.profile.playwright ? [...BASE_WRITTEN, ...PLAYWRIGHT_WRITTEN] : BASE_WRITTEN;
+}
 
 /** The golden of a written file is `<file>.golden` with no leading dot, so no tool takes it for a config. */
 function goldenPath(className: string, name: string): string {
@@ -84,15 +95,19 @@ describe.each(CLASSES)("G2b: the golden for %s", (className) => {
   const dir = tempDir();
   put(dir, "package.json", JSON.stringify({ name: "demo", version: "1.2.3" }));
   const outcome = runInit({ className, dir, force: false });
+  const written = writtenFor(className);
 
   it("writes the files the goldens cover, and no others", () => {
-    expect(outcome.written).toEqual(WRITTEN.map(([name]) => name).sort());
+    expect(outcome.written).toEqual(written.map(([name]) => name).sort());
   });
 
-  it.each(WRITTEN)("%s is the golden", (name, normalize) => {
-    const written = normalize(readFileSync(join(dir, name), "utf8"));
-    expect(written).toBe(golden(className, name, written));
-  });
+  it.each(written.map(([name, normalize]) => [name, normalize] as const))(
+    "%s is the golden",
+    (name, normalize) => {
+      const actual = normalize(readFileSync(join(dir, name), "utf8"));
+      expect(actual).toBe(golden(className, name, actual));
+    },
+  );
 
   it("holds no rules in an importer", () => {
     for (const name of ["eslint.config.js", "stylelint.config.js", ".dependency-cruiser.cjs"]) {

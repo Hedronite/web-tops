@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import ts from "typescript";
@@ -8,6 +9,7 @@ import { PROTOCOL } from "../config/protocol.ts";
 import { checkConfigFile } from "../config/validate.ts";
 import { NODE_CI, NODE_RANGE, TOOL_PINS } from "../lock/pins.ts";
 import { parseLock } from "../lock/format.ts";
+import { REAL_TOOL_TIMEOUT } from "../gate/test-support-timeouts.ts";
 import { runInit } from "./run.ts";
 import { at, madeDirs, put, snapshot, tempDir } from "./test-support.ts";
 
@@ -128,6 +130,43 @@ const FILES = [
   "web-tops.lock",
   "web-tops.yaml",
 ];
+const PLAYWRIGHT_FILES = [".github/playwright-deps.sh", ".github/playwright-deps.txt"];
+
+const PLAYWRIGHT_PACKAGES = [
+  "xvfb",
+  "fonts-noto-color-emoji",
+  "fonts-unifont",
+  "libfontconfig1",
+  "libfreetype6",
+  "xfonts-cyrillic",
+  "xfonts-scalable",
+  "fonts-liberation",
+  "fonts-ipafont-gothic",
+  "fonts-wqy-zenhei",
+  "fonts-tlwg-loma-otf",
+  "fonts-freefont-ttf",
+  "libasound2t64",
+  "libatk-bridge2.0-0t64",
+  "libatk1.0-0t64",
+  "libatspi2.0-0t64",
+  "libcairo2",
+  "libcups2t64",
+  "libdbus-1-3",
+  "libdrm2",
+  "libgbm1",
+  "libglib2.0-0t64",
+  "libnspr4",
+  "libnss3",
+  "libpango-1.0-0",
+  "libx11-6",
+  "libxcb1",
+  "libxcomposite1",
+  "libxdamage1",
+  "libxext6",
+  "libxfixes3",
+  "libxkbcommon0",
+  "libxrandr2",
+];
 
 const BASE_TOOLS = [
   "@eslint-community/eslint-plugin-eslint-comments",
@@ -180,6 +219,8 @@ const NEEDS_PLAYWRIGHT: Record<Class, boolean> = {
   "web-app": true,
   "node-service": false,
 };
+const FILES_FOR = (className: Class): string[] =>
+  [...FILES, ...(NEEDS_PLAYWRIGHT[className] ? PLAYWRIGHT_FILES : [])].sort();
 
 function initInto(
   className: string,
@@ -206,6 +247,7 @@ function syntaxErrors(source: string, fileName: string): number {
 const WORKFLOW = ".github/workflows/web-tops.yml";
 /** The actions/setup-node release the workflow pins, read from its tag on 2026-11-17. */
 const SETUP_NODE = "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1";
+const CACHE_ACTION = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9";
 
 const keysOf = (node: unknown): string[] => Object.keys(node ?? {});
 const actionRefs = (text: string): string[] =>
@@ -239,10 +281,11 @@ describe.each(CLASSES)("webtops init --class %s", (className) => {
     "package.json": JSON.stringify({ name: "@example/subject", version: "1.2.3" }),
   });
   const config: unknown = parse(read(dir, "web-tops.yaml"));
+  const expectedFiles = FILES_FOR(className);
 
   it("succeeds and writes the section 4 drop-in set, no baseline, no stryker file", () => {
     expect(out.code).toBe(0);
-    expect([...snapshot(dir).keys()].filter((p) => p !== "package.json")).toEqual(FILES);
+    expect([...snapshot(dir).keys()].filter((p) => p !== "package.json")).toEqual(expectedFiles);
   });
 
   it("writes the identity, the floors and enforce hard", () => {
@@ -423,11 +466,9 @@ describe.each(CLASSES)("webtops init --class %s", (className) => {
 
   it("pins every action by SHA, and sets up Node before Bun installs", () => {
     const text = read(dir, WORKFLOW);
-    expect(actionRefs(text).map((ref) => ref.split("@")[0])).toEqual([
-      "actions/checkout",
-      "actions/setup-node",
-      "oven-sh/setup-bun",
-    ]);
+    const actions = ["actions/checkout", "actions/setup-node", "oven-sh/setup-bun"];
+    if (NEEDS_PLAYWRIGHT[className]) actions.push("actions/cache");
+    expect(actionRefs(text).map((ref) => ref.split("@")[0])).toEqual(actions);
     expect(actionRefs(text)).toContain(SETUP_NODE);
     for (const ref of actionRefs(text)) expect(ref).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
     expect(text.indexOf("setup-node")).toBeLessThan(text.indexOf("setup-bun"));
@@ -454,6 +495,194 @@ describe.each(CLASSES)("webtops init --class %s", (className) => {
       );
     }
     expect(text.includes("playwright install")).toBe(NEEDS_PLAYWRIGHT[className]);
+  });
+
+  it(
+    "writes the Playwright apt script and package list only for a browser class",
+    () => {
+      const files = snapshot(dir);
+      expect(files.has(".github/playwright-deps.sh")).toBe(NEEDS_PLAYWRIGHT[className]);
+      expect(files.has(".github/playwright-deps.txt")).toBe(NEEDS_PLAYWRIGHT[className]);
+      if (!NEEDS_PLAYWRIGHT[className]) return;
+      const script = read(dir, ".github/playwright-deps.sh");
+      const list = read(dir, ".github/playwright-deps.txt");
+      expect(script).toBe(readFileSync(join(root, ".github/playwright-deps.sh"), "utf8"));
+      expect(list).toBe(readFileSync(join(root, ".github/playwright-deps.txt"), "utf8"));
+      expect(list.trimEnd().split("\n")).toEqual(PLAYWRIGHT_PACKAGES);
+      expect(new Set(list.trimEnd().split("\n")).size).toBe(PLAYWRIGHT_PACKAGES.length);
+      expect(
+        spawnSync("bash", ["-n", join(dir, ".github/playwright-deps.sh")], { encoding: "utf8" })
+          .status,
+      ).toBe(0);
+    },
+    REAL_TOOL_TIMEOUT,
+  );
+
+  it("renders the cache, apt script and plain Chromium steps only for a browser class, in order", () => {
+    const text = read(dir, WORKFLOW);
+    const browser = NEEDS_PLAYWRIGHT[className];
+    expect(text.includes("--with-deps")).toBe(false);
+    expect(text.includes("actions/cache@")).toBe(browser);
+    expect(text.includes("bash .github/playwright-deps.sh")).toBe(browser);
+    expect(text.includes("bunx playwright install chromium")).toBe(browser);
+    expect(text).not.toMatch(/^\s*(- )?(if|defaults|shell|env):/m);
+    if (!browser) return;
+    expect(text).toContain(`      - uses: ${CACHE_ACTION} # v6.1.0\n`);
+    expect(text).toContain("          path: ~/.cache/playwright-apt\n");
+    expect(text).toContain(
+      "          key: ${{ runner.os }}-playwright-deps-${{ hashFiles('.github/playwright-deps.txt', '.github/playwright-deps.sh') }}\n",
+    );
+    expect(text).toContain("            ${{ runner.os }}-playwright-deps-\n");
+    const order = [
+      "actions/cache@",
+      "bash .github/playwright-deps.sh",
+      "bunx playwright install chromium",
+      "bunx webtops gate",
+    ];
+    const places = order.map((marker) => text.indexOf(marker));
+    expect(
+      places.every(
+        (place, index) => place >= 0 && (index === 0 || (places[index - 1] ?? 0) < place),
+      ),
+    ).toBe(true);
+  });
+});
+
+const GEN_CACHE_BLOCK =
+  "      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n" +
+  "        with:\n" +
+  "          path: ~/.cache/playwright-apt\n" +
+  "          key: ${{ runner.os }}-playwright-deps-${{ hashFiles('.github/playwright-deps.txt', '.github/playwright-deps.sh') }}\n" +
+  "          restore-keys: |\n" +
+  "            ${{ runner.os }}-playwright-deps-\n";
+const GEN_APT = "      - run: bash .github/playwright-deps.sh\n";
+const GEN_BROWSER = "      - run: bunx playwright install chromium\n";
+const GEN_GATE = "      - run: bunx webtops gate --max-tier 1\n";
+const GEN_TRAP =
+  /--with-deps|^\s*(?:- )?(?:if|defaults|shell|env):|GITHUB_ENV|GITHUB_PATH|BASH_ENV/mu;
+const genOrder = [
+  "actions/cache@",
+  "bash .github/playwright-deps.sh",
+  "bunx playwright install chromium",
+  "bunx webtops gate",
+];
+const genOrdered = (text: string): boolean => {
+  const places = genOrder.map((marker) => text.indexOf(marker));
+  return places.every(
+    (place, index) => place >= 0 && (index === 0 || (places[index - 1] ?? 0) < place),
+  );
+};
+const genAptOk = (text: string): boolean =>
+  text.includes(GEN_CACHE_BLOCK) &&
+  text.includes(GEN_APT) &&
+  text.includes(GEN_BROWSER) &&
+  genOrdered(text);
+const genNonPlaywrightOk = (text: string): boolean =>
+  !/actions\/cache@|playwright-deps\.sh|playwright install/u.test(text);
+const genPlaywrightFault = (text: string): string[] => (genAptOk(text) ? [] : ["apt"]);
+const genNonPlaywrightFault = (text: string): string[] =>
+  genNonPlaywrightOk(text) ? [] : ["unexpected"];
+const genAptFaults = (text: string, playwright: boolean): string[] => {
+  if (GEN_TRAP.test(text)) return ["trap"];
+  return playwright ? genPlaywrightFault(text) : genNonPlaywrightFault(text);
+};
+
+describe("webtops init P5b red plants over the generated workflow", () => {
+  const webApp = initInto("web-app", {
+    "package.json": JSON.stringify({ name: "p", version: "1.0.0" }),
+  });
+  const tsLibrary = initInto("ts-library", {
+    "package.json": JSON.stringify({ name: "p", version: "1.0.0" }),
+  });
+  const webAppText = read(webApp.dir, WORKFLOW);
+  const tsText = read(tsLibrary.dir, WORKFLOW);
+
+  it("passes the generated playwright and non-playwright workflows as they are", () => {
+    expect(genAptFaults(webAppText, true)).toEqual([]);
+    expect(genAptFaults(tsText, false)).toEqual([]);
+    expect(webAppText).not.toContain("--with-deps");
+  });
+
+  it.each([
+    ["the cache step is missing", GEN_CACHE_BLOCK, "", ["apt"]],
+    ["the apt step is missing", GEN_APT, "", ["apt"]],
+    [
+      "the apt step moves after the browser install",
+      GEN_APT + GEN_BROWSER,
+      GEN_BROWSER + GEN_APT,
+      ["apt"],
+    ],
+    ["the cache action is unpinned", CACHE_ACTION, "actions/cache@v6", ["apt"]],
+    [
+      "the cache path is wrong",
+      "          path: ~/.cache/playwright-apt\n",
+      "          path: ~/other-apt\n",
+      ["apt"],
+    ],
+    [
+      "the cache key is wrong",
+      "hashFiles('.github/playwright-deps.txt', '.github/playwright-deps.sh')",
+      "hashFiles('.github/playwright-deps.txt')",
+      ["apt"],
+    ],
+    [
+      "the restore key is wrong",
+      "            ${{ runner.os }}-playwright-deps-\n",
+      "            ${{ runner.os }}-other-\n",
+      ["apt"],
+    ],
+    [
+      "--with-deps is reintroduced",
+      GEN_BROWSER,
+      "      - run: bunx playwright install --with-deps chromium\n",
+      ["trap"],
+    ],
+    [
+      "an extra if: is added",
+      "      - uses: actions/cache@",
+      "      - if: always()\n        uses: actions/cache@",
+      ["trap"],
+    ],
+    [
+      "defaults.run adds a shell",
+      "jobs:\n",
+      "defaults:\n  run:\n    shell: bash\njobs:\n",
+      ["trap"],
+    ],
+    [
+      "a step env is added",
+      GEN_APT,
+      "      - env:\n          BASH_ENV: trap.sh\n        run: bash .github/playwright-deps.sh\n",
+      ["trap"],
+    ],
+    [
+      "GITHUB_ENV is written",
+      GEN_APT,
+      '      - run: echo "BASH_ENV=trap.sh" >> "$GITHUB_ENV"\n',
+      ["trap"],
+    ],
+  ])("goes red on a playwright class when %s", (_name, from, to, faults) => {
+    expect(webAppText.split(from)).toHaveLength(2);
+    expect(
+      genAptFaults(
+        webAppText.replace(from, () => to),
+        true,
+      ),
+    ).toEqual(faults);
+  });
+
+  it.each([
+    ["the cache step appears", GEN_GATE, GEN_CACHE_BLOCK + GEN_GATE],
+    ["the apt step appears", GEN_GATE, GEN_APT + GEN_GATE],
+    ["the browser install appears", GEN_GATE, GEN_BROWSER + GEN_GATE],
+  ])("goes red on a non-playwright class when %s", (_name, from, to) => {
+    expect(tsText.split(from)).toHaveLength(2);
+    expect(
+      genAptFaults(
+        tsText.replace(from, () => to),
+        false,
+      ),
+    ).toEqual(["unexpected"]);
   });
 });
 
