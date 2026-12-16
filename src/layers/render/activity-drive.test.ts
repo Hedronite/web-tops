@@ -19,6 +19,7 @@ import { driverRequest, writeRequest } from "./request.ts";
 const KIT = resolve(import.meta.dirname, "../../..");
 /** A browser run proves the rig; it kills no mutant a stand-in does and is too slow to repeat (R112). */
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] !== undefined;
 const made: (() => void)[] = [];
 const servers: Server[] = [];
 afterEach(() => {
@@ -707,7 +708,7 @@ async function readAll(): Promise<ReadonlyMap<string, readonly string[]>> {
   return found;
 }
 
-describe.skipIf(insideStryker)("W-43 reads what went on, seen or not", () => {
+describe.skipIf(insideStryker || scopeCoverage)("W-43 reads what went on, seen or not", () => {
   let all: Promise<ReadonlyMap<string, readonly string[]>> | undefined;
   const read = async (batch: string): Promise<readonly string[] | undefined> => {
     all ??= readAll();
