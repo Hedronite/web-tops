@@ -84,10 +84,17 @@ type Edit = readonly [from: string, to: string];
 type Plant = readonly [file: string, name: string, edit: Edit, fault: string];
 
 const FORGIVING = 'shell: bash -c "source {0} || true"';
-const INSTALL = "      - run: bunx playwright install --with-deps chromium\n";
-/** The kit's workflow says why it installs the browser above its first install, which makes that line unique. */
+const INSTALL = "      - run: bunx playwright install chromium\n";
+/** The kit's Ubuntu browser setup is unique: the cache, apt script and install block sits only on the shard job. */
 const INSTALL_KIT =
-  "      # Browser tests need the Chromium of the pinned Playwright. `--with-deps` adds its system libraries on Linux.\n" +
+  "      # Ubuntu's Chromium system libraries come from the cached apt layer, then the pinned Playwright installs Chromium.\n" +
+  "      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n" +
+  "        with:\n" +
+  "          path: ~/.cache/playwright-apt\n" +
+  "          key: ${{ runner.os }}-playwright-deps-${{ hashFiles('.github/playwright-deps.txt', '.github/playwright-deps.sh') }}\n" +
+  "          restore-keys: |\n" +
+  "            ${{ runner.os }}-playwright-deps-\n" +
+  "      - run: bash .github/playwright-deps.sh\n" +
   INSTALL;
 const atWorkflow = (block: string): Edit => ["jobs:\n", `${block}jobs:\n`];
 const atJob = (job: string, block: string): Edit => [`  ${job}:\n`, `  ${job}:\n${block}`];
@@ -172,6 +179,70 @@ const plants = (
   ],
 ];
 
+const CACHE = "      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n";
+const CACHE_EXAMPLE =
+  "      - if: runner.os == 'Linux'\n        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n";
+const APT_KIT = "      - run: bash .github/playwright-deps.sh\n";
+const APT_EXAMPLE =
+  "      - if: runner.os == 'Linux'\n        run: bash .github/playwright-deps.sh\n";
+const withEnv = (anchor: string, env: string): Edit => [
+  anchor,
+  anchor.replace("      - ", `      - env:\n          ${env}\n        `),
+];
+const withShell = (anchor: string): Edit => [
+  anchor,
+  anchor.replace("      - ", "      - shell: bash {0}\n        "),
+];
+const cachePlants = (
+  file: string,
+  job: string,
+  apt: string,
+  cache: string = CACHE,
+): readonly Plant[] => [
+  [file, "a shell on the cache step", withShell(cache), ownShell(job)],
+  [file, "BASH_ENV on the cache step", withEnv(cache, "BASH_ENV: trap.sh"), STARTUP],
+  [file, "PATH on the cache step", withEnv(cache, "PATH: fakebin"), STARTUP],
+  [
+    file,
+    "the insecure command switch on the cache step",
+    withEnv(cache, "ACTIONS_ALLOW_UNSECURE_COMMANDS: true"),
+    STARTUP,
+  ],
+  [file, "a shell on the apt step", withShell(apt), ownShell(job)],
+  [file, "BASH_ENV on the apt step", withEnv(apt, "BASH_ENV: trap.sh"), STARTUP],
+  [file, "PATH on the apt step", withEnv(apt, "PATH: fakebin"), STARTUP],
+  [
+    file,
+    "the insecure command switch on the apt step",
+    withEnv(apt, "ACTIONS_ALLOW_UNSECURE_COMMANDS: true"),
+    STARTUP,
+  ],
+  [
+    file,
+    "a run that names the env file from the apt step",
+    [
+      apt,
+      apt.replace(
+        "run: bash .github/playwright-deps.sh",
+        'run: echo "BASH_ENV=trap.sh" >> "$GITHUB_ENV" && bash .github/playwright-deps.sh',
+      ),
+    ],
+    named(job),
+  ],
+  [
+    file,
+    "a run that names the path file from the apt step",
+    [
+      apt,
+      apt.replace(
+        "run: bash .github/playwright-deps.sh",
+        'run: echo "$PWD/bin" >> "$GITHUB_PATH" && bash .github/playwright-deps.sh',
+      ),
+    ],
+    named(job),
+  ],
+];
+
 const PLANTS: readonly Plant[] = [
   ...plants(
     "web-tops.yml",
@@ -180,10 +251,12 @@ const PLANTS: readonly Plant[] = [
     ["gate-shard", "bun src/cli/main.ts gate --max-tier 1 --shard ${{ matrix.shard }}/6"],
     INSTALL_KIT,
   ),
+  ...cachePlants("web-tops.yml", "gate-shard", APT_KIT),
   ...plants("web-tops-examples.yml", "examples-shard", "examples", [
     "plants",
     "bash fixtures/plants/run.sh",
   ]),
+  ...cachePlants("web-tops-examples.yml", "examples-shard", APT_EXAMPLE, CACHE_EXAMPLE),
 ];
 
 describe("no workflow runs its steps under a shell or startup file of its own choosing", () => {
