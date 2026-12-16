@@ -140,6 +140,16 @@ function readIfPresent(path: string): string | undefined {
   return exists(path) ? readFileSync(path, "utf8") : undefined;
 }
 
+/** The Playwright apt script and package list, written only for a class with browser tests. */
+function playwrightDeps(profile: DropIn): readonly (readonly [string, string])[] {
+  return profile.playwright
+    ? [
+        [".github/playwright-deps.txt", readTemplate("playwright-deps.txt.template")],
+        [".github/playwright-deps.sh", readTemplate("playwright-deps.sh.template")],
+      ]
+    : [];
+}
+
 /** Renders every file and merges AGENTS.md; refuses a lock tool with no pin and a malformed AGENTS.md. */
 function planFiles(target: Target): Plan | InitOutcome {
   const { profile, table, dir } = target;
@@ -164,6 +174,7 @@ function planFiles(target: Target): Plan | InitOutcome {
     [".prettierignore", readTemplate("prettierignore.template")],
     ["knip.json", knipConfig(profile)],
     [".github/workflows/web-tops.yml", workflow(profile)],
+    ...playwrightDeps(profile),
   ]);
   const withAgents = effect.text === undefined ? files : files.set("AGENTS.md", effect.text);
   return { files: withAgents, install: pinned.install, agentsDiffers: effect.differs };

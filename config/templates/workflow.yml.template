@@ -27,5 +27,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
+{PLAYWRIGHT_CACHE_STEP}
+{PLAYWRIGHT_APT_STEP}
 {PLAYWRIGHT_STEP}
       - run: bunx webtops gate --max-tier 1
