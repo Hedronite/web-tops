@@ -171,7 +171,6 @@ const PLAYWRIGHT_PACKAGES = [
 const BASE_TOOLS = [
   "@eslint-community/eslint-plugin-eslint-comments",
   "@eslint/js",
-  "@secretlint/secretlint-rule-preset-recommend",
   "@vitest/coverage-v8",
   "@vitest/eslint-plugin",
   "dependency-cruiser",
@@ -185,9 +184,7 @@ const BASE_TOOLS = [
   "webtops",
 ];
 /** Astro and web-app keep laws off, so they install neither secretlint nor knip. */
-const BASE_TOOLS_WITHOUT_LAWS = BASE_TOOLS.filter(
-  (tool) => !["@secretlint/secretlint-rule-preset-recommend", "knip", "secretlint"].includes(tool),
-);
+const BASE_TOOLS_WITHOUT_LAWS = BASE_TOOLS.filter((tool) => !["knip", "secretlint"].includes(tool));
 const PACKAGE_TOOLS = ["@arethetypeswrong/cli", "publint"];
 const REACT_TOOLS = ["eslint-plugin-jsx-a11y-x", "stylelint"];
 const HOOKS_TOOLS = ["eslint-plugin-react-hooks"];

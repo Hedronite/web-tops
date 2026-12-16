@@ -13,7 +13,6 @@
     "@arethetypeswrong/cli",
     "@axe-core/playwright",
     "@playwright/test",
-    "@secretlint/secretlint-rule-preset-recommend",
     "@size-limit/file",
     "@stryker-mutator/core",
     "@stryker-mutator/typescript-checker",

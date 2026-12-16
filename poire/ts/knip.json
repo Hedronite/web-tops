@@ -5,7 +5,6 @@
     "@arethetypeswrong/cli",
     "@eslint-community/eslint-plugin-eslint-comments",
     "@eslint/js",
-    "@secretlint/secretlint-rule-preset-recommend",
     "@stryker-mutator/core",
     "@stryker-mutator/typescript-checker",
     "@stryker-mutator/vitest-runner",

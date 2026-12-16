@@ -4,7 +4,6 @@
   "ignoreDependencies": [
     "@eslint-community/eslint-plugin-eslint-comments",
     "@eslint/js",
-    "@secretlint/secretlint-rule-preset-recommend",
     "@vitest/eslint-plugin",
     "dependency-cruiser",
     "secretlint",

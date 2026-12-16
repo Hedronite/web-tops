@@ -6,7 +6,6 @@
     "@eslint-community/eslint-plugin-eslint-comments",
     "@eslint/js",
     "@playwright/test",
-    "@secretlint/secretlint-rule-preset-recommend",
     "@vitest/eslint-plugin",
     "dependency-cruiser",
     "eslint-plugin-astro",

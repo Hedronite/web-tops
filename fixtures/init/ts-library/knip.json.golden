@@ -15,7 +15,6 @@
     "@arethetypeswrong/cli",
     "@eslint-community/eslint-plugin-eslint-comments",
     "@eslint/js",
-    "@secretlint/secretlint-rule-preset-recommend",
     "@vitest/coverage-v8",
     "@vitest/eslint-plugin",
     "dependency-cruiser",

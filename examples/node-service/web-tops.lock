@@ -2,7 +2,6 @@
 # Change it with `webtops lock --update`, as a reviewed change.
 "@eslint-community/eslint-plugin-eslint-comments": 4.8.1
 "@eslint/js": 10.0.1
-"@secretlint/secretlint-rule-preset-recommend": 13.1.0
 "@vitest/coverage-v8": 5.1.0
 "@vitest/eslint-plugin": 1.6.28
 dependency-cruiser: 18.8.0
