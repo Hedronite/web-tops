@@ -15,6 +15,7 @@ import { PLAYWRIGHT, ROUTE_TIMEOUT_MS } from "./run.ts";
 const KIT = resolve(import.meta.dirname, "../../..");
 /** A Chromium run kills no mutant a stand-in driver does not, and is far too slow to repeat for each one (R112). */
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] !== undefined;
 const made: (() => void)[] = [];
 const closers: (() => Promise<void>)[] = [];
 
@@ -130,7 +131,7 @@ const reportOf = (result: LayerResult): unknown =>
 
 const ROUTES = ["/", "/about"];
 
-describe.skipIf(insideStryker)(
+describe.skipIf(insideStryker || scopeCoverage)(
   "route bytes in headless Chromium",
   { timeout: REAL_TOOL_TIMEOUT },
   () => {
