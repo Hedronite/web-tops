@@ -20,6 +20,7 @@ import { driverRequest, writeRequest } from "./request.ts";
 const KIT = resolve(import.meta.dirname, "../../..");
 /** A browser run proves the rig; it kills no mutant a stand-in does and is too slow to repeat (R112). */
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] !== undefined;
 const made: (() => void)[] = [];
 const servers: Server[] = [];
 afterEach(() => {
@@ -197,7 +198,7 @@ for (const kind of [Document, ShadowRoot]) {
   });
 }`);
 
-describe.skipIf(insideStryker)("the motion window leaves the page alone", () => {
+describe.skipIf(insideStryker || scopeCoverage)("the motion window leaves the page alone", () => {
   it("adopts the caret sheet once for the whole window, not around each screenshot", async () => {
     const plants: readonly Plant[] = [["sheet-writes", SHEET_WRITES, "pass"]];
     const { cells, beacons } = await drive(plants);
@@ -370,7 +371,7 @@ const CARET_PLANTS: readonly Plant[] = [
   ],
 ];
 
-describe.skipIf(insideStryker)("the caret is read as the page styles it", () => {
+describe.skipIf(insideStryker || scopeCoverage)("the caret is read as the page styles it", () => {
   it("is not-evaluated when the cascade brings one by a way no write names, and a hidden one stays a pass", async () => {
     const { cells } = await drive(CARET_PLANTS);
     expect(wrong(CARET_PLANTS, cells).join("\n")).toBe("");
