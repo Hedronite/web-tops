@@ -430,18 +430,43 @@ async function runStryker(
   entries: readonly string[],
   meta?: ShardMeta,
 ): Promise<LayerResult> {
+  const outcomeMeta = (
+    time: StrykerTime,
+    retry?: { readonly dryRunRetry: "sentinel" },
+  ): ShardMeta | undefined => meta && { ...meta, time, ...retry };
   const written = writeConfig(ctx, wrapper, entries);
   const first = await timedStryker(ctx, written.config);
   const untested = noRelatedTests(first.result);
-  if (untested === undefined || untested.mutants > 0) {
+  if (untested === undefined) {
+    const judged = strykerOutcome(ctx, ts, first.result, written.report, outcomeMeta(first.time));
+    return { ...judged, times: first.time };
+  }
+  if (untested.mutants > 0) {
+    // A slice with mutants and no related test stays NoCoverage, not Survived: retry once with a one-test sentinel
+    // config that imports no project source, so Stryker reports those mutants as NoCoverage.
+    const { writeSentinel } = await import("./sentinel.ts");
+    const sentinel = writeSentinel(ctx.cwd, ctx.outDir);
+    const second = writeConfig(ctx, sentinel, entries, false);
+    const ran = await timedStryker(ctx, second.config, budgetLeft(first.time));
+    const time = {
+      stryker_ms: first.time.stryker_ms + ran.time.stryker_ms,
+      budget_ms: first.time.budget_ms,
+    };
     const judged = strykerOutcome(
       ctx,
       ts,
-      first.result,
-      written.report,
-      meta && { ...meta, time: first.time },
+      ran.result,
+      second.report,
+      outcomeMeta(time, { dryRunRetry: "sentinel" }),
     );
-    return { ...judged, times: first.time };
+    return {
+      ...judged,
+      findings: [
+        retryFinding(entries.length, { mutants: untested.mutants, config: sentinel }),
+        ...judged.findings,
+      ],
+      times: time,
+    };
   }
   return retriedWithoutRelated(ctx, ts, { wrapper, entries, meta }, first.time);
 }
@@ -485,23 +510,34 @@ async function retriedWithoutRelated(
 const RETRY = "related-false";
 
 /** A shard of a join whose dry run was run again, as its own run says so. */
-function retriedShard(shard: string): RawFinding {
+function retriedShard(item: string): RawFinding {
+  const [shard, kind] = item.split(":");
+  const why =
+    kind === "sentinel"
+      ? "no test was related to its entries and they hold mutants, so its dry run ran once more with a one-test sentinel config"
+      : "no test was related to its entries and they hold 0 mutants, so its dry run ran once more with vitest.related=false";
   return {
     tool: "stryker",
     rule: "dry-run-retry",
     verdict: "pass",
-    message: `shard ${shard}: no test was related to its entries and they hold 0 mutants, so its dry run ran once more with vitest.related=false`,
+    message: `shard ${String(shard)}: ${why}`,
   };
 }
 
-function retryFinding(entries: number): RawFinding {
+function retryFinding(
+  entries: number,
+  sentinel?: { readonly mutants: number; readonly config: string },
+): RawFinding {
   return {
     tool: "stryker",
     rule: "dry-run-retry",
     verdict: "pass",
     message:
-      `no test is related to the ${String(entries)} entries and they hold 0 mutants: ` +
-      "Stryker's dry run ran once more with vitest.related=false",
+      sentinel === undefined
+        ? `no test is related to the ${String(entries)} entries and they hold 0 mutants: ` +
+          "Stryker's dry run ran once more with vitest.related=false"
+        : `no test is related to the ${String(entries)} entries and they hold ${String(sentinel.mutants)} mutants: ` +
+          `Stryker's dry run ran once more with a one-test sentinel config (${sentinel.config})`,
   };
 }
 

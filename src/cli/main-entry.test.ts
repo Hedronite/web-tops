@@ -80,7 +80,9 @@ describe("the project's Vitest config is found under every name Vitest accepts",
 
   it("writes a plain empty config when the project has none", () => {
     const { root, out } = project();
-    expect(readFileSync(writeKitConfig(root, out), "utf8")).toBe("export default {};\n");
+    expect(readFileSync(writeKitConfig(root, out), "utf8")).toBe(
+      `export default { test: { fsModuleCachePath: ${JSON.stringify(join(out, "module-cache"))} } };\n`,
+    );
   });
 
   it("writes its lines apart, and names bare vite when no vitest is installed beside the project", () => {

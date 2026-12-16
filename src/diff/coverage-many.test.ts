@@ -1,7 +1,8 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import type { Exec } from "../gate/types.ts";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Exec, ExecOptions } from "../gate/types.ts";
 import { DEFAULT_COVERAGE_EXCLUDES } from "../layers/coverage/scope.ts";
 import { vitestCoverageOf, vitestCoverageOfMany } from "./coverage.ts";
 
@@ -22,6 +23,37 @@ function stamped(log: string[][], code = 0): Exec {
     log.push([command, ...args]);
     return Promise.resolve({ code, stdout: "", stderr: "" });
   };
+}
+
+/** Runs one coverage with the given Playwright path in the process environment, and returns the options it ran with. */
+async function coverageOptionsWith(
+  browserPath: string | undefined,
+): Promise<ExecOptions | undefined> {
+  if (browserPath === undefined) delete process.env["PLAYWRIGHT_BROWSERS_PATH"];
+  else process.env["PLAYWRIGHT_BROWSERS_PATH"] = browserPath;
+  const seen: ExecOptions[] = [];
+  const exec: Exec = (_command, _args, options) => {
+    if (options !== undefined) seen.push(options);
+    return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+  };
+  await vitestCoverageOfMany(["src/a.test.ts"], { cwd: "/repo", exec });
+  expect(seen).toHaveLength(1);
+  return seen[0];
+}
+
+const dirs: string[] = [];
+const originalBrowserPath = process.env["PLAYWRIGHT_BROWSERS_PATH"];
+
+afterEach(() => {
+  if (originalBrowserPath === undefined) delete process.env["PLAYWRIGHT_BROWSERS_PATH"];
+  else process.env["PLAYWRIGHT_BROWSERS_PATH"] = originalBrowserPath;
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  dirs.push(dir);
+  return dir;
 }
 
 describe("vitestCoverageOfMany", () => {
@@ -82,5 +114,41 @@ describe("vitestCoverageOfMany", () => {
     await vitestCoverageOf("src/a.test.ts", { cwd: "/repo", exec: stamped(log) });
     expect((log[0] ?? []).slice(1, 3)).toEqual(["run", "src/a.test.ts"]);
     expect((log[0] ?? []).filter((arg) => arg.endsWith(".test.ts"))).toEqual(["src/a.test.ts"]);
+  });
+
+  it("writes an isolated module cache in its temporary output and removes it after the run", async () => {
+    const projectDir = tempDir("wt-cov-project-");
+    writeFileSync(
+      join(projectDir, "vitest.config.ts"),
+      'export default { test: { fsModuleCachePath: "node_modules/.vitest-cache" } };\n',
+    );
+    let configText = "";
+    let configPath = "";
+    const exec: Exec = (_command, args) => {
+      const flag = args.find((arg) => arg.startsWith("--config=")) ?? "";
+      configPath = flag.slice("--config=".length);
+      configText = readFileSync(configPath, "utf8");
+      return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+    };
+    await vitestCoverageOfMany(["src/a.test.ts"], { cwd: projectDir, exec });
+    const out = dirname(configPath);
+    const cache = join(out, "module-cache");
+    expect(configText).toContain(`const cachePath = ${JSON.stringify(cache)};`);
+    expect(configText).toContain("fsModuleCachePath: cachePath");
+    expect(configText).not.toContain("node_modules/.vitest-cache");
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("passes the scope marker and no Playwright path in every host state, keeping the rest of env", async () => {
+    const missing = join(tempDir("wt-cov-missing-"), "browsers");
+    const populated = tempDir("wt-cov-populated-");
+    writeFileSync(join(populated, "chromium-1234"), "");
+    for (const state of [undefined, missing, populated]) {
+      const env = (await coverageOptionsWith(state))?.env ?? {};
+      expect(env["WEBTOPS_SCOPE_COVERAGE"]).toBe("1");
+      expect(env["PLAYWRIGHT_BROWSERS_PATH"]).toBeUndefined();
+      expect(Object.keys(env)).not.toContain("PLAYWRIGHT_BROWSERS_PATH");
+      expect(env["PATH"]).toBe(process.env["PATH"]);
+    }
   });
 });

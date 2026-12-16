@@ -134,9 +134,18 @@ export async function vitestCoverageOfMany(
   const out = mkdtempSync(join(tmpdir(), "wt-cov-"));
   try {
     const config = writeKitConfig(run.cwd, out);
+    // The environment of a diff-scope coverage run: without any Playwright browser path, so the same tests cover the
+    // same functions on every host, and with the marker that skips browser probes.
+    const scopeEnvironment = (): Readonly<Record<string, string | undefined>> => {
+      const inherited = Object.fromEntries(
+        Object.entries(process.env).filter(([key]) => key !== "PLAYWRIGHT_BROWSERS_PATH"),
+      );
+      return { ...inherited, WEBTOPS_SCOPE_COVERAGE: "1" };
+    };
     const args = coverageArgs(testFiles, config, out, run);
     const result = await run.exec(join(run.cwd, "node_modules/.bin/vitest"), args, {
       cwd: run.cwd,
+      env: scopeEnvironment(),
     });
     return result.code === 0 ? readCoverage(out, run.cwd) : undefined;
   } finally {

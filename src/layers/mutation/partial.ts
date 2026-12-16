@@ -13,12 +13,12 @@ export interface ShardMeta {
   readonly shardEntries: readonly string[];
   /** Stryker's own elapsed time and the budget it ran under; absent where Stryker did not run. */
   readonly time?: StrykerTime;
-  /** Set when the first dry run found no related tests for a slice of 0 mutants and Stryker ran once more without them. */
+  /** Set when the first dry run found no related tests and Stryker ran once more: with the full suite (0 mutants) or the sentinel. */
   readonly dryRunRetry?: DryRunRetry;
 }
 
-/** The one retry there is: Stryker's Vitest runner told to run every test, not only those related to the files. */
-export type DryRunRetry = "related-false";
+/** The one retry there is: the full suite for 0 mutants, or the one-test sentinel for a slice that holds mutants. */
+export type DryRunRetry = "related-false" | "sentinel";
 
 /** Partial mutation artifact written by `--shard i/n` to `.web-tops/out/mutation/partial.json`. */
 export interface PartialMutation extends ShardMeta {
