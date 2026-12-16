@@ -18,6 +18,7 @@ import { driverRequest, writeRequest } from "./request.ts";
 const KIT = resolve(import.meta.dirname, "../../..");
 /** A browser run proves the rig; it kills no mutant a stand-in does and is too slow to repeat (R112). */
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] !== undefined;
 const made: (() => void)[] = [];
 const servers: Server[] = [];
 afterEach(() => {
@@ -231,20 +232,23 @@ const reasonAt = (cells: readonly MotionCell[], route: string): string => {
   const reading = judgeMotion({ version: 1, cells: [cellAt(cells, route)] });
   return reading.verdict === "not-evaluated" ? reading.reason : reading.verdict;
 };
-describe.skipIf(insideStryker)("a closed shadow root is read as an open one", () => {
-  it("reads the caret inside a closed root, and never passes a shown one", async () => {
-    const { cells, beacons } = await drive(PLANTS);
-    expect(wrong(PLANTS, cells)).toBe("");
-    // The kept root names the field, so the reason is the caret's blink, not a root the rig could not see into.
-    expect(reasonAt(cells, "/closed-caret")).toContain("caret blinks");
-    expect(reasonAt(cells, "/closed-delegates")).toContain("caret blinks");
-    expect(reasonAt(cells, "/closed-caret-late")).toContain("caret blinks");
-    // One answer from each of the two renders: the page's shadowRoot stayed null.
-    expect(beacons.length).toBeGreaterThan(0);
-    expect(beacons.every((one) => one === "private=true")).toBe(true);
-    // The sheet's own switching moves no pixel on a closed root, nor in an open root nested inside one.
-    expect(cellAt(cells, "/closed-transition").motion?.pageChanged).toBe(false);
-    expect(cellAt(cells, "/closed-open-caret").motion?.pageChanged).toBe(false);
-    expect(reasonAt(cells, "/closed-open-caret")).toContain("caret blinks");
-  }, 300_000);
-});
+describe.skipIf(insideStryker || scopeCoverage)(
+  "a closed shadow root is read as an open one",
+  () => {
+    it("reads the caret inside a closed root, and never passes a shown one", async () => {
+      const { cells, beacons } = await drive(PLANTS);
+      expect(wrong(PLANTS, cells)).toBe("");
+      // The kept root names the field, so the reason is the caret's blink, not a root the rig could not see into.
+      expect(reasonAt(cells, "/closed-caret")).toContain("caret blinks");
+      expect(reasonAt(cells, "/closed-delegates")).toContain("caret blinks");
+      expect(reasonAt(cells, "/closed-caret-late")).toContain("caret blinks");
+      // One answer from each of the two renders: the page's shadowRoot stayed null.
+      expect(beacons.length).toBeGreaterThan(0);
+      expect(beacons.every((one) => one === "private=true")).toBe(true);
+      // The sheet's own switching moves no pixel on a closed root, nor in an open root nested inside one.
+      expect(cellAt(cells, "/closed-transition").motion?.pageChanged).toBe(false);
+      expect(cellAt(cells, "/closed-open-caret").motion?.pageChanged).toBe(false);
+      expect(reasonAt(cells, "/closed-open-caret")).toContain("caret blinks");
+    }, 300_000);
+  },
+);
