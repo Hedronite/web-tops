@@ -19,12 +19,8 @@ function get(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
 }
 
-const NEW_TOOLS = [
-  "knip",
-  "eslint-plugin-react-hooks",
-  "secretlint",
-  "@secretlint/secretlint-rule-preset-recommend",
-] as const;
+const NEW_TOOLS = ["knip", "eslint-plugin-react-hooks", "secretlint"] as const;
+const DEPRECATED_PRESET = "@secretlint/secretlint-rule-preset-recommend";
 
 describe("M3 G0a: knip, the secrets scanner and react-hooks are pinned exactly", () => {
   it.each(NEW_TOOLS)("%s is a devDependency at its exact pin", (name) => {
@@ -43,6 +39,40 @@ describe("M3 G0a: knip, the secrets scanner and react-hooks are pinned exactly",
     const row = pins.split("\n").find((line) => line.startsWith("| Law readers |")) ?? "";
     for (const name of NEW_TOOLS) expect(row).toContain(`\`${name}\` ${TOOL_PINS[name]}`);
     expect(pins).toContain("`RuleTester`");
+  });
+});
+
+describe("P7: the deprecated secretlint preset package is removed", () => {
+  const manifests = [
+    "package.json",
+    "knip.json",
+    "web-tops.lock",
+    "bun.lock",
+    "profiles/ts-library.yaml",
+    "profiles/node-service.yaml",
+    ...["examples/astro-site", "examples/node-service", "examples/web-app", "poire/ts"].flatMap(
+      (dir) => [
+        `${dir}/package.json`,
+        `${dir}/bun.lock`,
+        `${dir}/knip.json`,
+        `${dir}/web-tops.lock`,
+      ],
+    ),
+  ];
+
+  it("is absent from package.json and TOOL_PINS", () => {
+    expect(get(pkg.devDependencies, DEPRECATED_PRESET)).toBeUndefined();
+    expect(Object.keys(TOOL_PINS)).not.toContain(DEPRECATED_PRESET);
+  });
+
+  it.each(manifests)("%s does not name the deprecated package", (path) => {
+    expect(readFileSync(join(root, path), "utf8")).not.toContain(DEPRECATED_PRESET);
+  });
+
+  it("keeps the built-in rule id in the scan config and the scanner at 14.0.1", () => {
+    expect(readFileSync(join(root, ".secretlintrc.json"), "utf8")).toContain(DEPRECATED_PRESET);
+    expect(get(pkg.devDependencies, "secretlint")).toBe("14.0.1");
+    expect(TOOL_PINS["secretlint"]).toBe("14.0.1");
   });
 });
 
@@ -72,13 +102,13 @@ describe("M3 G0a: the secrets scanner runs under Node and Bun", () => {
     const dir = mkdtempSync(join(tmpdir(), "wt-secretlint-"));
     made.push(dir);
     const rc = join(dir, ".secretlintrc.json");
-    writeFileSync(rc, JSON.stringify({ rules: [{ id: pkgName }] }));
+    writeFileSync(rc, JSON.stringify({ rules: [{ id: builtInRuleId }] }));
     writeFileSync(join(dir, "input.txt"), text);
     const options = { cwd: root, encoding: "utf8" } as const;
     const result = spawnSync(runtime, [bin, "--secretlintrc", rc, join(dir, "input.txt")], options);
     return { status: result.status, out: result.stdout + result.stderr };
   }
-  const pkgName = "@secretlint/secretlint-rule-preset-recommend";
+  const builtInRuleId = DEPRECATED_PRESET;
 
   it.each([process.execPath, "bun"])(
     "%s: fails on the documented fake and names the rule",
