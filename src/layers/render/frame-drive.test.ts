@@ -18,6 +18,7 @@ import type { Cell, SettleSettings } from "./types.ts";
 const KIT = resolve(import.meta.dirname, "../../..");
 /** A browser run proves the rig; it kills no mutant a stand-in does and is too slow to repeat (R112). */
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] !== undefined;
 const settle: SettleSettings = { quietMs: 40, stableSamples: 2, sampleMs: 20, timeoutMs: 2500 };
 const made: (() => void)[] = [];
 const servers: Server[] = [];
@@ -134,7 +135,7 @@ const judged = (
 };
 const selectors = (block: FocusFacts | undefined): readonly string[] =>
   (block?.elements ?? []).map((one) => one.selector);
-describe.skipIf(insideStryker)("W-45 walks into same-origin frames", () => {
+describe.skipIf(insideStryker || scopeCoverage)("W-45 walks into same-origin frames", () => {
   it("measures a ringed control inside a frame, and passes", async () => {
     const served = await serve();
     const block = await walk(served, "ringed", page(frame("f", innerPage(RING))));

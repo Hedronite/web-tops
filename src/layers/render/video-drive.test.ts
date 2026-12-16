@@ -20,6 +20,7 @@ import { driverRequest, writeRequest } from "./request.ts";
 const KIT = resolve(import.meta.dirname, "../../..");
 /** A browser run proves the rig; it kills no mutant a stand-in does and is too slow to repeat (R112). */
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] !== undefined;
 const servers: Server[] = [];
 afterAll(() => {
   for (const server of servers.splice(0)) server.close();
@@ -186,7 +187,7 @@ const VIDEO_PLANTS: readonly Plant[] = [
   ["video-poster-change-step-6", page(VIDEO(WITH_POSTER) + seekAt(6)), "refuse"],
 ];
 
-describe.skipIf(insideStryker)("a video is judged as a canvas is", () => {
+describe.skipIf(insideStryker || scopeCoverage)("a video is judged as a canvas is", () => {
   it("refuses one that plays and one whose poster gives way late, and passes a poster giving way once, early", async () => {
     const cells = await drive(VIDEO_PLANTS);
     expect(wrong(VIDEO_PLANTS, cells).join("\n")).toBe("");
