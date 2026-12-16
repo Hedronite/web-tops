@@ -16,6 +16,7 @@ import type { Cell, CellTheme, SettleSettings } from "./types.ts";
 const KIT = resolve(import.meta.dirname, "../../..");
 /** A browser run proves the settle rule; it kills no mutant a stand-in does and is too slow to repeat (R112). */
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] !== undefined;
 const settle: SettleSettings = { quietMs: 40, stableSamples: 2, sampleMs: 20, timeoutMs: 2500 };
 const made: (() => void)[] = [];
 const servers: Server[] = [];
@@ -528,7 +529,7 @@ function at(blocks: readonly FocusFacts[], index: number): FocusFacts {
   return found;
 }
 const attribute: CellTheme = { mechanism: "attribute", name: "data-theme", scheme: "dark" };
-describe.skipIf(insideStryker)("G1 the render driver", () => {
+describe.skipIf(insideStryker || scopeCoverage)("G1 the render driver", () => {
   it("settles a page, refuses one that never stops moving, and catches two renders that differ", async () => {
     const run = await drive([
       { route: "/stable", width: 640, height: 480, reducedMotion: false },
