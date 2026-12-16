@@ -4,6 +4,12 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+### Protocol 0.5.0
+Protocol `0.5.0` is the next minor after `0.4.0`: every schema `$id` moves to `/schemas/web-tops/0.5/`,
+all six schemas carry `/0.5/` ids, and the config and report schemas accept `0.5.x` protocol ids. A config
+naming `0.4.x` exits 2 with a message naming `Web-TOPS 0.5.0` and pointing at the
+`CHANGELOG.md "Protocol 0.5.0"` section.
+
 ### Changed
 
 - The diff (§6.4) and W-04's file set (§6.5) treat `poire/<name>/` as they treat `examples/<name>/`: a folder there
