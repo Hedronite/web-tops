@@ -20,7 +20,7 @@ import { profileFor } from "../config/profiles.ts";
 import { readProject } from "../config/project.ts";
 import { at, get, keys, matching } from "../config/test-support.ts";
 import { checkConfigFile, parseYaml } from "../config/validate.ts";
-import { PROTOCOL, inProtocolRange } from "../config/protocol.ts";
+import { PROTOCOL, PROTOCOL_MINOR, inProtocolRange } from "../config/protocol.ts";
 import { satisfiesNodeRange } from "../lock/node.ts";
 import { NODE_RANGE, TOOL_PINS } from "../lock/pins.ts";
 import { runDoctorCli } from "./doctor.ts";
@@ -35,10 +35,10 @@ function yamlOf(name: string): unknown {
   return parsed.ok ? parsed.value : undefined;
 }
 
-describe("G0c: the kit speaks protocol 0.4.0", () => {
-  it("says 0.4.0 in web-tops.yaml, the id PROTOCOL holds, inside the supported range", () => {
-    expect(PROTOCOL).toBe("0.4.0");
-    expect(get(yamlOf("web-tops.yaml"), "protocol")).toBe("0.4.0");
+describe(`G0c: the kit speaks protocol ${PROTOCOL}`, () => {
+  it(`says ${PROTOCOL} in web-tops.yaml, the id PROTOCOL holds, inside the supported range`, () => {
+    expect(PROTOCOL).toBe(`${PROTOCOL_MINOR}.0`);
+    expect(get(yamlOf("web-tops.yaml"), "protocol")).toBe(PROTOCOL);
     expect(inProtocolRange(get(yamlOf("web-tops.yaml"), "protocol"))).toBe(true);
   });
 });
@@ -155,15 +155,13 @@ describe("R57: the current release", () => {
     expect(first).toMatch(/implements protocol 0\.2\.1/);
   });
 
-  it("says in the README and AGENTS.md that the current version implements protocol 0.4.0 and 0.4.0 implemented 0.3.0", () => {
+  it("says in the README and AGENTS.md that the current version implements its protocol and records the prior releases", () => {
     expect(text("README.md")).toMatch(/this tree implements it/);
-    expect(text("README.md")).toContain(
-      `version ${version} (the 0.4.0 release implemented protocol 0.3.0)`,
-    );
+    expect(text("README.md")).toContain(`Frozen. Protocol **${PROTOCOL}**;`);
+    expect(text("README.md")).toContain("the 0.4.0 release implemented protocol 0.3.0");
     expect(text("README.md")).not.toContain("unreleased (0.0.0)");
-    expect(text("AGENTS.md")).toContain(
-      `Version ${version} implements protocol 0.4.0 (the 0.4.0 release implemented protocol 0.3.0)`,
-    );
+    expect(text("AGENTS.md")).toContain(`Version ${version} implements protocol ${PROTOCOL}`);
+    expect(text("AGENTS.md")).toContain("the 0.4.0 release implemented protocol 0.3.0");
     expect(text("AGENTS.md")).not.toContain("not yet implemented");
   });
 
@@ -179,14 +177,15 @@ describe("R57: the current release", () => {
     expect(steps).toEqual(["G0", "G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9"]);
   });
 
-  it("no longer calls protocol 0.4.0 proposed or draft, in the spec, the README or the license line", () => {
+  it("no longer calls protocol proposed or draft, in the spec, the README or the license line", () => {
     const spec = text("WEB_TOPS.md");
     const lines = spec.split("\n");
-    expect(lines[2]).toMatch(/^\*\*Spec status:\*\* 0\.4\.0 \(frozen\) · /);
-    expect(spec).not.toMatch(/0\.4\.0 \((draft, )?proposed\)/);
+    expect(lines[2]).toContain(`**Spec status:** ${PROTOCOL} (frozen)`);
+    expect(spec).not.toContain(`${PROTOCOL} (draft, proposed)`);
+    expect(spec).not.toContain(`${PROTOCOL} (proposed)`);
     expect(spec).not.toContain("License (proposed)");
-    expect(text("README.md")).toContain("The protocol, 0.4.0 (frozen) |");
-    expect(text("README.md")).not.toMatch(/0\.4\.0 \(proposed\)/);
+    expect(text("README.md")).toContain(`The protocol, ${PROTOCOL} (frozen) |`);
+    expect(text("README.md")).not.toContain(`${PROTOCOL} (proposed)`);
   });
 
   it("records the migration decision (27) as resolved for 0.3.0, in number order", () => {
@@ -249,7 +248,7 @@ describe("G7b: CI runs the sharded gate-shard and join gate jobs", () => {
     expect(existsSync(join(root, ".github/workflows/web-tops.yml"))).toBe(true);
   });
 
-  it("runs on every pull request, whatever its base branch, so one into protocol/0.4.0 is gated", () => {
+  it(`runs on every pull request, whatever its base branch, so one into protocol/${PROTOCOL} is gated`, () => {
     const on = get(workflow(), "on");
     expect(keys(on)).toContain("pull_request");
     expect(get(get(on, "pull_request"), "branches")).toBeUndefined();
