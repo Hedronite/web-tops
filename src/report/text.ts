@@ -1,4 +1,5 @@
 import { CENSUS_RULE_PREFIX } from "../census/kinds.ts";
+import { endsRun } from "../config/report.ts";
 import { hasRun, type Finding, type Report, type ReportLayer } from "./types.ts";
 
 const REQUIRED_BY = /^(?:(.+) \()?required by ([^)]+?)\)?$/u;
@@ -104,6 +105,19 @@ function lawsCountLine(report: Report): string[] {
     : [`laws: ${String(laws.judged)} of ${String(laws.of)} judged (${laws.class})`];
 }
 
+function membersLines(report: Report): string[] {
+  if (report.members === undefined) return [];
+  const rows = report.members.map((member) => {
+    const endingLayers = member.layers
+      .filter((layer) => endsRun(layer.verdict, layer.required))
+      .map((layer) => layer.id);
+    const outcome = member.passed ? "passed" : "failed";
+    const tail = endingLayers.length === 0 ? "" : ` (${endingLayers.join(", ")})`;
+    return `  ${member.root} (${member.package}, ${member.class}): ${outcome}${tail}`;
+  });
+  return ["members:", ...rows, ""];
+}
+
 function totalsLine(report: Report): string {
   const { in_range: inRange, ran, failed, not_evaluated: notEvaluated } = report.counts;
   return `layers: ${String(inRange)} in range, ${String(ran)} ran, ${String(failed)} failed, ${String(notEvaluated)} not-evaluated`;
@@ -125,6 +139,7 @@ export function formatText(report: Report): string {
     "",
     ...lawsLines(report),
     ...problemLines(report),
+    ...membersLines(report),
     ...lawsCountLine(report),
     totalsLine(report),
     ...endLines(report),

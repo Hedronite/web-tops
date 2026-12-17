@@ -184,3 +184,13 @@ describe("R76 passing census findings fold into one count for each kind in the t
     expect(kept).toHaveLength(5);
   });
 });
+
+describe("G2a-2 workspace-root members block", () => {
+  it("prints one line per member before the final totals", () => {
+    const text = formatText(fixture("workspace-root-pass"));
+    expect(text).toContain(
+      "members:\n  packages/core (core, ts-library): passed\n  packages/cli (cli, cli): passed\n",
+    );
+    expect(text.indexOf("members:")).toBeLessThan(text.indexOf("layers: 7 in range"));
+  });
+});

@@ -28,7 +28,7 @@ export const VERDICTS = [
 ] as const;
 
 /** The report format's own version (WEB_TOPS.md section 6.6): it changes only when the report's shape does. */
-export const REPORT_VERSION = "2.5.0";
+export const REPORT_VERSION = "2.6.0";
 
 export type BuiltInLayerId = (typeof LAYER_IDS)[number];
 
@@ -287,6 +287,28 @@ export function summarizeLaws(findings: readonly Finding[], className: ClassName
   };
 }
 
+export interface MemberLayer {
+  readonly id: string;
+  readonly gate: LayerReport["gate"];
+  readonly tier: Tier;
+  readonly verdict: Verdict;
+  readonly required: boolean;
+  readonly reason?: string;
+}
+
+export interface MemberSummary {
+  readonly package: string;
+  readonly root: string;
+  readonly class: ClassName;
+  readonly enforce: Enforce;
+  readonly enforced: boolean;
+  readonly passed: boolean;
+  readonly exit_code: 0 | 1 | 2 | 3 | 4;
+  readonly counts: GateReport["counts"];
+  readonly layers: readonly MemberLayer[];
+  readonly report_path: string;
+}
+
 export interface GateReport {
   readonly report_version: string;
   readonly protocol: string;
@@ -310,6 +332,8 @@ export interface GateReport {
     readonly required_not_evaluated: number;
   };
   readonly layers: readonly LayerReport[];
+  /** On a workspace-root aggregate: the compact summary of every member report. */
+  readonly members?: readonly MemberSummary[];
   /** Present when the laws layer ran: the number of required laws judged, of those the class requires. */
   readonly laws?: LawsSummary;
   // Optional fields the runner writes beside the required set.
@@ -474,8 +498,202 @@ function lawsCounts(report: GateReport): readonly Problem[] {
 const lawsFindings = (report: GateReport): readonly Finding[] =>
   report.layers.find((layer) => layer.id === "laws")?.findings ?? [];
 
+const MEMBER_VERDICT_RANK: Readonly<Record<Verdict, number>> = {
+  fail: 8,
+  refuse: 7,
+  "ack-missing": 6,
+  "not-run": 5,
+  "not-evaluated": 4,
+  vacuous: 3,
+  pass: 2,
+  skip: 1,
+};
+
+const RELATIVE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\\]+$/u;
+
+const needsReason = (verdict: Verdict): boolean => verdict === "skip" || verdict === "not-run";
+
+function memberCountProblems(members: readonly MemberSummary[]): readonly Problem[] {
+  return members.length === 0
+    ? one("/members", "a workspace-root report needs at least one member")
+    : [];
+}
+
+function mark(seen: Set<string>, value: string): boolean {
+  const first = !seen.has(value);
+  seen.add(value);
+  return first;
+}
+
+function duplicateMemberProblems(
+  members: readonly MemberSummary[],
+  valueOf: (member: MemberSummary) => string,
+  key: string,
+  what: string,
+): Problem[] {
+  const seen = new Set<string>();
+  return members.flatMap((member, index) =>
+    mark(seen, valueOf(member))
+      ? []
+      : one(`/members/${String(index)}/${key}`, `duplicate member ${what} "${valueOf(member)}"`),
+  );
+}
+
+function memberPathProblems(members: readonly MemberSummary[]): Problem[] {
+  return members.flatMap((member, index) =>
+    (
+      [
+        ["root", member.root],
+        ["report_path", member.report_path],
+      ] as const
+    ).flatMap(([key, value]) =>
+      RELATIVE_PATH.test(value)
+        ? []
+        : one(
+            `/members/${String(index)}/${key}`,
+            `${key} must be a POSIX relative path inside the workspace root`,
+          ),
+    ),
+  );
+}
+
+function aggregateOrderProblems(layers: readonly LayerReport[]): readonly Problem[] {
+  const ordered =
+    layers.length === LAYER_IDS.length &&
+    layers.every((layer, index) => layer.id === LAYER_IDS[index]);
+  return ordered
+    ? []
+    : one("/layers", "aggregate layers must be the seven built-in layers in order");
+}
+
+function entriesFor(members: readonly MemberSummary[], id: string): readonly MemberLayer[] {
+  return members.flatMap((member) => member.layers.filter((entry) => entry.id === id));
+}
+
+function worse(best: Verdict | undefined, verdict: Verdict): Verdict {
+  if (best === undefined) return verdict;
+  return MEMBER_VERDICT_RANK[verdict] > MEMBER_VERDICT_RANK[best] ? verdict : best;
+}
+
+function worstOf(entries: readonly MemberLayer[]): Verdict | undefined {
+  return entries.reduce<Verdict | undefined>(
+    (best, entry) => worse(best, entry.verdict),
+    undefined,
+  );
+}
+
+function candidateVerdictProblem(
+  layer: LayerReport,
+  index: number,
+  worst: Verdict | undefined,
+): readonly Problem[] {
+  if (worst === undefined || layer.verdict === worst) return [];
+  return one(
+    `/layers/${String(index)}/verdict`,
+    `aggregate verdict must be the worst member verdict (${worst})`,
+  );
+}
+
+function candidateRequiredProblem(
+  layer: LayerReport,
+  index: number,
+  entries: readonly MemberLayer[],
+): readonly Problem[] {
+  const required = entries.some((entry) => entry.required);
+  return layer.required === required
+    ? []
+    : one(
+        `/layers/${String(index)}/required`,
+        "aggregate required must be true when any member layer requires it",
+      );
+}
+
+function candidateReasonProblem(layer: LayerReport, index: number): readonly Problem[] {
+  return needsReason(layer.verdict) && layer.reason === undefined
+    ? one(`/layers/${String(index)}/reason`, "a skipped or not-run aggregate layer needs a reason")
+    : [];
+}
+
+function aggregateLayerProblems(
+  layer: LayerReport,
+  index: number,
+  members: readonly MemberSummary[],
+): Problem[] {
+  const entries = entriesFor(members, layer.id);
+  const worst = worstOf(entries);
+  return [
+    ...candidateVerdictProblem(layer, index, worst),
+    ...candidateRequiredProblem(layer, index, entries),
+    ...candidateReasonProblem(layer, index),
+  ];
+}
+
+function aggregateLayerListProblems(
+  report: GateReport,
+  members: readonly MemberSummary[],
+): Problem[] {
+  return report.layers.flatMap((layer, index) => aggregateLayerProblems(layer, index, members));
+}
+
+function noProblems(report: GateReport): boolean {
+  return (report.problems ?? []).length === 0;
+}
+
+function allMembersPassed(members: readonly MemberSummary[]): boolean {
+  return members.every((member) => member.passed);
+}
+
+function workspaceClean(report: GateReport, members: readonly MemberSummary[]): boolean {
+  return noProblems(report) && allMembersPassed(members) && endingCount(report) === 0;
+}
+
+function workspacePassedProblems(report: GateReport, clean: boolean): readonly Problem[] {
+  if (report.passed === undefined || report.passed === clean) return [];
+  return one(
+    "/passed",
+    "workspace passed is true only when problems is empty, every member passed, and no aggregate layer ends the run",
+  );
+}
+
+function workspaceExit(expected: 0 | 1, report: GateReport): readonly Problem[] {
+  if (report.exit_code === undefined || report.exit_code === expected) return [];
+  return one("/exit_code", `exit_code must be ${String(expected)}`);
+}
+
+function workspaceExitProblems(report: GateReport, clean: boolean): readonly Problem[] {
+  const passed = report.passed ?? clean;
+  const expected: 0 | 1 = !report.enforced || passed ? 0 : 1;
+  return workspaceExit(expected, report);
+}
+
+function workspaceAggregateProblems(
+  report: GateReport,
+  members: readonly MemberSummary[],
+): Problem[] {
+  const clean = workspaceClean(report, members);
+  return [
+    ...aggregateOrderProblems(report.layers),
+    ...aggregateLayerListProblems(report, members),
+    ...workspacePassedProblems(report, clean),
+    ...workspaceExitProblems(report, clean),
+  ];
+}
+
+function workspaceChecks(report: GateReport): readonly Problem[] {
+  if (report.class !== "workspace-root") return [];
+  const members = report.members ?? [];
+  return [
+    ...memberCountProblems(members),
+    ...duplicateMemberProblems(members, (member) => member.root, "root", "root"),
+    ...duplicateMemberProblems(members, (member) => member.package, "package", "package"),
+    ...memberPathProblems(members),
+    ...(report.members === undefined ? [] : workspaceAggregateProblems(report, report.members)),
+  ];
+}
+
 const CHECKS: readonly ((report: GateReport) => readonly Problem[])[] = [
   duplicateLayers,
+  workspaceChecks,
   findingCounts,
   lawsCounts,
   notEvaluatedCount,
@@ -483,7 +701,7 @@ const CHECKS: readonly ((report: GateReport) => readonly Problem[])[] = [
   failedCount,
   ranCount,
   enforcedFlag,
-  passedFlag,
+  (report) => (report.class === "workspace-root" ? [] : passedFlag(report)),
 ];
 
 function consistency(report: GateReport): readonly Problem[] {

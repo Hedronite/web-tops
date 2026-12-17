@@ -4,7 +4,15 @@ import type { GateReport, LayerReport, Verdict } from "../config/report.ts";
 export { endsRun, REPORT_VERSION, VERDICTS } from "../config/report.ts";
 export type { LayerTimes } from "../config/report.ts";
 export type { RawFinding } from "./findings.ts";
-export type { Finding, LawsSummary, Metrics, Tool, Verdict } from "../config/report.ts";
+export type {
+  Finding,
+  LawsSummary,
+  MemberLayer,
+  MemberSummary,
+  Metrics,
+  Tool,
+  Verdict,
+} from "../config/report.ts";
 export type { Enforce } from "../config/types.ts";
 export type { ContrastBlock, ReportPair } from "../config/report.ts";
 export type Report = GateReport;
