@@ -169,6 +169,50 @@ describe("G9a: webtops baseline is the only writer, from a passing report on a c
     expect(existsSync(join(dir, BASELINE))).toBe(false);
   });
 
+  it("reads only ending findings when a layer carries a non-ending finding too", async () => {
+    const layers = objectOf(source)["layers"];
+    const list = Array.isArray(layers) ? layers : [];
+    const broken = list.map((layer: unknown) =>
+      objectOf(layer)["id"] === "crap"
+        ? {
+            ...objectOf(layer),
+            verdict: "fail",
+            findings: [
+              {
+                tool: "webtops",
+                rule: "passing-note",
+                law: null,
+                verdict: "pass",
+                message: "x",
+                file: "src/a.ts",
+                line: 1,
+                fingerprint: "fp1:0123456789abcdef",
+              },
+              {
+                tool: "webtops",
+                rule: "complexity-error",
+                law: null,
+                verdict: "fail",
+                message: "src/a.ts does not parse",
+                file: "src/a.ts",
+                line: 1,
+                fingerprint: "fp1:1123456789abcdef",
+              },
+            ],
+          }
+        : layer,
+    );
+    const { dir } = repoWithReport({
+      passed: false,
+      exit_code: 1,
+      layers: broken,
+      counts: { in_range: 7, ran: 7, failed: 2, not_evaluated: 0, required_not_evaluated: 0 },
+    });
+    expect(JSON.stringify(await run(dir))).toContain(
+      "crap has complexity-error, which a baseline does not hold",
+    );
+  });
+
   it("names the uncommitted files in its refusal, and says how many more there are (G9-7)", async () => {
     const one = repoWithReport();
     write(one.dir, { "src/a.ts": "export const a = 3;\n", "src/new.ts": "export const n = 1;\n" });
@@ -272,7 +316,7 @@ describe("G9a: webtops baseline is the only writer, from a passing report on a c
   });
 
   it("refuses a class with no launch profile", async () => {
-    const { dir } = repoWithReport({ class: "cli" });
+    const { dir } = repoWithReport({ class: "workspace-root" });
     expect(JSON.stringify(await run(dir))).toContain("has no launch profile");
   });
 });

@@ -3,7 +3,7 @@ id: W-09
 title: "No unnecessary type parameters; no conditional-type chains deeper than 2 (T-08)"
 family: "Types"
 severity: A
-classes: [ts-library, ui-components, astro-site, web-app, node-service]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
 reader:
   kinds: [tl, an]
   text: "tl: `no-unnecessary-type-parameters`; an"

@@ -3,7 +3,7 @@ id: W-32
 title: "Oracle-first: tests derive from the contract, not the function body"
 family: "Tests, suppressions, security, build"
 severity: A
-classes: [ts-library, ui-components, astro-site, web-app, node-service]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
 reader:
   kinds: [at]
   text: "at"

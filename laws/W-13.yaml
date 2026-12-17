@@ -3,7 +3,7 @@ id: W-13
 title: "Caught values are `unknown` and narrowed, including `.catch` callbacks; a rethrow keeps `{ cause }` (T-10)"
 family: "Async and errors"
 severity: R
-classes: [ts-library, ui-components, astro-site, web-app, node-service]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
 reader:
   kinds: [tl]
   text: "tl: `useUnknownInCatchVariables` (in `strict`), `use-unknown-in-catch-callback-variable`; `preserve-caught-error`, a core rule that `@eslint/js` 10 recommends at `error`"

@@ -3,7 +3,7 @@ id: W-12
 title: "Concurrency is bounded: no `Promise.all` over input of unbounded size; independent awaits are not serialized in a loop"
 family: "Async and errors"
 severity: A
-classes: [ts-library, ui-components, astro-site, web-app, node-service]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
 reader:
   kinds: [tl, an]
   text: "tl: `no-await-in-loop`; an"

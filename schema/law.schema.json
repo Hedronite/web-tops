@@ -91,6 +91,8 @@
     "note": { "type": "string", "minLength": 1 }
   },
   "$defs": {
-    "class": { "enum": ["ts-library", "ui-components", "astro-site", "web-app", "node-service"] }
+    "class": {
+      "enum": ["ts-library", "ui-components", "astro-site", "web-app", "node-service", "cli"]
+    }
   }
 }

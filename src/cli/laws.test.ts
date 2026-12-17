@@ -6,7 +6,8 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { parse } from "yaml";
-import { loadCatalog, syncTables } from "../laws/catalog/index.ts";
+import { LAW_CLASSES, loadCatalog, syncTables } from "../laws/catalog/index.ts";
+import { profileFor } from "../config/profiles.ts";
 import type { Law } from "../laws/catalog/index.ts";
 import type { Io } from "./io.ts";
 import { runLawsCli } from "./laws.ts";
@@ -113,13 +114,21 @@ describe("webtops laws list (G1b)", () => {
   });
 
   it("exits 2 with the classes it knows for a class it does not", async () => {
-    const { code, out, err } = await laws(["list", "--class", "cli"]);
+    const { code, out, err } = await laws(["list", "--class", "workspace-root"]);
     expect(code).toBe(2);
     expect(out).toBe("");
-    expect(err).toContain(
-      'unknown class "cli" (one of ts-library, ui-components, astro-site, web-app, node-service)',
-    );
+    expect(err).toContain(`unknown class "workspace-root" (one of ${LAW_CLASSES.join(", ")})`);
     expect(err).toContain("usage: webtops laws");
+  });
+
+  it("lists the cli required laws once cli has a launch profile", async () => {
+    if (profileFor("cli") === undefined) return;
+    expect((await laws(["list", "--class", "cli", "--required"])).out.split("\n")[0]).toBe(
+      "18 of 49 laws (class cli, required)",
+    );
+    expect((await laws(["list", "--class", "cli"])).out.split("\n")[0]).toBe(
+      "28 of 49 laws (class cli)",
+    );
   });
 
   it("exits 2 for a word it does not take, an option it does not know and an option with no value", async () => {
@@ -179,7 +188,7 @@ describe("webtops laws with a bad subcommand or a bad catalog", () => {
 
   it("names each invalid file and field, and exits 2, for a catalog that is not valid", async () => {
     const dir = folder({
-      "W-01.yaml": asYaml({ ...plainLaw("W-01"), reader: undefined, classes: ["cli"] }),
+      "W-01.yaml": asYaml({ ...plainLaw("W-01"), reader: undefined, classes: ["workspace-root"] }),
     });
     const { code, out, err } = await laws(["list"], ROOT, dir);
     expect(code).toBe(2);
@@ -188,7 +197,7 @@ describe("webtops laws with a bad subcommand or a bad catalog", () => {
     expect(lines).toHaveLength(4);
     expect(lines[0]).toBe("webtops laws: the catalog is invalid");
     expect(lines.slice(1, 3).sort()).toEqual([
-      '  W-01.yaml/classes/0: must be equal to one of the allowed values: ["ts-library","ui-components","astro-site","web-app","node-service"]',
+      '  W-01.yaml/classes/0: must be equal to one of the allowed values: ["ts-library","ui-components","astro-site","web-app","node-service","cli"]',
       "  W-01.yaml/reader: must have required property 'reader'",
     ]);
     expect(lines[3]).toBe("");

@@ -3,7 +3,7 @@ id: W-01
 title: "No `any`, explicit or implicit, and no unchecked flow of an `any` value (T-01)"
 family: "Types"
 severity: R
-classes: [ts-library, ui-components, astro-site, web-app, node-service]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
 reader:
   kinds: [tl]
   text: "tl: `no-explicit-any`, `no-unsafe-assignment`, `-member-access`, `-call`, `-return`, `-argument`; `noImplicitAny`"

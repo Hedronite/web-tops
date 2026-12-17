@@ -50,8 +50,9 @@ describe("G3a the laws the probe proves are the catalog's ticked lint and compil
     }
   });
 
-  it("a class the catalog does not know maps nothing, and a law with no class list is mapped by every class", () => {
-    expect(ids("cli")).toEqual([]);
+  it("a command-line class maps the shared laws, and an unknown class maps nothing", () => {
+    expect(ids("cli")).toEqual(ids("node-service"));
+    expect(ids("workspace-root")).toEqual([]);
     expect(lawsOfClass([], "ts-library")).toEqual([]);
     expect(lawsOfClass([{ id: "W-99", proofs: [] }], "anything")).toHaveLength(1);
   });
