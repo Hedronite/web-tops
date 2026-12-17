@@ -207,7 +207,7 @@ export const coverageLayer: Layer = {
   id: "coverage",
   gate: 3,
   tier: 1,
-  classes: ["ts-library", "ui-components", "astro-site", "web-app", "node-service"],
+  classes: ["ts-library", "ui-components", "astro-site", "web-app", "node-service", "cli"],
   requires: ["tests"],
   produces: [],
   consumes: [

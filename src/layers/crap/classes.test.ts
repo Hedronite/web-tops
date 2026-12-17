@@ -8,6 +8,7 @@ describe("the CRAP layer's classes", () => {
       "astro-site",
       "web-app",
       "node-service",
+      "cli",
     ]);
   });
 });

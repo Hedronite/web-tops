@@ -674,7 +674,7 @@ export const mutationLayer: Layer = {
   id: "mutation",
   gate: 5,
   tier: 1,
-  classes: ["ts-library", "ui-components", "astro-site", "web-app", "node-service"],
+  classes: ["ts-library", "ui-components", "astro-site", "web-app", "node-service", "cli"],
   requires: ["tests"],
   produces: [],
   consumes: [{ artifact: "vitest-config", from: "tests" }],

@@ -61,6 +61,18 @@ describe("gate 2 says which tool it could not run", () => {
     expect(seenTimeout).toBe(TESTS_TIMEOUT_MS);
   });
 
+  it("passes no shuffle flags when the config turns shuffle off", async () => {
+    let seen: readonly string[] = [];
+    const exec: Exec = (_command, args) => {
+      seen = args;
+      return Promise.resolve({ code: null, stdout: "", stderr: "", failure: "tool-timeout" });
+    };
+    const ctx = { ...context(exec), config: cfg({ tests: { shuffle: false } }) };
+    await testsLayer.run(ctx);
+    const at = seen.indexOf("--allowOnly=false");
+    expect(seen[at + 1]).toBe("--reporter=default");
+  });
+
   it("exposes classes, skipped statuses, and anchored stack frame matcher", () => {
     expect(testsLayer.classes).toEqual([
       "ts-library",
@@ -68,6 +80,7 @@ describe("gate 2 says which tool it could not run", () => {
       "astro-site",
       "web-app",
       "node-service",
+      "cli",
     ]);
     expect(testsLayer.requires).toEqual([]);
     expect(SKIPPED.has("pending")).toBe(true);

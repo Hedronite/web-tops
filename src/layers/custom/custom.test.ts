@@ -145,6 +145,7 @@ describe("G9 the custom layer runs its command under the rules every layer runs 
       "astro-site",
       "web-app",
       "node-service",
+      "cli",
     ]);
   });
   it("refuses when the tool is missing, naming the layer's own rule and the command as the cause", async () => {
