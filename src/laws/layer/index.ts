@@ -23,7 +23,15 @@ import type { LawEntry, LawReader, LawReading, ReadInput } from "../../laws/read
 /** The laws layer (WEB_TOPS.md sections 3.1 and 6.5): it reads what gate 1 wrote, and runs no lint a second time. */
 
 function classes(): readonly string[] {
-  return ["ts-library", "ui-components", "astro-site", "web-app", "node-service", "cli"];
+  return [
+    "ts-library",
+    "ui-components",
+    "astro-site",
+    "web-app",
+    "node-service",
+    "cli",
+    "workspace-root",
+  ];
 }
 
 /** The ESLint question is asked once, the first time a reader needs it. */

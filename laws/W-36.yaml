@@ -3,7 +3,7 @@ id: W-36
 title: "No `set:html`, `dangerouslySetInnerHTML` or `innerHTML` with unsanitized input"
 family: "Tests, suppressions, security, build"
 severity: R
-classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli, workspace-root]
 reader:
   kinds: [an]
   text: "an"

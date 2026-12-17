@@ -3,7 +3,7 @@ id: W-02
 title: "No type assertions (`as`, `<T>x`) and no non-null `!`; `as const` is allowed (T-02)"
 family: "Types"
 severity: R
-classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli, workspace-root]
 reader:
   kinds: [tl]
   text: 'tl: `consistent-type-assertions` (`assertionStyle: "never"`), `no-non-null-assertion`'

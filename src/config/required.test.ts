@@ -92,6 +92,7 @@ describe("G3a: required laws are the judged laws a class maps", () => {
     ["web-app", 24, 25],
     ["node-service", 18, 18],
     ["cli", 18, 18],
+    ["workspace-root", 18, 18],
   ] as const;
   it.each(counts.filter(([name]) => profileFor(name) !== undefined))(
     "%s requires %i laws, %i when the project depends on Astro",
@@ -156,6 +157,7 @@ describe("G3a: required layers", () => {
     ]);
     expect(needs("node-service")).toBe(false);
     if (profileFor("cli") !== undefined) expect(needs("cli")).toBe(false);
+    if (profileFor("workspace-root") !== undefined) expect(needs("workspace-root")).toBe(false);
   });
 
   it("lists them in report order and only built-in layers", () => {
@@ -226,8 +228,8 @@ describe("R55: W-47 and W-48 join the catalog, unjudged", () => {
     expect(JUDGED_LAWS).not.toContain("W-47");
     expect(JUDGED_LAWS).not.toContain("W-48");
     const expected = [19, 20, 25, 24, 18];
-    expect(PROFILES.map((p) => requiredLaws(p, noAstro).length)).toEqual(
-      profileFor("cli") === undefined ? expected : [...expected, 18],
-    );
+    if (profileFor("cli") !== undefined) expected.push(18);
+    if (profileFor("workspace-root") !== undefined) expected.push(18);
+    expect(PROFILES.map((p) => requiredLaws(p, noAstro).length)).toEqual(expected);
   });
 });

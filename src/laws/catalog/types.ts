@@ -6,6 +6,7 @@ export const LAW_CLASSES = [
   "web-app",
   "node-service",
   "cli",
+  "workspace-root",
 ] as const;
 
 export type LawClass = (typeof LAW_CLASSES)[number];

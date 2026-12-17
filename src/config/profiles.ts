@@ -168,6 +168,18 @@ export const PROFILES: readonly Profile[] = [
     extraLaws: [],
     conditionalLaws: [],
   },
+  {
+    class: "workspace-root",
+    linesFloor: 0,
+    crapCap: 1,
+    unexplainedSurvivorsMax: 0,
+    mutationBudgetMinutes: 30,
+    layers: [],
+    steps: [],
+    conditionalSteps: [],
+    extraLaws: [],
+    conditionalLaws: [],
+  },
 ];
 
 /** The profile of a class, or undefined for a class without a launch profile. */

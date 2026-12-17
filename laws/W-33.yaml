@@ -3,7 +3,7 @@ id: W-33
 title: "Tests are deterministic: fake timers, no live network, seeded randomness"
 family: "Tests, suppressions, security, build"
 severity: R
-classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli, workspace-root]
 reader:
   kinds: [an]
   text: "an (heuristic)"

@@ -3,7 +3,7 @@ id: W-34
 title: "No focused or skipped tests committed"
 family: "Tests, suppressions, security, build"
 severity: R
-classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli, workspace-root]
 reader:
   kinds: [tl]
   text: "tl: `@vitest/eslint-plugin` (1.6) `no-focused-tests`, `no-disabled-tests`"

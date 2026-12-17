@@ -274,7 +274,7 @@ only `webtops baseline` does (§6.7). It refuses to overwrite without `--force`.
 | `web-app` | Interactive app: Vite + React SPA, or Astro SSR with islands | **Yes** |
 | `node-service` | API or backend on Bun or Node | **Yes** |
 | `cli` | Command-line tool | **Yes** |
-| `workspace-root` | Bun workspace / Turborepo root; checks boundaries, delegates to members | No (high priority) |
+| `workspace-root` | Bun workspace / Turborepo root; checks boundaries, delegates to members | **Yes** |
 | `config-only` | Schema or configuration packages | No |
 
 The TS-TOPS sketch's `monorepo-package` is dropped: a package in a monorepo has the class of what
@@ -284,22 +284,23 @@ have different budgets.
 
 ### 5.2 Proposed floors by class
 
-| | `ts-library` | `ui-components` | `astro-site` | `web-app` | `node-service` | `cli` |
-|---|---|---|---|---|---|---|
-| Line coverage floor | 85% | 80% | 70% | 70% | 80% | 80% |
-| CRAP cap | 4 | 5 | 6 | 6 | 5 | 5 |
-| `unexplained_survivors_max` | **0** | 1 | 2 | 2 | 1 | 1 |
-| Package exports (`publint`, `attw`) | tier 1 | tier 1 | no | no | no | no |
-| `size-limit` per entry | required | required | no | no | no | no |
-| HTML validity, axe, links | no | on fixture pages | required | required | no | no |
-| JS per page or route (brotli) | n/a | n/a | 0 KB unless the page has islands; ≤ 50 KB with | ≤ 170 KB per route | n/a | n/a |
-| Extra laws | W-18 | W-18, W-22, W-37, W-47; W-27 when Astro | W-20–W-31, W-37, W-42–W-46, W-47, W-49 | W-20–W-29, W-37, W-42–W-46, W-47; W-27 when Astro | W-06 strict | none |
-| Required layers | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, laws | hygiene, tests, coverage, crap, mutation, laws |
+| | `ts-library` | `ui-components` | `astro-site` | `web-app` | `node-service` | `cli` | `workspace-root` |
+|---|---|---|---|---|---|---|---|
+| Line coverage floor | 85% | 80% | 70% | 70% | 80% | 80% | 0% |
+| CRAP cap | 4 | 5 | 6 | 6 | 5 | 5 | 1 |
+| `unexplained_survivors_max` | **0** | 1 | 2 | 2 | 1 | 1 | 0 |
+| Package exports (`publint`, `attw`) | tier 1 | tier 1 | no | no | no | no | no |
+| `size-limit` per entry | required | required | no | no | no | no | no |
+| HTML validity, axe, links | no | on fixture pages | required | required | no | no | no |
+| JS per page or route (brotli) | n/a | n/a | 0 KB unless the page has islands; ≤ 50 KB with | ≤ 170 KB per route | n/a | n/a | n/a |
+| Extra laws | W-18 | W-18, W-22, W-37, W-47; W-27 when Astro | W-20–W-31, W-37, W-42–W-46, W-47, W-49 | W-20–W-29, W-37, W-42–W-46, W-47; W-27 when Astro | W-06 strict | none | none |
+| Required layers | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, laws | hygiene, tests, coverage, crap, mutation, laws | hygiene, tests, coverage, crap, mutation, laws |
 
 There is one CRAP cap per class, the same for every author; there is no per-author cap. The cap
 binds new and changed functions: under `ratchet` (§6.7) it applies to them, and the ratchet holds
 legacy functions at their baseline, so they must not get worse.
 All numbers except the caps are **proposed**.
+`workspace-root` is a conductor profile: its numbers are conductor sentinels and the root delegates to its member packages; the root installs once and each member runs under its own class profile, baseline and ratchet.
 The caps were measured in M2.5 over LuminosiTS and the kit, and kept. `ts-library` keeps 4: the kit
 meets it, and 162 of the 194 sampled library functions do (83.5 %), against 173 at 6.
 `ui-components` keeps 5: 90.9 % of its functions pass at 4, 93.5 % at 5 and 97.4 % at 6. `web-app`

@@ -67,7 +67,7 @@ describe("validateLaw (G1a: an invalid file fails)", () => {
 
   it("fails a class that is not a launch class, an empty list and a repeated class", () => {
     expect(
-      problemsOf(lawWith({ classes: ["workspace-root"], conditional_classes: undefined })),
+      problemsOf(lawWith({ classes: ["config-only"], conditional_classes: undefined })),
     ).toHaveLength(1);
     expect(problemsOf(lawWith({ classes: [], conditional_classes: undefined }))).toHaveLength(1);
     expect(
@@ -102,7 +102,7 @@ describe("validateLaw (G1a: an invalid file fails)", () => {
     ]);
     expect(problemsOf(withRule([]))).toHaveLength(1);
     expect(problemsOf(withRule(["astro-site", "astro-site"]))).toHaveLength(1);
-    expect(problemsOf(withRule(["workspace-root"]))).toHaveLength(1);
+    expect(problemsOf(withRule(["config-only"]))).toHaveLength(1);
     expect(problemsOf(withRule("astro-site"))).toHaveLength(1);
   });
 

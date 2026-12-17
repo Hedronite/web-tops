@@ -86,7 +86,7 @@ describe("loadCatalog", () => {
 
   it("reports every invalid file, not the first", () => {
     const dir = catalog(3, {
-      "W-01.yaml": asYaml({ ...plainLaw("W-01"), classes: ["workspace-root"] }),
+      "W-01.yaml": asYaml({ ...plainLaw("W-01"), classes: ["config-only"] }),
       "W-03.yaml": asYaml({ ...plainLaw("W-01"), id: "W-03", severity: "X" }),
     });
     expect(problemsOf(dir).map((line) => line.slice(0, 9))).toEqual(["W-01.yaml", "W-03.yaml"]);
