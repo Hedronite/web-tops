@@ -83,6 +83,7 @@ describe("R87 hygiene tsc: tsc-diagnostics.json", () => {
       "astro-site",
       "web-app",
       "node-service",
+      "cli",
     ]);
     expect(hygieneLayer.requires).toEqual([]);
     expect(hygieneLayer.consumes).toEqual([]);

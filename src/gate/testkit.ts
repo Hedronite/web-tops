@@ -17,7 +17,14 @@ import type {
 
 /** Test support for the runner's oracle tests: fake layers, configs, streams and temp projects. */
 
-export const ALL_CLASSES = ["ts-library", "ui-components", "astro-site", "web-app", "node-service"];
+export const ALL_CLASSES = [
+  "ts-library",
+  "ui-components",
+  "astro-site",
+  "web-app",
+  "node-service",
+  "cli",
+];
 
 export interface FakeLayerOptions {
   readonly id: string;
