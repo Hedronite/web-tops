@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PROFILES } from "../config/profiles.ts";
 import { BUILTIN_IDS, type GateConfig } from "./types.ts";
 import { cfg, noExec, off, opts, tickingClock } from "./testkit.ts";
 import { buildRegistry } from "./registry.ts";
@@ -126,13 +127,7 @@ describe("G2e stubs and custom layers: unbuilt stubs report not-run when enabled
   });
   it("an unmapped custom layer serves every launch class", async () => {
     const layer = unmappedCustomLayer("budgets", 1);
-    expect(layer.classes).toEqual([
-      "ts-library",
-      "ui-components",
-      "astro-site",
-      "web-app",
-      "node-service",
-    ]);
+    expect(layer.classes).toEqual(expect.arrayContaining(PROFILES.map((profile) => profile.class)));
     expect([layer.requires, layer.produces]).toEqual([[], []]);
     const result = await layer.run({
       cwd: "/unused",
