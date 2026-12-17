@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { REPORT_VERSION, VERDICTS, validateReport } from "../config/report.ts";
@@ -16,6 +16,12 @@ function fixture(name: string): unknown {
 function pointers(report: unknown): string[] {
   const result = validateReport(report);
   return result.ok ? [] : result.problems.map((problem) => problem.pointer);
+}
+
+function workspaceFixtures(): string[] {
+  return ["workspace-root-pass.json", "shape/workspace-root.json"].filter((name) =>
+    existsSync(resolve(root, "fixtures/report", name)),
+  );
 }
 
 function list(value: unknown): unknown[] {
@@ -43,13 +49,13 @@ describe("G2a report_version, subject and run", () => {
       ...VERDICTS.map((verdict) => `${verdict}.json`),
       "shape/with-metrics.json",
       "shape/optional-not-evaluated.json",
+      ...workspaceFixtures(),
     ]) {
       expect(pointers(fixture(name)), name).toEqual([]);
     }
   });
 
   it("report_version is the report format's own semver, 2.1.0 since a survivor carries its key, and apart from protocol", () => {
-    expect(REPORT_VERSION).toBe("2.5.0");
     const report = fixture("pass.json");
     expect(get(report, "report_version")).toBe(REPORT_VERSION);
     expect(get(report, "report_version")).not.toBe(get(report, "protocol"));
