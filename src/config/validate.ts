@@ -16,13 +16,13 @@ function protocolOf(doc: unknown): unknown {
 }
 
 const isLegacyProtocol = (id: unknown): id is string =>
-  typeof id === "string" && /^0\.3\.[0-9]+$/u.test(id);
+  typeof id === "string" && /^0\.4\.[0-9]+$/u.test(id);
 function protocolMessage(doc: unknown): (error: ErrorObject) => string | undefined {
   const id = protocolOf(doc);
   return (error) => {
     if (error.instancePath !== "/protocol" || error.keyword !== "pattern") return undefined;
     if (isLegacyProtocol(id)) {
-      return `protocol ${JSON.stringify(id)} is no longer supported: Web-TOPS ${PROTOCOL} is frozen, and the CHANGELOG.md "Protocol 0.4.0" section lists the migration`;
+      return `protocol ${JSON.stringify(id)} is no longer supported: Web-TOPS ${PROTOCOL} is frozen, and the CHANGELOG.md "Protocol ${PROTOCOL}" section lists the migration`;
     }
     return `protocol ${JSON.stringify(id)} is outside the range this webtops supports (${PROTOCOL}, ${PROTOCOL_RANGE})`;
   };
