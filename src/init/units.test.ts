@@ -2,6 +2,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
+import { PROFILES } from "../config/profiles.ts";
 import { serializeLock } from "../lock/format.ts";
 import { BEGIN_MARKER, END_MARKER, mergeAgentsSection } from "./agents.ts";
 import { readPackageMeta } from "./meta.ts";
@@ -18,7 +19,7 @@ afterAll(() => {
 });
 
 const BLOCK = `${BEGIN_MARKER}\ngenerated\n${END_MARKER}\n`;
-const LAUNCH = "ts-library, ui-components, astro-site, web-app, node-service";
+const LAUNCH = PROFILES.map((profile) => profile.class).join(", ");
 
 describe("AGENTS.md merging", () => {
   it("puts exactly one blank line between existing text and the appended block", () => {

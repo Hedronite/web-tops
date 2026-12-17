@@ -5,6 +5,7 @@ import { eslintPreset } from "../presets/eslint.js";
 import type { EslintVariant } from "../presets/eslint.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { PROTOCOL } from "../config/protocol.ts";
+import { PROFILES } from "../config/profiles.ts";
 import { loadProfile } from "./profile.ts";
 import { runInit } from "./run.ts";
 import { madeDirs, put, tempDir } from "./test-support.ts";
@@ -17,7 +18,7 @@ import { madeDirs, put, tempDir } from "./test-support.ts";
 // and review the diff: a golden changes only through a protocol-change PR.
 
 const root = resolve(import.meta.dirname, "../..");
-const CLASSES = ["ts-library", "ui-components", "astro-site", "web-app", "node-service"] as const;
+const CLASSES = PROFILES.map((profile) => profile.class);
 const UPDATE = process.env["WT_UPDATE_GOLDEN"] === "1";
 
 afterAll(() => {

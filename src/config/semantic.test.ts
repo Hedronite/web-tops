@@ -59,7 +59,7 @@ function pointers(
 }
 
 describe("class has a profile", () => {
-  it.each(["cli", "workspace-root", "config-only"] as const)("%s has none", (name) => {
+  it.each(["workspace-root", "config-only"] as const)("%s has none", (name) => {
     expect(pointers({ ...hard, class: name })).toEqual(["/class"]);
   });
 

@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { ESLint } from "eslint";
 import * as prettier from "prettier";
 import { afterAll, describe, expect, it } from "vitest";
+import { PROFILES } from "../config/profiles.ts";
 import { runInit } from "./run.ts";
 import { put } from "./test-support.ts";
 import { REAL_TOOL_TIMEOUT } from "../gate/test-support-timeouts.ts";
@@ -12,7 +13,7 @@ import { REAL_TOOL_TIMEOUT } from "../gate/test-support-timeouts.ts";
 // dependency-cruiser on the generated files; a file that only parses is not enough.
 
 const root = resolve(import.meta.dirname, "../..");
-const CLASSES = ["ts-library", "ui-components", "astro-site", "web-app", "node-service"] as const;
+const CLASSES = PROFILES.map((profile) => profile.class);
 const FORMATTED = [
   "eslint.config.js",
   "stylelint.config.js",

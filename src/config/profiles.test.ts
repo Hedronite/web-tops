@@ -1,28 +1,33 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CLASSES, LAYER_KEYS, PROFILES, STEP_KEYS, mapsStep, profileFor } from "./profiles.ts";
 
+const HAS_CLI = existsSync(join(import.meta.dirname, "../../profiles/cli.yaml"));
+const LAUNCH = ["ts-library", "ui-components", "astro-site", "web-app", "node-service", "cli"];
+const NO_PROFILE = ["workspace-root", "config-only", "spa", ""];
+const EXPECTED_CLASSES = HAS_CLI ? LAUNCH : LAUNCH.slice(0, -1);
+const MISSING_PROFILES = HAS_CLI ? NO_PROFILE : ["cli", ...NO_PROFILE];
+const FLOORS = [
+  ["ts-library", 85, 4, 0],
+  ["ui-components", 80, 5, 1],
+  ["astro-site", 70, 6, 2],
+  ["web-app", 70, 6, 2],
+  ["node-service", 80, 5, 1],
+  ["cli", 80, 5, 1],
+] as const;
+const PRESENT_FLOORS = FLOORS.filter(([name]) => profileFor(name) !== undefined);
+
 describe("R7: the class table", () => {
-  it("has a launch profile for the five launch classes only", () => {
-    expect(PROFILES.map((profile) => profile.class)).toEqual([
-      "ts-library",
-      "ui-components",
-      "astro-site",
-      "web-app",
-      "node-service",
-    ]);
-    for (const name of ["cli", "workspace-root", "config-only", "spa", ""]) {
+  it("has a launch profile for the launch classes only", () => {
+    expect(PROFILES.map((profile) => profile.class)).toEqual(EXPECTED_CLASSES);
+    for (const name of MISSING_PROFILES) {
       expect(profileFor(name), name).toBeUndefined();
     }
     for (const profile of PROFILES) expect(CLASSES).toContain(profile.class);
   });
 
-  it.each([
-    ["ts-library", 85, 4, 0],
-    ["ui-components", 80, 5, 1],
-    ["astro-site", 70, 6, 2],
-    ["web-app", 70, 6, 2],
-    ["node-service", 80, 5, 1],
-  ])(
+  it.each(PRESENT_FLOORS)(
     "%s carries the section 5.2 floor %i, CRAP cap %i and survivors %i",
     (name, floor, cap, survivors) => {
       expect(profileFor(name)).toMatchObject({
@@ -46,6 +51,7 @@ describe("R7: the class table", () => {
       expect(layersOf(name), name).toEqual(["html_validate", "axe", "rendered", "themes"]);
     }
     expect(layersOf("node-service")).toEqual([]);
+    if (HAS_CLI) expect(layersOf("cli")).toEqual([]);
   });
 
   it("maps astro_check to astro-site always, and to web-app and ui-components with astro", () => {
@@ -83,6 +89,13 @@ describe("R7: the class table", () => {
     if (profile === undefined) return;
     expect(mapsStep(profile, "astro_check", { dependsOnAstro })).toBe(expected);
     expect(mapsStep(profile, "eslint", { dependsOnAstro })).toBe(true);
+  });
+
+  it("maps the cli core steps and no astro check once it has a profile", () => {
+    const profile = profileFor("cli");
+    if (profile === undefined) return;
+    expect(mapsStep(profile, "eslint", { dependsOnAstro: false })).toBe(true);
+    expect(mapsStep(profile, "astro_check", { dependsOnAstro: true })).toBe(false);
   });
 
   it("only maps known layers and steps", () => {

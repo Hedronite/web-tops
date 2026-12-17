@@ -1,6 +1,7 @@
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { profileFor } from "../config/profiles.ts";
 import { parseLock } from "../lock/format.ts";
 import { TOOL_PINS } from "../lock/pins.ts";
 import { runInit } from "./run.ts";
@@ -46,16 +47,17 @@ describe("R105: init lists the Astro parser among web-app's conditional tools", 
     }
   });
 
-  it.each(["ui-components", "ts-library", "node-service"])(
-    "%s lists it never, even with astro in package.json",
-    (className) => {
-      const { install, locked } = initInto(className, {
-        "package.json": withAstro("dependencies"),
-      });
-      expect(times(install)).toBe(0);
-      expect(locked).not.toContain(PLUGIN);
-    },
-  );
+  it.each(
+    ["ui-components", "ts-library", "node-service", "cli"].filter(
+      (name) => profileFor(name) !== undefined,
+    ),
+  )("%s lists it never, even with astro in package.json", (className) => {
+    const { install, locked } = initInto(className, {
+      "package.json": withAstro("dependencies"),
+    });
+    expect(times(install)).toBe(0);
+    expect(locked).not.toContain(PLUGIN);
+  });
 
   it("astro-site, which lists it among its tools, installs it once with or without astro", () => {
     for (const files of [{}, { "package.json": withAstro("dependencies") }]) {

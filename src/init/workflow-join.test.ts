@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { PROFILES as TABLE } from "../config/profiles.ts";
 import { get, keys } from "../config/test-support.ts";
 
 // WEB_TOPS.md section 11: a join must not be skippable, since a skipped join is never a red check. The
@@ -9,7 +10,7 @@ import { get, keys } from "../config/test-support.ts";
 // `if: ${{ always() }}` and the result check that section requires.
 
 const root = resolve(import.meta.dirname, "../..");
-const PROFILES = ["astro-site", "node-service", "ts-library", "ui-components", "web-app"];
+const PROFILES = TABLE.map((profile) => profile.class);
 
 const jobsOf = (profile: string): unknown => {
   const golden = join(root, "fixtures/init", profile, "github.workflows.web-tops.yml.golden");

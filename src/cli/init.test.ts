@@ -1,6 +1,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { PROFILES } from "../config/profiles.ts";
 import { runInitCli } from "./init.ts";
 import { madeDirs, snapshot, tempDir } from "../init/test-support.ts";
 
@@ -36,6 +37,7 @@ describe("webtops init (command)", () => {
     for (const path of snapshot(dir).keys()) expect(out).toContain(path);
     expect(out).not.toContain("stryker");
     expect(out).not.toContain("deferred");
+    expect(out).not.toContain("Stryker was here");
   });
 
   it("accepts --class=<name>", async () => {
@@ -48,6 +50,7 @@ describe("webtops init (command)", () => {
     const dir = tempDir();
     const { out } = await cli(["--class", "ts-library"], dir);
     expect(out).toMatch(/bun add -d .*typescript@6\.0\.3/);
+    expect(out).toMatch(/bun add -d \S+ \S+/);
     expect(snapshot(dir).has("package.json")).toBe(false);
   });
 
@@ -57,18 +60,43 @@ describe("webtops init (command)", () => {
     expect(code).toBe(2);
     expect(out).toBe("");
     expect(err).toContain("usage: webtops init --class");
+    expect(err).toContain(`classes: ${PROFILES.map((profile) => profile.class).join(", ")}`);
     expect(snapshot(dir).size).toBe(0);
   });
 
   it("exits 2 when --class has no value", async () => {
     const dir = tempDir();
-    expect((await cli(["--class"], dir)).code).toBe(2);
+    const { code, err } = await cli(["--class"], dir);
+    expect(code).toBe(2);
+    expect(err).toContain("--class needs a value");
+  });
+
+  it("refuses another option as the value of --class", async () => {
+    const dir = tempDir();
+    const { code, err } = await cli(["--class", "--force"], dir);
+    expect(code).toBe(2);
+    expect(err).toContain("--class needs a value");
+    expect(snapshot(dir).size).toBe(0);
+  });
+
+  it("treats a sparse argv slot as an empty option", async () => {
+    const argv: string[] = [];
+    argv.length = 1;
+    const { code, err } = await cli(argv, tempDir());
+    expect(code).toBe(2);
+    expect(err).toContain('unknown option ""');
+  });
+
+  it("does not turn force on for --class=<name>", async () => {
+    const dir = tempDir();
+    await cli(["--class", "ts-library"], dir);
+    expect((await cli(["--class=ts-library"], dir)).code).toBe(4);
   });
 
   it("exits 2 for an unknown class and names the launch classes", async () => {
-    const { code, err } = await cli(["--class", "cli"], tempDir());
+    const { code, err } = await cli(["--class", "workspace-root"], tempDir());
     expect(code).toBe(2);
-    for (const name of ["ts-library", "ui-components", "astro-site", "web-app", "node-service"]) {
+    for (const name of PROFILES.map((profile) => profile.class)) {
       expect(err).toContain(name);
     }
   });
