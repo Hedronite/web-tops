@@ -70,6 +70,7 @@ describe("unmapped custom config entries", () => {
       "astro-site",
       "web-app",
       "node-service",
+      "cli",
     ]);
   });
 

@@ -1,7 +1,14 @@
 import type { GateRef } from "../report/types.ts";
 import type { Layer, Tier } from "./types.ts";
 
-const ALL_LAUNCH_CLASSES = ["ts-library", "ui-components", "astro-site", "web-app", "node-service"];
+const ALL_LAUNCH_CLASSES = [
+  "ts-library",
+  "ui-components",
+  "astro-site",
+  "web-app",
+  "node-service",
+  "cli",
+];
 
 /**
  * A registered layer with no reader. Enabled, it reports `not-run` and the gate fails

@@ -3,7 +3,14 @@ import type { CustomLayer } from "../../config/types.ts";
 import type { RawFinding } from "../../report/findings.ts";
 import type { Layer, LayerContext, LayerResult } from "../../gate/types.ts";
 import { readReport, verdictOf, type CustomReport } from "./report.ts";
-const ALL_LAUNCH_CLASSES = ["ts-library", "ui-components", "astro-site", "web-app", "node-service"];
+const ALL_LAUNCH_CLASSES = [
+  "ts-library",
+  "ui-components",
+  "astro-site",
+  "web-app",
+  "node-service",
+  "cli",
+];
 /** A command as the kit runs it: its binary, then the rest split on runs of whitespace, never through a shell. */
 function splitCommand(command: string): {
   readonly binary: string;

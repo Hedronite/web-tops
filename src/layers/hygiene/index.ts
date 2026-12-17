@@ -18,7 +18,14 @@ import { packageExports } from "./package.ts";
 import { readPackage, runTool, type StepContext, type StepResult } from "./tooling.ts";
 
 /** The class profile (src/config/profiles.ts) decides which steps a class maps; the adapter writes the rest as disabled switches with a reason. */
-const LAUNCH_CLASSES = ["ts-library", "ui-components", "astro-site", "web-app", "node-service"];
+const LAUNCH_CLASSES = [
+  "ts-library",
+  "ui-components",
+  "astro-site",
+  "web-app",
+  "node-service",
+  "cli",
+];
 
 /** The files this layer leaves in `.web-tops/out/hygiene/`, by name. */
 const ARTIFACTS = [

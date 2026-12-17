@@ -238,7 +238,7 @@ export const crapLayer: Layer = {
   id: "crap",
   gate: 4,
   tier: 1,
-  classes: ["ts-library", "ui-components", "astro-site", "web-app", "node-service"],
+  classes: ["ts-library", "ui-components", "astro-site", "web-app", "node-service", "cli"],
   requires: ["tests"],
   produces: [],
   consumes: [{ artifact: "coverage-json", from: "tests" }],

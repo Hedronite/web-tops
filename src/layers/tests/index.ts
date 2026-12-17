@@ -417,7 +417,7 @@ export const testsLayer: Layer = {
   id: "tests",
   gate: 2,
   tier: 1,
-  classes: ["ts-library", "ui-components", "astro-site", "web-app", "node-service"],
+  classes: ["ts-library", "ui-components", "astro-site", "web-app", "node-service", "cli"],
   requires: [],
   produces: ["vitest-json", "lcov", "coverage-json", "setup-files", "vitest-config"],
   consumes: [],
