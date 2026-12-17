@@ -1,6 +1,7 @@
 import { symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { PROFILES } from "../../config/profiles.ts";
 import { cfg } from "../../gate/testkit.ts";
 import type { Exec, ExecResult, LayerContext } from "../../gate/types.ts";
 import { cleanTemp, put, tempDir } from "../../laws/probe/testkit.ts";
@@ -118,13 +119,7 @@ describe("G4a the laws layer is registered as the last gate, reading what hygien
       "render-report",
       "route-bytes-json",
     ]);
-    expect(layer.classes).toEqual([
-      "ts-library",
-      "ui-components",
-      "astro-site",
-      "web-app",
-      "node-service",
-    ]);
+    expect(layer.classes).toEqual(PROFILES.map((profile) => profile.class));
   });
 });
 
