@@ -3,7 +3,7 @@ id: W-19
 title: "Optional peers (React, R3F) are imported only from entries that declare them"
 family: "Modules and boundaries"
 severity: R
-classes: [ts-library, ui-components, astro-site, web-app, node-service]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
 reader:
   kinds: [tl]
   text: "tl: `dependency-cruiser`"

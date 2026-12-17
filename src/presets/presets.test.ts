@@ -271,7 +271,7 @@ describe("the ESLint preset", () => {
     ["ui-components", "react", [W36, W37]],
     ["web-app", "react", [W36, W37, W23, W28]],
     ["astro-site", "astro", ALL],
-    ["cli", "base", []],
+    ["cli", "base", [W36]],
   ] as const)("class %s (%s) enables exactly the plugin rules %j", async (cls, variant, has) => {
     const config = await eslintPreset({ variant, tsconfigRootDir: "<project>", class: cls });
     const rules = errorRules(config);

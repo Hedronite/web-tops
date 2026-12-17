@@ -3,7 +3,7 @@ id: W-17
 title: "No deep imports into another package's internals (`pkg/dist/…`); imports go through `exports`"
 family: "Modules and boundaries"
 severity: R
-classes: [ts-library, ui-components, astro-site, web-app, node-service]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
 reader:
   kinds: [tl]
   text: "tl: `dependency-cruiser`"

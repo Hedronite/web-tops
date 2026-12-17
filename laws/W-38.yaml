@@ -3,7 +3,7 @@ id: W-38
 title: "No high or critical advisories in production dependencies"
 family: "Tests, suppressions, security, build"
 severity: R
-classes: [ts-library, ui-components, astro-site, web-app, node-service]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
 reader:
   kinds: [tl]
   text: "tl: dependency audit **[verify `bun audit` output]**"

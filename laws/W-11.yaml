@@ -3,7 +3,7 @@ id: W-11
 title: "No floating or misused promises; `await` only thenables (T-11)"
 family: "Async and errors"
 severity: R
-classes: [ts-library, ui-components, astro-site, web-app, node-service]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
 reader:
   kinds: [tl]
   text: "tl: `no-floating-promises`, `no-misused-promises`, `await-thenable`"
