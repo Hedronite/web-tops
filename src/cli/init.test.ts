@@ -94,7 +94,7 @@ describe("webtops init (command)", () => {
   });
 
   it("exits 2 for an unknown class and names the launch classes", async () => {
-    const { code, err } = await cli(["--class", "workspace-root"], tempDir());
+    const { code, err } = await cli(["--class", "config-only"], tempDir());
     expect(code).toBe(2);
     for (const name of PROFILES.map((profile) => profile.class)) {
       expect(err).toContain(name);

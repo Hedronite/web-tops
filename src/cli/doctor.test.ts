@@ -14,7 +14,7 @@ afterAll(() => {
 const GOOD: Probe = { bun: "1.4.4", node: "24.22.3", typescript: "6.0.3", chromium: "present" };
 const SETUP: Setup = { className: "ts-library", typescript: "6.0.3", nodeRange: NODE_RANGE };
 const LAUNCH = PROFILES.map((profile) => profile.class);
-const NO_BROWSER = ["ts-library", "node-service", "cli"].filter(
+const NO_BROWSER = ["ts-library", "node-service", "cli", "workspace-root"].filter(
   (name) => profileFor(name) !== undefined,
 );
 
