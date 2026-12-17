@@ -9,6 +9,9 @@ Protocol `0.5.0` is the next minor after `0.4.0`: every schema `$id` moves to `/
 all six schemas carry `/0.5/` ids, and the config and report schemas accept `0.5.x` protocol ids. A config
 naming `0.4.x` exits 2 with a message naming `Web-TOPS 0.5.0` and pointing at the
 `CHANGELOG.md "Protocol 0.5.0"` section.
+- **CLI launch profile.** `cli` joins the launch classes with an 80% line floor, CRAP cap 5,
+  1 unexplained survivor, a 30-minute mutation budget, `CORE_STEPS`, the shared laws and base
+  ESLint, and no class-specific layers; the root kit stays `ts-library`.
 
 ### Changed
 

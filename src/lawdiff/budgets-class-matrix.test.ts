@@ -1,7 +1,7 @@
 import { PROTOCOL } from "../config/protocol.ts";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/validate.ts";
-import type { ClassName } from "../config/profiles.ts";
+import { profileFor, type ClassName } from "../config/profiles.ts";
 import type { WebTopsConfig } from "../config/types.ts";
 import { budgetEntriesOf, compareBudgetSettings, effectiveCapBytes } from "./budgets.ts";
 import { settingsOf } from "./settings.ts";
@@ -14,13 +14,15 @@ function config(extra = "", className: ClassName): WebTopsConfig {
   return read.value;
 }
 
-const CLASSES: readonly ClassName[] = [
+const CANDIDATES: readonly ClassName[] = [
   "astro-site",
   "web-app",
   "ui-components",
   "ts-library",
   "node-service",
+  "cli",
 ];
+const CLASSES = CANDIDATES.filter((name) => profileFor(name) !== undefined);
 
 const PACKAGE_CLASS_JS = 51_200;
 const WEB_APP_CLASS_JS = 174_080;

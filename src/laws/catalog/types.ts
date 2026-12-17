@@ -5,6 +5,7 @@ export const LAW_CLASSES = [
   "astro-site",
   "web-app",
   "node-service",
+  "cli",
 ] as const;
 
 export type LawClass = (typeof LAW_CLASSES)[number];
