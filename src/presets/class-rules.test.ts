@@ -3,6 +3,7 @@ import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import plugin from "../../packages/eslint-plugin-webtops/src/index.ts";
+import { PROFILES } from "../config/profiles.ts";
 import { REAL_TOOL_TIMEOUT } from "../gate/test-support-timeouts.ts";
 import { eslintPreset } from "./eslint.js";
 import type { EslintVariant } from "./eslint.js";
@@ -10,7 +11,7 @@ import { TSCONFIG, bin, configFor, run, scratchProject } from "./test-support-sc
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const PREFIX = "webtops/";
-const CLASSES = ["ts-library", "ui-components", "astro-site", "web-app", "node-service"];
+const CLASSES = PROFILES.map((profile) => profile.class);
 
 function yamlOf(path: string): unknown {
   return parse(readFileSync(join(ROOT, path), "utf8"));

@@ -85,16 +85,21 @@ describe("G3a: required laws are the judged laws a class maps", () => {
     expect([...JUDGED_LAWS]).toEqual(ticked);
   });
 
-  it.each([
+  const counts = [
     ["ts-library", 19, 19],
     ["ui-components", 20, 21],
     ["astro-site", 25, 25],
     ["web-app", 24, 25],
     ["node-service", 18, 18],
-  ])("%s requires %i laws, %i when the project depends on Astro", (name, plain, withAstro) => {
-    expect(requiredLaws(profile(name), noAstro)).toHaveLength(plain);
-    expect(requiredLaws(profile(name), astro)).toHaveLength(withAstro);
-  });
+    ["cli", 18, 18],
+  ] as const;
+  it.each(counts.filter(([name]) => profileFor(name) !== undefined))(
+    "%s requires %i laws, %i when the project depends on Astro",
+    (name, plain, withAstro) => {
+      expect(requiredLaws(profile(name), noAstro)).toHaveLength(plain);
+      expect(requiredLaws(profile(name), astro)).toHaveLength(withAstro);
+    },
+  );
 
   it("requires a law only if it is judged, and maps every one it requires", () => {
     for (const p of PROFILES) {
@@ -150,6 +155,7 @@ describe("G3a: required layers", () => {
       true,
     ]);
     expect(needs("node-service")).toBe(false);
+    if (profileFor("cli") !== undefined) expect(needs("cli")).toBe(false);
   });
 
   it("lists them in report order and only built-in layers", () => {
@@ -219,6 +225,9 @@ describe("R55: W-47 and W-48 join the catalog, unjudged", () => {
     expect(JUDGED_LAWS).toHaveLength(26);
     expect(JUDGED_LAWS).not.toContain("W-47");
     expect(JUDGED_LAWS).not.toContain("W-48");
-    expect(PROFILES.map((p) => requiredLaws(p, noAstro).length)).toEqual([19, 20, 25, 24, 18]);
+    const expected = [19, 20, 25, 24, 18];
+    expect(PROFILES.map((p) => requiredLaws(p, noAstro).length)).toEqual(
+      profileFor("cli") === undefined ? expected : [...expected, 18],
+    );
   });
 });

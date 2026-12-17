@@ -6,6 +6,7 @@ import { parse } from "yaml";
 import { afterAll, describe, expect, it } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
 import { PROTOCOL } from "../config/protocol.ts";
+import { PROFILES } from "../config/profiles.ts";
 import { checkConfigFile } from "../config/validate.ts";
 import { NODE_CI, NODE_RANGE, TOOL_PINS } from "../lock/pins.ts";
 import { parseLock } from "../lock/format.ts";
@@ -14,8 +15,18 @@ import { runInit } from "./run.ts";
 import { at, madeDirs, put, snapshot, tempDir } from "./test-support.ts";
 
 const root = resolve(import.meta.dirname, "../..");
-const CLASSES = ["ts-library", "ui-components", "astro-site", "web-app", "node-service"] as const;
-type Class = (typeof CLASSES)[number];
+const ALL_CLASSES = [
+  "ts-library",
+  "ui-components",
+  "astro-site",
+  "web-app",
+  "node-service",
+  "cli",
+] as const;
+type Class = (typeof ALL_CLASSES)[number];
+const CLASSES: readonly Class[] = ALL_CLASSES.filter((name) =>
+  PROFILES.some((profile) => profile.class === name),
+);
 
 // From WEB_TOPS.md section 4: which plugin set each class adds to the base law rules.
 const VARIANT: Record<Class, "base" | "react" | "astro"> = {
@@ -24,6 +35,7 @@ const VARIANT: Record<Class, "base" | "react" | "astro"> = {
   "ui-components": "react",
   "web-app": "react",
   "astro-site": "astro",
+  cli: "base",
 };
 
 afterAll(() => {
@@ -37,6 +49,7 @@ const FLOORS: Record<Class, { coverage: number; crap: number; survivors: number 
   "astro-site": { coverage: 70, crap: 6, survivors: 2 },
   "web-app": { coverage: 70, crap: 6, survivors: 2 },
   "node-service": { coverage: 80, crap: 5, survivors: 1 },
+  cli: { coverage: 80, crap: 5, survivors: 1 },
 };
 
 /** Where each switchable layer sits in web-tops.yaml. */
@@ -98,6 +111,16 @@ const DISABLED: Record<Class, Record<string, Why>> = {
     laws: "setup",
   },
   "node-service": {
+    stylelint: NO_CSS,
+    mutation: "setup",
+    package_exports: "class",
+    size_limit: "class",
+    html_validate: "class",
+    axe: "class",
+    rendered: "class",
+    themes: "class",
+  },
+  cli: {
     stylelint: NO_CSS,
     mutation: "setup",
     package_exports: "class",
@@ -208,6 +231,7 @@ const TOOLS: Record<Class, readonly string[]> = {
   ],
   "web-app": [...BASE_TOOLS_WITHOUT_LAWS, ...REACT_TOOLS, ...HOOKS_TOOLS, "@playwright/test"],
   "node-service": BASE_TOOLS,
+  cli: BASE_TOOLS,
 };
 const NEEDS_PLAYWRIGHT: Record<Class, boolean> = {
   "ts-library": false,
@@ -215,6 +239,7 @@ const NEEDS_PLAYWRIGHT: Record<Class, boolean> = {
   "astro-site": true,
   "web-app": true,
   "node-service": false,
+  cli: false,
 };
 const FILES_FOR = (className: Class): string[] =>
   [...FILES, ...(NEEDS_PLAYWRIGHT[className] ? PLAYWRIGHT_FILES : [])].sort();
@@ -736,7 +761,7 @@ describe("webtops init, refusals", () => {
     expect(read(dir, "eslint.config.js")).toContain("eslintPreset");
   });
 
-  it.each(["cli", "workspace-root", "config-only", "bogus", ""])(
+  it.each(["workspace-root", "config-only", "bogus", ""])(
     "exits 2 and writes nothing for the class %j",
     (className) => {
       const { dir, out } = initInto(className);

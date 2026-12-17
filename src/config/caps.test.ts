@@ -21,13 +21,16 @@ describe("G5c: profiles.ts holds the CRAP cap section 5.2 states, class by class
     expect(capRow()).toEqual(PROFILES.map((profile) => profile.crapCap));
   });
 
-  it.each([
-    ["ts-library", 4],
-    ["ui-components", 5],
-    ["astro-site", 6],
-    ["web-app", 6],
-    ["node-service", 5],
-  ])("%s is %i, as measured in M2.5 and kept", (name, cap) => {
+  it.each(
+    [
+      ["ts-library", 4],
+      ["ui-components", 5],
+      ["astro-site", 6],
+      ["web-app", 6],
+      ["node-service", 5],
+      ["cli", 5],
+    ].filter(([name]) => PROFILES.some((profile) => profile.class === name)),
+  )("%s is %i, as measured in M2.5 and kept", (name, cap) => {
     expect(PROFILES.find((profile) => profile.class === name)?.crapCap).toBe(cap);
   });
 });

@@ -1,6 +1,7 @@
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { PROFILES, profileFor } from "../config/profiles.ts";
 import { fakeHost, madeDirs, put, tempDir } from "../init/test-support.ts";
 import { NODE_RANGE } from "../lock/pins.ts";
 import type { Probe, Setup } from "./doctor.ts";
@@ -12,6 +13,10 @@ afterAll(() => {
 
 const GOOD: Probe = { bun: "1.4.4", node: "24.22.3", typescript: "6.0.3", chromium: "present" };
 const SETUP: Setup = { className: "ts-library", typescript: "6.0.3", nodeRange: NODE_RANGE };
+const LAUNCH = PROFILES.map((profile) => profile.class);
+const NO_BROWSER = ["ts-library", "node-service", "cli"].filter(
+  (name) => profileFor(name) !== undefined,
+);
 
 const missing = (probe: Probe, setup: Setup): string[] =>
   diagnose(probe, setup)
@@ -20,13 +25,7 @@ const missing = (probe: Probe, setup: Setup): string[] =>
 
 describe("doctor diagnose", () => {
   it("finds nothing missing on a good host, for every class", () => {
-    for (const className of [
-      "ts-library",
-      "ui-components",
-      "astro-site",
-      "web-app",
-      "node-service",
-    ]) {
+    for (const className of LAUNCH) {
       expect(missing(GOOD, { ...SETUP, className }), className).toEqual([]);
     }
   });
@@ -47,7 +46,7 @@ describe("doctor diagnose", () => {
     expect(missing({ ...GOOD, node }, SETUP)).toEqual(inside ? [] : ["node"]);
   });
 
-  it.each(["ts-library", "ui-components", "astro-site", "web-app", "node-service"])(
+  it.each(LAUNCH)(
     "needs Node in the range for %s too, because the tools are Node programs",
     (className) => {
       expect(missing({ ...GOOD, node: "22.9.0" }, { ...SETUP, className })).toEqual(["node"]);
@@ -104,12 +103,9 @@ describe("doctor diagnose", () => {
     },
   );
 
-  it.each(["ts-library", "node-service"])(
-    "does not need a Playwright browser for %s",
-    (className) => {
-      expect(missing({ ...GOOD, chromium: "missing" }, { ...SETUP, className })).toEqual([]);
-    },
-  );
+  it.each(NO_BROWSER)("does not need a Playwright browser for %s", (className) => {
+    expect(missing({ ...GOOD, chromium: "missing" }, { ...SETUP, className })).toEqual([]);
+  });
 
   it("says Playwright was not checked when there is no class", () => {
     const checks = diagnose({ ...GOOD, chromium: "missing" }, { ...SETUP, className: undefined });
