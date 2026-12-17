@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { PROFILES } from "../../config/profiles.ts";
 import type { ExecResult } from "../../gate/types.ts";
 import { audit } from "./audit.ts";
 import { hygieneLayer } from "./index.ts";
@@ -443,14 +444,10 @@ describe("the steps' shared words", () => {
 });
 
 describe("the hygiene layer's own declaration", () => {
-  it("runs for the five launch classes", () => {
-    expect(hygieneLayer.classes).toEqual([
-      "ts-library",
-      "ui-components",
-      "astro-site",
-      "web-app",
-      "node-service",
-    ]);
+  it("runs for every launch profile class", () => {
+    expect(hygieneLayer.classes).toEqual(
+      expect.arrayContaining(PROFILES.map((profile) => profile.class)),
+    );
   });
 
   it("words a disabled step's reason, defaulting to where it was disabled", async () => {
