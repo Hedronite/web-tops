@@ -447,13 +447,27 @@ async function step(item: PlanItem, input: RunInput, base: string, state: RunSta
   record(state, item, done, input.options.keepGoing);
 }
 
-function countsOf(state: RunState): Counts {
+export function endingCount(layers: readonly ReportLayer[]): number {
+  return layers.filter((layer) => endsRun(layer.verdict, layer.required)).length;
+}
+
+export function passedOf(layers: readonly ReportLayer[], problems: readonly Problem[]): boolean {
+  return problems.length === 0 && endingCount(layers) === 0;
+}
+
+export function exitCodeOf(passed: boolean, enforced: boolean): 0 | 1 {
+  return passed || !enforced ? 0 : 1;
+}
+
+export function countsOf(layers: readonly ReportLayer[]): Counts {
+  const among = (verdicts: readonly Verdict[]): number =>
+    layers.filter((layer) => verdicts.includes(layer.verdict)).length;
   return {
-    in_range: state.inRange,
-    ran: state.ran,
-    failed: state.layers.filter(ends).length,
-    not_evaluated: state.layers.filter((layer) => layer.verdict === "not-evaluated").length,
-    required_not_evaluated: state.layers.filter(
+    in_range: layers.length - among(["skip"]),
+    ran: layers.length - among(["skip", "not-run"]),
+    failed: endingCount(layers),
+    not_evaluated: among(["not-evaluated"]),
+    required_not_evaluated: layers.filter(
       (layer) => layer.verdict === "not-evaluated" && layer.required,
     ).length,
   };
@@ -472,14 +486,6 @@ function problemsOf(state: RunState): Problem[] {
     ];
   }
   return [];
-}
-
-function passedOf(state: RunState, problems: readonly Problem[]): boolean {
-  return problems.length === 0 && !state.layers.some(ends);
-}
-
-function exitCodeOf(passed: boolean, enforced: boolean): 0 | 1 {
-  return passed || !enforced ? 0 : 1;
 }
 
 /** The seed the tests layer passed, if it ran. */
@@ -506,7 +512,7 @@ function reportOf(
 ): RanReport {
   const { config, options } = input;
   const problems = problemsOf(state);
-  const passed = passedOf(state, problems);
+  const passed = passedOf(state.layers, problems);
   const enforced = config.enforce !== "advisory";
   return {
     report_version: REPORT_VERSION,
@@ -530,7 +536,7 @@ function reportOf(
     passed,
     crap_scope: config.crap.scope === "all" || options.all ? "all" : "diff",
     exit_code: exitCodeOf(passed, enforced),
-    counts: countsOf(state),
+    counts: countsOf(state.layers),
     problems,
     layers: state.layers,
     ...lawsOf(state.layers, config.class),
