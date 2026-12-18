@@ -63,12 +63,24 @@ const CLI = join(resolve(import.meta.dirname, "../.."), "src/cli/main.ts");
 const GATE = "gate";
 const DRY_RUN = "--dry-run";
 
+function cliEnv(): Readonly<Record<string, string | undefined>> {
+  const env = { ...process.env };
+  delete env["WEBTOPS_GATE_ROOTS"];
+  delete env["CI"];
+  delete env["GITHUB_ACTIONS"];
+  return env;
+}
+
 export function runGateCli(dir: string): CliRun {
-  const result = spawnSync("bun", [CLI, GATE], { cwd: dir, encoding: "utf8" });
+  const result = spawnSync("bun", [CLI, GATE], { cwd: dir, encoding: "utf8", env: cliEnv() });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
 export function runGateDryRunCli(dir: string): CliRun {
-  const result = spawnSync("bun", [CLI, GATE, DRY_RUN], { cwd: dir, encoding: "utf8" });
+  const result = spawnSync("bun", [CLI, GATE, DRY_RUN], {
+    cwd: dir,
+    encoding: "utf8",
+    env: cliEnv(),
+  });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
