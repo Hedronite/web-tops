@@ -2,7 +2,7 @@
 # this tree does not map are off, each with a reason that says why.
 protocol: "0.5.0"
 version: "0.5.0"
-package: web-tops
+package: "@hedronite/web-tops"
 class: ts-library
 enforce: hard
 baseline: .web-tops/baseline.json

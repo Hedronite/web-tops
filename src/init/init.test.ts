@@ -446,7 +446,7 @@ describe.each(CLASSES)("webtops init --class %s", (className) => {
 
   it("writes a tsconfig.strict.json that only extends the preset, which carries every W-04 flag", () => {
     expect(JSON.parse(read(dir, "tsconfig.strict.json"))).toEqual({
-      extends: "web-tops/tsconfig/strict.json",
+      extends: "@hedronite/web-tops/tsconfig/strict.json",
     });
     const tsconfig: unknown = JSON.parse(
       readFileSync(join(root, "src/presets/tsconfig/strict.json"), "utf8"),
@@ -468,7 +468,7 @@ describe.each(CLASSES)("webtops init --class %s", (className) => {
   it("writes an eslint.config.js that parses and only names this class's variant", () => {
     const source = read(dir, "eslint.config.js");
     expect(syntaxErrors(source, "eslint.config.js")).toBe(0);
-    expect(source).toContain('from "web-tops/eslint"');
+    expect(source).toContain('from "@hedronite/web-tops/eslint"');
     expect(source).toContain(`variant: "${VARIANT[className]}"`);
     expect(source).not.toContain("eslint-plugin-");
     expect(source).not.toContain("strictTypeChecked");
@@ -477,14 +477,14 @@ describe.each(CLASSES)("webtops init --class %s", (className) => {
   it("writes a dependency-cruiser config that parses and takes its rules from the preset", () => {
     const source = read(dir, ".dependency-cruiser.cjs");
     expect(syntaxErrors(source, ".dependency-cruiser.cjs")).toBe(0);
-    expect(source).toContain('require("web-tops/depcruise")');
+    expect(source).toContain('require("@hedronite/web-tops/depcruise")');
     expect(source).not.toContain("no-circular");
   });
 
   it("writes a stylelint config that parses and takes its rules from the preset", () => {
     const source = read(dir, "stylelint.config.js");
     expect(syntaxErrors(source, "stylelint.config.js")).toBe(0);
-    expect(source).toContain('from "web-tops/stylelint"');
+    expect(source).toContain('from "@hedronite/web-tops/stylelint"');
   });
 
   it("writes web-tops.lock with exactly this class's tools at the kit's exact versions", () => {

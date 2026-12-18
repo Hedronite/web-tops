@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "web-tops",
+      "name": "@hedronite/web-tops",
       "dependencies": {
         "ajv": "8.20.0",
         "culori": "4.0.2",
