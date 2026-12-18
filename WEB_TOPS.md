@@ -300,7 +300,7 @@ There is one CRAP cap per class, the same for every author; there is no per-auth
 binds new and changed functions: under `ratchet` (§6.7) it applies to them, and the ratchet holds
 legacy functions at their baseline, so they must not get worse.
 All numbers except the caps are **proposed**.
-`workspace-root` is a conductor profile: its numbers are conductor sentinels and the root delegates to its member packages; the root installs once and each member runs under its own class profile, baseline and ratchet.
+`workspace-root` is a conductor profile: its numbers are conductor sentinels and the root delegates to its member packages; the root owns no local layers, installs once at the root and each member runs under its own class profile, baseline and ratchet. Its report is `2.6.0` with a `members[]` summary per member, and the root refuses `baseline`, `--shard`, `--join` and `--join-tests`.
 The caps were measured in M2.5 over LuminosiTS and the kit, and kept. `ts-library` keeps 4: the kit
 meets it, and 162 of the 194 sampled library functions do (83.5 %), against 173 at 6.
 `ui-components` keeps 5: 90.9 % of its functions pass at 4, 93.5 % at 5 and 97.4 % at 6. `web-app`
@@ -1206,6 +1206,37 @@ chooses which laws run and `enabled: false` turns the layer off.
 - Keys a config omits take the class profile's value (§5.2). The `crap` and `mutation` checks in
   §12 apply when that gate is enabled.
 
+### 9.1 Workspace roots
+
+A `workspace-root` project keeps the usual root `web-tops.yaml` (with its sentinel floors and all
+`layers.*` off with class reasons) beside a root `package.json` that lists its members. Both the
+array form `"workspaces": ["packages/*", "apps/web"]` and the Bun/Yarn object form are accepted;
+the object form requires `packages` and accepts the standard `catalog`, `catalogs` and `nohoist`
+keys, refusing every other key:
+
+```json
+{
+  "name": "@demo/workspace",
+  "private": true,
+  "workspaces": {
+    "packages": ["packages/*", "apps/web"],
+    "catalog": { "react": "19.0.0" },
+    "catalogs": { "legacy": { "react": "18.3.0" } },
+    "nohoist": ["**/react-native"]
+  }
+}
+```
+
+Entries are literal relative directories or one trailing `/*` (`packages/*`, `apps/*`); unsupported
+globs (`**`, `*` alone, braces, `?`, `[]`, negation, mid-segment `*`) exit 2 naming the entry.
+Members resolve through `realpathSync` and must stay inside the workspace root (no symlink escape),
+are sorted by POSIX relative root, and each member's `web-tops.yaml` must exist, pass `check`,
+agree with the root protocol, use a launch class other than `workspace-root`, and keep its report,
+baseline and ledgers inside the member. Duplicate directories or package names, nested
+`workspace-root` classes, root/member path collisions and tracked member reports are refused with
+every problem listed before any install or layer runs. `gate --dry-run` prints the discovered
+members without installing or writing reports.
+
 ---
 
 ## 10. Tool lock: `web-tops.lock`
@@ -1273,8 +1304,8 @@ required checks are only missing, with nothing red to say why. Every join has ex
 |---|---|
 | `init --class <c>` | Writes the drop-in set (§4). Refuses to overwrite without `--force` |
 | `check` | Validates `web-tops.yaml` against the JSON Schema, plus semantic checks: the protocol id lies in the range this `webtops` supports (the schema does not pin it to one constant), class has a profile, `crap.cap ≥ 1`, `ts-library` keeps `unexplained_survivors_max = 0`, `advisory` has an `exemption` whose `until` has not passed (UTC, through that day; §9), under `ratchet` the baseline exists, is clean and is no looser than the merge base's copy (§6.7), under `hard` no gate or step the class maps at tier 1 or below is off except `crap`, `mutation`, build output and `laws` (§9), and no coverage floor below, nor CRAP cap or survivors limit above, the class profile's (§5.2), `skip_private` only for a `"private": true` package |
-| `gate` | Runs enabled layers at or below `--max-tier` (default 1). `--base`, `--keep-going`, `--json`, `--all` (judge every function, not the diff's), `--only <layer>`, `--shard i/n` (run hygiene, shard `i`'s test files and shard `i`'s mutants, §6.4; the other layers wait for the join), `--join <dir>` (recursively collects all `*.json` under `<dir>`, so pass a dedicated directory such as `.web-tops/out/shards`; unifies shard partials and judges ledger once), `--join-tests <dir>` (the shards' test folders, one directory each; with `--join` the join reads them, and alone it needs `--only <layer>`; refused with `--shard`), `--dry-run` (refused in CI). Refused with exit 2 when started by a gate run over the same project, unless `--dry-run` (§3.1) |
-| `baseline` | Writes `.web-tops/baseline.json` from the last report, after a passing run made at `HEAD` on a clean tree; the only writer. Refused under `hard`, and for a result looser than the baseline already there |
+| `gate` | Runs enabled layers at or below `--max-tier` (default 1). `--base`, `--keep-going`, `--json`, `--all` (judge every function, not the diff's), `--only <layer>`, `--shard i/n` (run hygiene, shard `i`'s test files and shard `i`'s mutants, §6.4; the other layers wait for the join), `--join <dir>` (recursively collects all `*.json` under `<dir>`, so pass a dedicated directory such as `.web-tops/out/shards`; unifies shard partials and judges ledger once), `--join-tests <dir>` (the shards' test folders, one directory each; with `--join` the join reads them, and alone it needs `--only <layer>`; refused with `--shard`), `--dry-run` (refused in CI). Refused with exit 2 when started by a gate run over the same project, unless `--dry-run` (§3.1). For `workspace-root`, discovers members from root `package.json` `workspaces`, installs once at the root, runs each member in-process and writes the aggregate report with `members[]`; refuses `--shard`, `--join` and `--join-tests` with exit 2 |
+| `baseline` | Writes `.web-tops/baseline.json` from the last report, after a passing run made at `HEAD` on a clean tree; the only writer. Refused under `hard`, and for a result looser than the baseline already there. `workspace-root` has no baseline: each member owns its own |
 | `laws [list \| explain W-NN \| sync]` | The law catalog (§8.3): `list [--class <c>] [--required] [--json]`, one law explained, and §8.2 regenerated from the files (`sync --check` fails on drift) |
 | `report [--format text \| json]` | Renders the last report |
 | `lock [--verify \| --update]` | Tool pins |
@@ -1596,7 +1627,7 @@ also takes `enabled` and `reason`, and `enabled: false` requires `reason`.)
 | **M6** | Workspaces and adoption: the `workspace-root` and `cli` profiles; distribution; the adopter PRs (libraries under ratchet, mutation on the diff, build output, rendered checks); the gate swap | The first adopter's required status is `webtops gate` under ratchet, for every package and both apps |
 | **M7** | Calibration and 1.0: a second adopter; caps, floors and budgets set from data; tier 2 nightly and tier 3 release checks; agent skills; engine legs; SARIF; a red-team pass | Two adopters across at least four classes; caps and budgets set from their data; law ids and schemas frozen |
 
-**Status.** M0 to M5 are done; **0.5.0** is the M5 release. M4's exit criterion holds in the `web-tops-examples` workflow: `examples/astro-site` and `examples/web-app` pass at `hard`, and the planted defects in `fixtures/plants/` fail with W-20, W-29, W-21 and W-44, and on the `links` rule. M3's holds on this repo: `webtops gate` prints `laws: 22 of 22 judged (ts-library)` for the kit and `21 of 21 judged (node-service)` for `examples/node-service`, and a planted override that turns `@typescript-eslint/no-explicit-any` off fails W-01 with `refuse` at the line of the override. M5's exit criterion holds: on the first adopter at `570304bddabb8f882b0131cdc36ef0d70365f21d` and at `04cc3a334f8233c00ffba9fe3ac4ae55a3dca903`, the parity check on hosted Chromium with SwiftShader WebGL and on Apple Metal WebGPU reports W-43 (Effects motion under reduce), W-44 (16 small checkbox `target-size` violations), and both failing Rosé Pine pairs under W-42 at the bad commit and none at the good commit. `examples/astro-site` and `examples/web-app` pass with `layers.rendered` and `layers.themes` enabled, and the M5 plants refuse W-42, W-43, W-45 and W-46 beside each reader's rule.
+**Status.** M0 to M5 are done; **0.5.0** is the M5 release. The `cli` and `workspace-root` profiles are launched in 0.6.0. M4's exit criterion holds in the `web-tops-examples` workflow: `examples/astro-site` and `examples/web-app` pass at `hard`, and the planted defects in `fixtures/plants/` fail with W-20, W-29, W-21 and W-44, and on the `links` rule. M3's holds on this repo: `webtops gate` prints `laws: 22 of 22 judged (ts-library)` for the kit and `21 of 21 judged (node-service)` for `examples/node-service`, and a planted override that turns `@typescript-eslint/no-explicit-any` off fails W-01 with `refuse` at the line of the override. M5's exit criterion holds: on the first adopter at `570304bddabb8f882b0131cdc36ef0d70365f21d` and at `04cc3a334f8233c00ffba9fe3ac4ae55a3dca903`, the parity check on hosted Chromium with SwiftShader WebGL and on Apple Metal WebGPU reports W-43 (Effects motion under reduce), W-44 (16 small checkbox `target-size` violations), and both failing Rosé Pine pairs under W-42 at the bad commit and none at the good commit. `examples/astro-site` and `examples/web-app` pass with `layers.rendered` and `layers.themes` enabled, and the M5 plants refuse W-42, W-43, W-45 and W-46 beside each reader's rule.
 
 An adopter PR (M6, M7) is written by this protocol's maintainers and approved and merged by the
 adopter's own maintainers under its own gate.
@@ -1618,8 +1649,8 @@ it on correctness, density, accessibility and budgets, never on its look.
 | `adapters` (R3F components) | `ui-components` |
 | `apps/catalog` (Vite + React + R3F; the playground is a view of it) | `web-app` |
 | `apps/site` (Astro, one island) | `astro-site` |
-| `tools/` (the `lumin` agent CLI and the asset, icon, looks and vendor generators) | `cli` (profile in M6) |
-| repo root | `workspace-root` (profile in M6) |
+| `tools/` (the `lumin` agent CLI and the asset, icon, looks and vendor generators) | `cli` (profile in 0.6.0) |
+| repo root | `workspace-root` (profile in 0.6.0) |
 
 Its manifesto's package rules become `dependency-cruiser` rules under W-16, W-17 and W-19:
 - no circular dependencies;

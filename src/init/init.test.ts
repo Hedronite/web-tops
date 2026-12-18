@@ -425,11 +425,23 @@ describe.each(CLASSES)("webtops init --class %s", (className) => {
 
   it("lists in the Verification line the layers the written config enables, and no other", () => {
     const sentence = verifies(read(dir, "AGENTS.md"));
+    if (className === "workspace-root") {
+      expect(sentence).toBe(
+        "each member's gate once: one install at the root, then every member in-process under its own class profile",
+      );
+      return;
+    }
     for (const [layer, name] of Object.entries(NAME_FOR)) {
       expect(sentence.includes(name), layer).toBe(DISABLED[className][layer] === undefined);
     }
     expect(sentence).toContain("tests with coverage");
     expect(sentence.includes("astro check")).toBe(className === "astro-site");
+  });
+
+  it("writes the conductor note only for a workspace root", () => {
+    const note =
+      "**Workspace root:** this config delegates to the member packages listed in `package.json`; run `bunx webtops gate` here to install once at the root and judge every member in-process. Each member keeps its own config, baseline and ratchet.";
+    expect(read(dir, "AGENTS.md").includes(note)).toBe(className === "workspace-root");
   });
 
   it("writes a tsconfig.strict.json that only extends the preset, which carries every W-04 flag", () => {
