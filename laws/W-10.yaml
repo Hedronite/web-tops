@@ -3,7 +3,7 @@ id: W-10
 title: "`switch` over a union is exhaustive"
 family: "Types"
 severity: R
-classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli, workspace-root]
 reader:
   kinds: [tl]
   text: "tl: `switch-exhaustiveness-check`"

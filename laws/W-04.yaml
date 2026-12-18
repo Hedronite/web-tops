@@ -3,7 +3,7 @@ id: W-04
 title: "Strict tsconfig: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noFallthroughCasesInSwitch`, `verbatimModuleSyntax`, `isolatedModules`, `erasableSyntaxOnly` (T-03). `strict: true` beside a strict member set to `false` is `refuse`"
 family: "Types"
 severity: R
-classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli, workspace-root]
 reader:
   kinds: [an]
   text: "an: reads every flag's resolved value through the `extends` chain, not `strict` alone; `tsc --showConfig` omits defaults and keeps `strict: true` beside a disabled member"

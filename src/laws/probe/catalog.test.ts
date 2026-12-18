@@ -52,7 +52,7 @@ describe("G3a the laws the probe proves are the catalog's ticked lint and compil
 
   it("a command-line class maps the shared laws, and an unknown class maps nothing", () => {
     expect(ids("cli")).toEqual(ids("node-service"));
-    expect(ids("workspace-root")).toEqual([]);
+    expect(ids("workspace-root")).toEqual(ids("node-service"));
     expect(lawsOfClass([], "ts-library")).toEqual([]);
     expect(lawsOfClass([{ id: "W-99", proofs: [] }], "anything")).toHaveLength(1);
   });

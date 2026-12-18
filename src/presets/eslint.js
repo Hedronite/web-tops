@@ -81,7 +81,15 @@ const ASTRO = ["**/*.astro"];
 /** eslint-plugin-astro lints each `<script>` of a page as a file of its own, `page.astro/0.ts`. */
 const ASTRO_SCRIPTS = ["**/*.astro/*.ts", "**/*.astro/*.js"];
 
-const LAW_CLASSES = ["ts-library", "ui-components", "astro-site", "web-app", "node-service", "cli"];
+const LAW_CLASSES = [
+  "ts-library",
+  "ui-components",
+  "astro-site",
+  "web-app",
+  "node-service",
+  "cli",
+  "workspace-root",
+];
 
 /** The class a project without a `web-tops.yaml` is read as: the one that maps the fewest laws. */
 const DEFAULT_CLASS = "ts-library";

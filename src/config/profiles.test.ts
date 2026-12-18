@@ -4,10 +4,20 @@ import { describe, expect, it } from "vitest";
 import { CLASSES, LAYER_KEYS, PROFILES, STEP_KEYS, mapsStep, profileFor } from "./profiles.ts";
 
 const HAS_CLI = existsSync(join(import.meta.dirname, "../../profiles/cli.yaml"));
+const HAS_WORKSPACE_ROOT = existsSync(
+  join(import.meta.dirname, "../../profiles/workspace-root.yaml"),
+);
 const LAUNCH = ["ts-library", "ui-components", "astro-site", "web-app", "node-service", "cli"];
-const NO_PROFILE = ["workspace-root", "config-only", "spa", ""];
-const EXPECTED_CLASSES = HAS_CLI ? LAUNCH : LAUNCH.slice(0, -1);
-const MISSING_PROFILES = HAS_CLI ? NO_PROFILE : ["cli", ...NO_PROFILE];
+const NO_PROFILE = ["config-only", "spa", ""];
+const EXPECTED_CLASSES = [
+  ...(HAS_CLI ? LAUNCH : LAUNCH.slice(0, -1)),
+  ...(HAS_WORKSPACE_ROOT ? ["workspace-root"] : []),
+];
+const MISSING_PROFILES = [
+  ...(HAS_CLI ? [] : ["cli"]),
+  ...(HAS_WORKSPACE_ROOT ? [] : ["workspace-root"]),
+  ...NO_PROFILE,
+];
 const FLOORS = [
   ["ts-library", 85, 4, 0],
   ["ui-components", 80, 5, 1],
@@ -15,6 +25,7 @@ const FLOORS = [
   ["web-app", 70, 6, 2],
   ["node-service", 80, 5, 1],
   ["cli", 80, 5, 1],
+  ["workspace-root", 0, 1, 0],
 ] as const;
 const PRESENT_FLOORS = FLOORS.filter(([name]) => profileFor(name) !== undefined);
 
@@ -52,6 +63,7 @@ describe("R7: the class table", () => {
     }
     expect(layersOf("node-service")).toEqual([]);
     if (HAS_CLI) expect(layersOf("cli")).toEqual([]);
+    if (HAS_WORKSPACE_ROOT) expect(layersOf("workspace-root")).toEqual([]);
   });
 
   it("maps astro_check to astro-site always, and to web-app and ui-components with astro", () => {
@@ -69,9 +81,11 @@ describe("R7: the class table", () => {
         (profile) => profile.class,
       );
     expect(mapped("stylelint")).toEqual(["ui-components", "astro-site", "web-app"]);
+    const withCore = PROFILES.filter((profile) => profile.class !== "workspace-root");
     for (const step of ["install", "tsc", "eslint", "format", "dependency_cruiser", "audit"]) {
-      expect(mapped(step), step).toHaveLength(PROFILES.length);
+      expect(mapped(step), step).toHaveLength(withCore.length);
     }
+    expect(profileFor("workspace-root")?.steps ?? []).toEqual([]);
   });
 
   it.each([

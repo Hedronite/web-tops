@@ -79,7 +79,7 @@ describe("explainText", () => {
     expect(lines.slice(1, 5)).toEqual([
       "family:    Types",
       "severity:  R (a break is refuse)",
-      "classes:   ts-library, ui-components, astro-site, web-app, node-service, cli",
+      "classes:   ts-library, ui-components, astro-site, web-app, node-service, cli, workspace-root",
       "kinds:     tl",
     ]);
     expect(text).toContain("\nreader:    tl: `no-explicit-any`");

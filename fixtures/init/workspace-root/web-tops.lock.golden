@@ -1,0 +1,4 @@
+# web-tops.lock: exact tool versions and the Node range (WEB_TOPS.md section 10).
+# Change it with `webtops lock --update`, as a reviewed change.
+node: ^22.23.4 || ^24.15.0 || >=26
+webtops: <kit>

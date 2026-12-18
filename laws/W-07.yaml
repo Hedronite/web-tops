@@ -3,7 +3,7 @@ id: W-07
 title: "Derived types (`Pick`, `Omit`, `Partial`, `z.infer`) over duplicated shapes (T-06)"
 family: "Types"
 severity: A
-classes: [ts-library, ui-components, astro-site, web-app, node-service, cli]
+classes: [ts-library, ui-components, astro-site, web-app, node-service, cli, workspace-root]
 reader:
   kinds: [at]
   text: "at"

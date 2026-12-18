@@ -1,0 +1,19 @@
+# Drop-in profile for class workspace-root: the data `webtops init` renders from (WEB_TOPS.md sections 4, 5.2, 7).
+# workspace-root is a conductor profile: its floors are conductor sentinels and it delegates layers to member packages.
+class: workspace-root
+coverage_floor: 0
+crap_cap: 1
+survivors_max: 0
+js_budget: "n/a"
+playwright: false
+eslint: base
+tools: []
+disabled:
+  stylelint: "not mapped for class: workspace-root delegates lint to its members"
+  package_exports: "not mapped for class: workspace-root publishes no package exports"
+  mutation: "not set up by `webtops init`: it installs no Stryker"
+  size_limit: "not mapped for class: workspace-root publishes no package entries"
+  html_validate: "not mapped for class: workspace-root has no HTML output"
+  axe: "not mapped for class: workspace-root has no pages"
+  rendered: "not mapped for class: workspace-root has no pages"
+  themes: "not mapped for class: workspace-root has no themes"
