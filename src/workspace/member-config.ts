@@ -46,14 +46,6 @@ function classProblem(config: WebTopsConfig): string | undefined {
     : undefined;
 }
 
-function checkedMember(candidate: WorkspaceCandidate, problems: string[]): boolean {
-  const checked = checkConfigFile(join(candidate.dir, "web-tops.yaml"), { cwd: candidate.dir });
-  if (checked.ok) return true;
-  for (const problem of checked.problems)
-    problems.push(line(candidate.root, configProblem(problem)));
-  return false;
-}
-
 function protocolProblem(config: WebTopsConfig, rootConfig: WebTopsConfig): string | undefined {
   return config.protocol === rootConfig.protocol
     ? undefined
@@ -64,11 +56,12 @@ function shapeProblems(
   candidate: WorkspaceCandidate,
   config: WebTopsConfig,
   rootConfig: WebTopsConfig,
-  problems: string[],
 ): string[] {
   const classIssue = classProblem(config);
   if (classIssue !== undefined) return [line(candidate.root, classIssue)];
-  if (!checkedMember(candidate, problems)) return [];
+  const checked = checkConfigFile(join(candidate.dir, "web-tops.yaml"), { cwd: candidate.dir });
+  if (!checked.ok)
+    return checked.problems.map((problem) => line(candidate.root, configProblem(problem)));
   const protocolIssue = protocolProblem(config, rootConfig);
   return protocolIssue === undefined ? [] : [line(candidate.root, protocolIssue)];
 }
@@ -80,7 +73,7 @@ function memberConfig(
 ): { readonly config: WebTopsConfig; readonly gateConfig: GateConfig } | undefined {
   const config = loadMemberRaw(candidate, problems);
   if (config === undefined) return undefined;
-  const shape = shapeProblems(candidate, config, rootConfig, problems);
+  const shape = shapeProblems(candidate, config, rootConfig);
   if (shape.length > 0) {
     problems.push(...shape);
     return undefined;

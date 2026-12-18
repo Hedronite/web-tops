@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseConfig } from "../config/validate.ts";
 import type { Exec } from "../gate/types.ts";
-import { memberWriteProblems, trackedProblem } from "./member-paths.ts";
+import { memberWriteProblems, reportPathOf, trackedProblem } from "./member-paths.ts";
 import { memberStateFor } from "./member-config.ts";
 import type { WorkspaceCandidate } from "./expand.ts";
 
@@ -93,8 +93,10 @@ describe("G2a-3a member config loading", () => {
       memberYaml("pkg-u").replace("class: ts-library", "class: config-only"),
     );
     const unknownProblems: string[] = [];
-    memberStateFor(unknown.candidate, dir, rootConfig(), unknownProblems);
-    expect(unknownProblems.join("\n")).toContain('class "config-only" has no launch profile');
+    expect(memberStateFor(unknown.candidate, dir, rootConfig(), unknownProblems)).toBeUndefined();
+    expect(unknownProblems).toEqual([
+      'workspace member packages/unknown: class "config-only" has no launch profile',
+    ]);
   });
 
   it("refuses report, baseline and ledger paths escaping the member", () => {
@@ -133,5 +135,86 @@ describe("G2a-3a member config loading", () => {
     expect(await trackedProblem(tracked, dir, state.member)).toContain("a file git tracks");
     const clear: Exec = () => Promise.resolve({ code: 0, stdout: "", stderr: "" });
     expect(await trackedProblem(clear, dir, state.member)).toBeUndefined();
+  });
+
+  it("labels document-level YAML problems with (document)", () => {
+    const dir = scratch();
+    const { candidate, dir: memberDir } = candidateOf(dir);
+    writeFileSync(join(memberDir, "web-tops.yaml"), "package: [unclosed\n");
+    const problems: string[] = [];
+    expect(memberStateFor(candidate, dir, rootConfig(), problems)).toBeUndefined();
+    expect(problems.join("\n")).toContain("(document):");
+  });
+
+  it("refuses a member config that fails semantic checks", () => {
+    const dir = scratch();
+    const { candidate, dir: memberDir } = candidateOf(dir);
+    writeFileSync(
+      join(memberDir, "web-tops.yaml"),
+      memberYaml("pkg-a", "gates:\n  tests:\n    enabled: false\n    reason: test off\n"),
+    );
+    const problems: string[] = [];
+    expect(memberStateFor(candidate, dir, rootConfig(), problems)).toBeUndefined();
+    expect(problems.join("\n")).toContain("/gates/tests/enabled");
+  });
+
+  it("prefers the computed report output and falls back to the member path", () => {
+    const dir = scratch();
+    const { candidate } = candidateOf(dir);
+    const parsed = parseConfig(memberYaml("pkg-a"));
+    if (!parsed.ok) throw new Error("member config");
+    const computed = new Map([["report.path", "/computed/report.json"]]);
+    expect(reportPathOf(computed, candidate, parsed.value)).toBe("/computed/report.json");
+    expect(reportPathOf(new Map(), candidate, parsed.value)).toBe(
+      join(candidate.dir, ".web-tops/report.json"),
+    );
+  });
+
+  it("passes literal git pathspecs and ignores failed or blank lists", async () => {
+    const dir = scratch();
+    const { candidate, dir: memberDir } = candidateOf(dir);
+    writeFileSync(join(memberDir, "web-tops.yaml"), memberYaml("pkg-a"));
+    const state = memberStateFor(candidate, dir, rootConfig(), []);
+    if (state === undefined) throw new Error("member state");
+    const calls: unknown[] = [];
+    const exec: Exec = (command, args, options) => {
+      calls.push({ command, args, options });
+      return Promise.resolve({
+        code: 0,
+        stdout: "packages/a/.web-tops/report.json\n",
+        stderr: "",
+      });
+    };
+    expect(await trackedProblem(exec, dir, state.member)).toBe(
+      "workspace member packages/a: report.path names packages/a/.web-tops/report.json, a file git tracks",
+    );
+    expect(calls).toEqual([
+      {
+        command: "git",
+        args: ["--literal-pathspecs", "ls-files", "--", "packages/a/.web-tops/report.json"],
+        options: { cwd: dir },
+      },
+    ]);
+    const failed: Exec = () =>
+      Promise.resolve({ code: 1, stdout: "packages/a/.web-tops/report.json\n", stderr: "" });
+    expect(await trackedProblem(failed, dir, state.member)).toBeUndefined();
+    const blank: Exec = () => Promise.resolve({ code: 0, stdout: " \n", stderr: "" });
+    expect(await trackedProblem(blank, dir, state.member)).toBeUndefined();
+  });
+
+  it("ignores tracked reports outside the workspace root", async () => {
+    const dir = scratch();
+    const { candidate, dir: memberDir } = candidateOf(dir);
+    writeFileSync(join(memberDir, "web-tops.yaml"), memberYaml("pkg-a"));
+    const state = memberStateFor(candidate, dir, rootConfig(), []);
+    if (state === undefined) throw new Error("member state");
+    let calls = 0;
+    const exec: Exec = () => {
+      calls += 1;
+      return Promise.resolve({ code: 0, stdout: "tracked\n", stderr: "" });
+    };
+    const outside = { ...state.member, reportPath: join(dir, "..", "escape.json") };
+    expect(await trackedProblem(exec, dir, outside)).toBeUndefined();
+    expect(calls).toBe(0);
   });
 });
