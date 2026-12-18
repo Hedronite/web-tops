@@ -31,8 +31,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function stringsOf(value: unknown): readonly string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
+function stringsOf(value: readonly unknown[]): readonly string[] | undefined {
   const out: string[] = [];
   for (const item of value) {
     if (typeof item !== "string") return undefined;
@@ -41,15 +40,13 @@ function stringsOf(value: unknown): readonly string[] | undefined {
   return out;
 }
 
-function entriesProblem(value: unknown): string | undefined {
-  if (!Array.isArray(value)) return "workspaces packages must be an array of strings";
-  if (value.length === 0) return "workspaces packages must not be empty";
-  return stringsOf(value) === undefined ? "workspaces packages entries must be strings" : undefined;
-}
-
 function arrayEntries(value: unknown): Entries | EntryProblem {
-  const problem = entriesProblem(value);
-  return problem === undefined ? { entries: stringsOf(value) ?? [] } : { problem };
+  if (!Array.isArray(value)) return { problem: "workspaces packages must be an array of strings" };
+  if (value.length === 0) return { problem: "workspaces packages must not be empty" };
+  const entries = stringsOf(value);
+  return entries === undefined
+    ? { problem: "workspaces packages entries must be strings" }
+    : { entries };
 }
 
 function extraKey(workspaces: Record<string, unknown>): string | undefined {
@@ -59,10 +56,7 @@ function extraKey(workspaces: Record<string, unknown>): string | undefined {
 function objectEntries(workspaces: Record<string, unknown>): Entries | EntryProblem {
   const extra = extraKey(workspaces);
   if (extra !== undefined) return { problem: `workspaces has unsupported key "${extra}"` };
-  const packages = ownValue(workspaces, "packages");
-  const problem = entriesProblem(packages);
-  if (problem !== undefined) return { problem };
-  return { entries: stringsOf(packages) ?? [] };
+  return arrayEntries(ownValue(workspaces, "packages"));
 }
 
 function entriesOf(workspaces: unknown): Entries | EntryProblem {
@@ -73,15 +67,13 @@ function entriesOf(workspaces: unknown): Entries | EntryProblem {
 }
 
 function blankProblem(entry: string): string | undefined {
-  return entry.trim() === "" || entry !== entry.trim()
+  return entry.length === 0 || entry.trim() !== entry
     ? "workspace entry must not be empty or padded"
     : undefined;
 }
 
 function absoluteProblem(entry: string): string | undefined {
-  return isAbsolute(entry) || entry.startsWith("/")
-    ? "workspace entry must be relative"
-    : undefined;
+  return isAbsolute(entry) ? "workspace entry must be relative" : undefined;
 }
 
 function blankOrAbsolute(entry: string): string | undefined {
@@ -101,15 +93,11 @@ function forbiddenProblem(entry: string): string | undefined {
 }
 
 function starShape(entry: string): boolean {
-  const segments = entry.split("/");
-  return segments[segments.length - 1] === "*" && segments.length > 1;
+  return entry.endsWith("/*");
 }
 
 function prefixStar(entry: string): boolean {
-  return entry
-    .split("/")
-    .slice(0, -1)
-    .some((segment) => segment.includes("*"));
+  return entry.slice(0, -2).includes("*");
 }
 
 function starProblem(entry: string): string | undefined {

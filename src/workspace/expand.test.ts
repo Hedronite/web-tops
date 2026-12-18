@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { expandWorkspace } from "./expand.ts";
+import { compareBinary, expandWorkspace } from "./expand.ts";
 import { parseWorkspaces } from "./patterns.ts";
 
 const made: string[] = [];
@@ -98,5 +98,52 @@ describe("G2a-3a workspace pattern expansion", () => {
     symlinkSync(join(root, "real/a"), join(root, "linked"));
     const expanded = expandWorkspace(root, realpathSync(root), patternsOf(["linked"]));
     expect(expanded.candidates.map((one) => one.root)).toEqual(["real/a"]);
+  });
+
+  it("compares names binary, including equal names", () => {
+    expect(compareBinary("a", "a")).toBe(0);
+    expect(compareBinary("a", "b")).toBe(-1);
+    expect(compareBinary("b", "a")).toBe(1);
+  });
+
+  it("refuses an existing literal path that is not a directory", () => {
+    const root = scratch();
+    writeFileSync(join(root, "note.txt"), "x");
+    const expanded = expandWorkspace(root, realpathSync(root), patternsOf(["note.txt"]));
+    expect(expanded.candidates).toEqual([]);
+    expect(expanded.problems.join("\n")).toContain('"note.txt" is not a directory');
+  });
+
+  it("reports a glob base directory that does not exist", () => {
+    const root = scratch();
+    const expanded = expandWorkspace(root, realpathSync(root), patternsOf(["missing/*"]));
+    expect(expanded.candidates).toEqual([]);
+    expect(expanded.problems).toEqual([
+      'workspace member missing/*: directory "missing/*" does not exist',
+    ]);
+  });
+
+  it("skips files and broken symlinks beside member directories in a glob", () => {
+    const root = scratch();
+    mkdirSync(join(root, "packages/ok"), { recursive: true });
+    writeFileSync(join(root, "packages/note.txt"), "x");
+    symlinkSync(join(root, "packages/gone"), join(root, "packages/broken"));
+    const expanded = expandWorkspace(root, realpathSync(root), patternsOf(["packages/*"]));
+    expect(expanded.candidates.map((one) => one.root)).toEqual(["packages/ok"]);
+    expect(expanded.problems).toEqual([]);
+  });
+
+  it("refuses symlinks to the workspace root itself or its parent", () => {
+    const root = scratch();
+    symlinkSync(root, join(root, "self"));
+    const self = expandWorkspace(root, realpathSync(root), patternsOf(["self"]));
+    expect(self.candidates).toEqual([]);
+    expect(self.problems.join("\n")).toContain("symlink escape: outside workspace root");
+
+    const parent = scratch();
+    symlinkSync(dirname(parent), join(parent, "up"));
+    const up = expandWorkspace(parent, realpathSync(parent), patternsOf(["up"]));
+    expect(up.candidates).toEqual([]);
+    expect(up.problems.join("\n")).toContain("symlink escape: outside workspace root");
   });
 });

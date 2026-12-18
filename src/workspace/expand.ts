@@ -16,7 +16,7 @@ export interface Expansion {
 
 const line = (entry: string, problem: string): string => `workspace member ${entry}: ${problem}`;
 
-function compareBinary(left: string, right: string): number {
+export function compareBinary(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
@@ -81,7 +81,7 @@ function childDirs(base: string, entry: string, problems: string[]): readonly st
     problems.push(line(entry, `directory "${entry}" does not exist`));
     return [];
   }
-  const names = readdirSync(base).sort(compareBinary);
+  const names = readdirSync(base);
   const dirs = names.filter((name) => statDirectory(join(base, name)));
   if (dirs.length === 0) problems.push(line(entry, "matches no member directories"));
   return dirs;
