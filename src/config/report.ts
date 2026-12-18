@@ -498,26 +498,18 @@ function lawsCounts(report: GateReport): readonly Problem[] {
 const lawsFindings = (report: GateReport): readonly Finding[] =>
   report.layers.find((layer) => layer.id === "laws")?.findings ?? [];
 
-const MEMBER_VERDICT_RANK: Readonly<Record<Verdict, number>> = {
-  fail: 8,
-  refuse: 7,
-  "ack-missing": 6,
-  "not-run": 5,
-  "not-evaluated": 4,
-  vacuous: 3,
-  pass: 2,
-  skip: 1,
-};
+const VERDICT_ORDER: readonly Verdict[] = [
+  "fail",
+  "refuse",
+  "ack-missing",
+  "not-run",
+  "not-evaluated",
+  "vacuous",
+  "pass",
+  "skip",
+];
 
 const RELATIVE_PATH = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\\]+$/u;
-
-const needsReason = (verdict: Verdict): boolean => verdict === "skip" || verdict === "not-run";
-
-function memberCountProblems(members: readonly MemberSummary[]): readonly Problem[] {
-  return members.length === 0
-    ? one("/members", "a workspace-root report needs at least one member")
-    : [];
-}
 
 function mark(seen: Set<string>, value: string): boolean {
   const first = !seen.has(value);
@@ -558,9 +550,7 @@ function memberPathProblems(members: readonly MemberSummary[]): Problem[] {
 }
 
 function aggregateOrderProblems(layers: readonly LayerReport[]): readonly Problem[] {
-  const ordered =
-    layers.length === LAYER_IDS.length &&
-    layers.every((layer, index) => layer.id === LAYER_IDS[index]);
+  const ordered = layers.every((layer, index) => layer.id === LAYER_IDS[index]);
   return ordered
     ? []
     : one("/layers", "aggregate layers must be the seven built-in layers in order");
@@ -570,16 +560,8 @@ function entriesFor(members: readonly MemberSummary[], id: string): readonly Mem
   return members.flatMap((member) => member.layers.filter((entry) => entry.id === id));
 }
 
-function worse(best: Verdict | undefined, verdict: Verdict): Verdict {
-  if (best === undefined) return verdict;
-  return MEMBER_VERDICT_RANK[verdict] > MEMBER_VERDICT_RANK[best] ? verdict : best;
-}
-
 function worstOf(entries: readonly MemberLayer[]): Verdict | undefined {
-  return entries.reduce<Verdict | undefined>(
-    (best, entry) => worse(best, entry.verdict),
-    undefined,
-  );
+  return VERDICT_ORDER.find((verdict) => entries.some((entry) => entry.verdict === verdict));
 }
 
 function candidateVerdictProblem(
@@ -608,12 +590,6 @@ function candidateRequiredProblem(
       );
 }
 
-function candidateReasonProblem(layer: LayerReport, index: number): readonly Problem[] {
-  return needsReason(layer.verdict) && layer.reason === undefined
-    ? one(`/layers/${String(index)}/reason`, "a skipped or not-run aggregate layer needs a reason")
-    : [];
-}
-
 function aggregateLayerProblems(
   layer: LayerReport,
   index: number,
@@ -624,7 +600,6 @@ function aggregateLayerProblems(
   return [
     ...candidateVerdictProblem(layer, index, worst),
     ...candidateRequiredProblem(layer, index, entries),
-    ...candidateReasonProblem(layer, index),
   ];
 }
 
@@ -679,15 +654,20 @@ function workspaceAggregateProblems(
   ];
 }
 
+function isWorkspaceRoot(
+  report: GateReport,
+): report is GateReport & { readonly members: readonly MemberSummary[] } {
+  return report.class === "workspace-root";
+}
+
 function workspaceChecks(report: GateReport): readonly Problem[] {
-  if (report.class !== "workspace-root") return [];
-  const members = report.members ?? [];
+  if (!isWorkspaceRoot(report)) return [];
+  const { members } = report;
   return [
-    ...memberCountProblems(members),
     ...duplicateMemberProblems(members, (member) => member.root, "root", "root"),
     ...duplicateMemberProblems(members, (member) => member.package, "package", "package"),
     ...memberPathProblems(members),
-    ...(report.members === undefined ? [] : workspaceAggregateProblems(report, report.members)),
+    ...workspaceAggregateProblems(report, members),
   ];
 }
 

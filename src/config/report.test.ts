@@ -1,5 +1,18 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { LAYER_IDS, VERDICTS, validateReport, type GateReport } from "./report.ts";
+import { parseReport } from "../gate/testkit.ts";
+import {
+  endsRun,
+  LAYER_IDS,
+  VERDICTS,
+  validateReport,
+  type GateReport,
+  type LayerReport,
+  type MemberLayer,
+  type MemberSummary,
+  type Verdict,
+} from "./report.ts";
 import { containing, edit, get } from "./test-support.ts";
 import { buildLayer, buildReport } from "./test-support-report.ts";
 
@@ -340,5 +353,334 @@ describe("what a schema cannot say: counts, enforcement and the verdict", () => 
   it("rejects what is not an object", () => {
     for (const value of [null, "x", 3, []]) expect(pointers(value), String(value)).toEqual([""]);
     expect(get(validateReport(null), "ok")).toBe(false);
+  });
+});
+
+const WORKSPACE_FIXTURE = resolve(
+  import.meta.dirname,
+  "../../fixtures/report/workspace-root-pass.json",
+);
+
+function workspace(): GateReport {
+  return parseReport(readFileSync(WORKSPACE_FIXTURE, "utf8"));
+}
+
+function problemsOf(report: unknown): readonly { pointer: string; message: string }[] {
+  const result = validateReport(report);
+  return result.ok ? [] : result.problems;
+}
+
+const RANKED_VERDICTS: readonly Verdict[] = [
+  "fail",
+  "refuse",
+  "ack-missing",
+  "not-run",
+  "not-evaluated",
+  "vacuous",
+  "pass",
+  "skip",
+];
+
+const NEEDS_REASON: ReadonlySet<Verdict> = new Set<Verdict>(["skip", "not-run"]);
+
+const WORKSPACE_PASSED =
+  "workspace passed is true only when problems is empty, every member passed, and no aggregate layer ends the run";
+const AGGREGATE_REQUIRED = "aggregate required must be true when any member layer requires it";
+
+function recounted(report: GateReport): GateReport {
+  const among = (list: readonly Verdict[]): number =>
+    report.layers.filter((layer) => list.includes(layer.verdict)).length;
+  const counts: GateReport["counts"] = {
+    in_range: report.layers.length - among(["skip"]),
+    ran: report.layers.length - among(["skip", "not-run"]),
+    failed: report.layers.filter((layer) => endsRun(layer.verdict, layer.required)).length,
+    not_evaluated: among(["not-evaluated"]),
+    required_not_evaluated: report.layers.filter(
+      (layer) => layer.verdict === "not-evaluated" && layer.required,
+    ).length,
+  };
+  return { ...report, counts };
+}
+
+function membersOf(report: GateReport): readonly MemberSummary[] {
+  return report.members ?? [];
+}
+
+function withDefault<T>(value: T | undefined, fallback: T): T {
+  return value === undefined ? fallback : value;
+}
+
+function exitFor(passed: boolean): 0 | 1 {
+  return passed ? 0 : 1;
+}
+
+function memberWithVerdict(layer: MemberLayer, verdict: Verdict): MemberLayer {
+  const next = { ...layer, verdict };
+  return NEEDS_REASON.has(verdict) ? { ...next, reason: `${verdict} in the test` } : next;
+}
+
+function aggregateWithVerdict(layer: LayerReport, verdict: Verdict): LayerReport {
+  const next = { ...layer, verdict };
+  return NEEDS_REASON.has(verdict) ? { ...next, reason: `${verdict} in the test` } : next;
+}
+
+function rewriteMember(
+  member: MemberSummary,
+  index: number,
+  first: Verdict,
+  second: Verdict,
+): MemberSummary {
+  return {
+    ...member,
+    layers: member.layers.map((layer) =>
+      layer.id === "tests" ? memberWithVerdict(layer, index === 0 ? first : second) : layer,
+    ),
+  };
+}
+
+function rewriteAggregate(layer: LayerReport, aggregate: Verdict): LayerReport {
+  return layer.id === "tests" ? aggregateWithVerdict(layer, aggregate) : layer;
+}
+
+function withTests(
+  first: Verdict,
+  second: Verdict,
+  aggregate: Verdict,
+  overrides: { readonly memberPassed?: boolean; readonly passed?: boolean } = {},
+): GateReport {
+  const base = workspace();
+  const clean = !endsRun(aggregate, true);
+  const memberPassed = withDefault(overrides.memberPassed, clean);
+  const passed = withDefault(overrides.passed, clean);
+  const members = membersOf(base).map((member, index) => ({
+    ...rewriteMember(member, index, first, second),
+    passed: memberPassed,
+  }));
+  const layers = base.layers.map((layer) => rewriteAggregate(layer, aggregate));
+  return recounted({ ...base, members, layers, passed, exit_code: exitFor(passed) });
+}
+
+describe("G2a-2 workspace-root report consistency", () => {
+  it("accepts the clean workspace-root fixture and leaves other classes alone", () => {
+    expect(problemsOf(workspace())).toEqual([]);
+    expect(problemsOf(buildReport())).toEqual([]);
+  });
+
+  it("lets the schema refuse a workspace-root report with missing or empty members", () => {
+    expect(pointers(edit(workspace(), ["members"]))).toEqual(["/members"]);
+    expect(pointers(edit(workspace(), ["members"], []))).toEqual(["/members"]);
+    expect(pointers(edit(workspace(), ["layers", "3", "verdict"], "skip"))).toEqual([
+      "/layers/3/reason",
+    ]);
+  });
+
+  it("refuses duplicate member roots and packages at the second member", () => {
+    expect(problemsOf(edit(workspace(), ["members", "1", "root"], "packages/core"))).toEqual([
+      { pointer: "/members/1/root", message: 'duplicate member root "packages/core"' },
+    ]);
+    expect(problemsOf(edit(workspace(), ["members", "1", "package"], "core"))).toEqual([
+      { pointer: "/members/1/package", message: 'duplicate member package "core"' },
+    ]);
+  });
+
+  it("refuses member roots and report paths that are not POSIX relative paths inside the root", () => {
+    for (const bad of [
+      "/packages/core",
+      "../core",
+      "..",
+      "packages/../core",
+      "packages/core/..",
+      "packages\\core",
+    ]) {
+      expect(problemsOf(edit(workspace(), ["members", "0", "root"], bad)), bad).toEqual([
+        {
+          pointer: "/members/0/root",
+          message: "root must be a POSIX relative path inside the workspace root",
+        },
+      ]);
+    }
+    for (const bad of [
+      "/report.json",
+      "../report.json",
+      "packages/../report.json",
+      "packages/core/..",
+      "packages\\core\\report.json",
+    ]) {
+      expect(problemsOf(edit(workspace(), ["members", "1", "report_path"], bad)), bad).toEqual([
+        {
+          pointer: "/members/1/report_path",
+          message: "report_path must be a POSIX relative path inside the workspace root",
+        },
+      ]);
+    }
+  });
+
+  it("accepts relative paths that only resemble a parent segment", () => {
+    const dotted = edit(
+      edit(workspace(), ["members", "0", "root"], "a..b"),
+      ["members", "0", "report_path"],
+      "a/..hidden/report.json",
+    );
+    expect(problemsOf(dotted)).toEqual([]);
+    expect(
+      problemsOf(
+        edit(workspace(), ["members", "1", "report_path"], "packages/core.../report.json"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("requires the aggregate layers to be the seven built-in layers in order", () => {
+    const base = workspace();
+    const swapped = edit(
+      edit(base, ["layers", "0"], base.layers[1]),
+      ["layers", "1"],
+      base.layers[0],
+    );
+    expect(problemsOf(swapped)).toEqual([
+      {
+        pointer: "/layers",
+        message: "aggregate layers must be the seven built-in layers in order",
+      },
+    ]);
+    const extra = {
+      ...base,
+      layers: [...base.layers, { ...buildLayer("bundle-check", 2), required: false }],
+    };
+    expect(problemsOf(extra)).toEqual([
+      {
+        pointer: "/layers",
+        message: "aggregate layers must be the seven built-in layers in order",
+      },
+    ]);
+  });
+
+  it.each(VERDICTS)("accepts %s on member and aggregate layers", (verdict) => {
+    expect(problemsOf(withTests(verdict, verdict, verdict))).toEqual([]);
+  });
+
+  it("takes the worst member verdict in rank order across every pair", () => {
+    for (const [high, worst] of RANKED_VERDICTS.entries()) {
+      for (const [low, least] of RANKED_VERDICTS.entries()) {
+        if (low <= high) continue;
+        expect(problemsOf(withTests(least, worst, worst)), `${least} vs ${worst}`).toEqual([]);
+      }
+    }
+  });
+
+  it("refuses an aggregate verdict that is not the worst member verdict", () => {
+    expect(problemsOf(withTests("fail", "pass", "refuse"))).toEqual([
+      {
+        pointer: "/layers/1/verdict",
+        message: "aggregate verdict must be the worst member verdict (fail)",
+      },
+    ]);
+  });
+
+  it("requires an aggregate layer when any member requires it, and not otherwise", () => {
+    const base = workspace();
+    const oneRequired = edit(base, ["members", "0", "layers", "1", "required"], false);
+    expect(problemsOf(oneRequired)).toEqual([]);
+    expect(problemsOf(edit(oneRequired, ["layers", "1", "required"], false))).toEqual([
+      { pointer: "/layers/1/required", message: AGGREGATE_REQUIRED },
+    ]);
+
+    const noneRequired = edit(
+      edit(base, ["members", "0", "layers", "5", "required"], false),
+      ["members", "1", "layers", "5", "required"],
+      false,
+    );
+    expect(problemsOf(noneRequired)).toEqual([
+      { pointer: "/layers/5/required", message: AGGREGATE_REQUIRED },
+    ]);
+    expect(problemsOf(edit(noneRequired, ["layers", "5", "required"], false))).toEqual([]);
+  });
+
+  it("treats an aggregate layer no member carries as having no worst verdict", () => {
+    const base = workspace();
+    const withoutBuild = {
+      ...base,
+      members: (base.members ?? []).map((member): MemberSummary => ({
+        ...member,
+        layers: member.layers.filter((layer) => layer.id !== "build-output"),
+      })),
+    };
+    expect(problemsOf(withoutBuild)).toEqual([
+      { pointer: "/layers/5/required", message: AGGREGATE_REQUIRED },
+    ]);
+    expect(problemsOf(edit(withoutBuild, ["layers", "5", "required"], false))).toEqual([]);
+  });
+
+  it("refuses passed true when a problem is listed, a member failed, or an aggregate layer ended", () => {
+    const withProblem = edit(workspace(), ["problems"], [{ path: "/x", message: "m" }]);
+    expect(problemsOf(withProblem)).toEqual([{ pointer: "/passed", message: WORKSPACE_PASSED }]);
+
+    const memberFailed = edit(workspace(), ["members", "0", "passed"], false);
+    expect(problemsOf(memberFailed)).toEqual([{ pointer: "/passed", message: WORKSPACE_PASSED }]);
+
+    const layerEnded = withTests("refuse", "refuse", "refuse", {
+      memberPassed: true,
+      passed: true,
+    });
+    expect(problemsOf(layerEnded)).toEqual([{ pointer: "/passed", message: WORKSPACE_PASSED }]);
+  });
+
+  it("accepts passed false with exit_code 1 when the workspace is not clean", () => {
+    const withProblem = edit(
+      edit(workspace(), ["problems"], [{ path: "/x", message: "m" }]),
+      ["exit_code"],
+      1,
+    );
+    expect(problemsOf(edit(withProblem, ["passed"], false))).toEqual([]);
+
+    const memberFailed = edit(
+      edit(workspace(), ["members", "0", "passed"], false),
+      ["exit_code"],
+      1,
+    );
+    expect(problemsOf(edit(memberFailed, ["passed"], false))).toEqual([]);
+
+    expect(problemsOf(withTests("refuse", "refuse", "refuse", { memberPassed: true }))).toEqual([]);
+  });
+
+  it("refuses passed false or a wrong exit code when the workspace is clean", () => {
+    expect(problemsOf(edit(workspace(), ["passed"], false))).toEqual([
+      { pointer: "/passed", message: WORKSPACE_PASSED },
+      { pointer: "/exit_code", message: "exit_code must be 1" },
+    ]);
+    expect(problemsOf(edit(edit(workspace(), ["passed"], false), ["exit_code"], 1))).toEqual([
+      { pointer: "/passed", message: WORKSPACE_PASSED },
+    ]);
+    expect(problemsOf(edit(workspace(), ["exit_code"], 1))).toEqual([
+      { pointer: "/exit_code", message: "exit_code must be 0" },
+    ]);
+  });
+
+  it("allows problems, passed and exit_code to be omitted, falling back to clean for the exit code", () => {
+    expect(problemsOf(edit(workspace(), ["problems"]))).toEqual([]);
+    expect(problemsOf(edit(workspace(), ["passed"]))).toEqual([]);
+    expect(problemsOf(edit(workspace(), ["exit_code"]))).toEqual([]);
+
+    const failing = edit(workspace(), ["members", "0", "passed"], false);
+    const omittedPassed = edit(failing, ["passed"]);
+    expect(problemsOf(edit(omittedPassed, ["exit_code"], 1))).toEqual([]);
+    expect(problemsOf(omittedPassed)).toEqual([
+      { pointer: "/exit_code", message: "exit_code must be 1" },
+    ]);
+    expect(problemsOf(edit(failing, ["exit_code"]))).toEqual([
+      { pointer: "/passed", message: WORKSPACE_PASSED },
+    ]);
+  });
+
+  it("expects exit_code 0 under advisory even when the workspace failed", () => {
+    const advisory = edit(
+      edit(edit(workspace(), ["members", "0", "passed"], false), ["enforce"], "advisory"),
+      ["enforced"],
+      false,
+    );
+    const failing = edit(advisory, ["passed"], false);
+    expect(problemsOf(failing)).toEqual([]);
+    expect(problemsOf(edit(failing, ["exit_code"], 1))).toEqual([
+      { pointer: "/exit_code", message: "exit_code must be 0" },
+    ]);
   });
 });
