@@ -34,11 +34,12 @@ function readRootPackage(
 ): Read<{ readonly pkg: Record<string, unknown>; readonly patterns: readonly WorkspacePattern[] }> {
   const read = packageValue(join(rootDir, "package.json"));
   if (!read.ok) return { ok: false, problems: [line(".", read.problem)] };
+  if (!isRecord(read.value))
+    return { ok: false, problems: [line(".", "root package.json must be an object")] };
   const parsed = parseWorkspaces(read.value);
   if (!parsed.ok)
     return { ok: false, problems: parsed.problems.map((problem) => line(".", problem)) };
-  const pkg = isRecord(read.value) ? read.value : {};
-  return { ok: true, value: { pkg, patterns: parsed.value.patterns } };
+  return { ok: true, value: { pkg: read.value, patterns: parsed.value.patterns } };
 }
 
 function rootConfigOf(dir: string, options: DiscoverOptions): Read<WebTopsConfig> {

@@ -25,17 +25,11 @@ function rootReportCollision(
   return undefined;
 }
 
-function nonReportRoot(
-  rootOutputs: ReadonlyMap<string, string>,
-): readonly (readonly [string, string])[] {
-  return [...rootOutputs].filter(([field]) => field !== "report");
-}
-
 function memberRootCollision(
   rootOutputs: ReadonlyMap<string, string>,
   memberOutputs: ReadonlyMap<string, string>,
 ): string | undefined {
-  for (const [field, output] of nonReportRoot(rootOutputs)) {
+  for (const [field, output] of rootOutputs) {
     for (const [memberField, memberOutput] of memberOutputs) {
       if (output === memberOutput) {
         return `member ${memberField} path ${memberOutput} collides with root ${field} ${output}`;
@@ -74,13 +68,8 @@ export function duplicateProblems(states: readonly MemberState[], rootPackage: s
   return problems;
 }
 
-function rootOutputsOf(
-  dir: string,
-  config: WebTopsConfig,
-  rootReport: string,
-): Map<string, string> {
+function rootOutputsOf(dir: string, config: WebTopsConfig): Map<string, string> {
   return new Map<string, string>([
-    ["report", rootReport],
     ["baseline", resolve(dir, config.baseline)],
     ["acks", resolve(dir, ackLedger(config))],
     ["survivors", resolve(dir, survivorLedger(config))],
@@ -110,7 +99,7 @@ export async function validationProblems(
   options: DiscoverOptions,
   problems: string[],
 ): Promise<void> {
-  const rootOutputs = rootOutputsOf(dir, root.config, rootReport);
+  const rootOutputs = rootOutputsOf(dir, root.config);
   const exec = options.exec ?? realExec;
   for (const state of states) {
     problems.push(...(await memberProblemsFor(exec, dir, rootReport, rootOutputs, state)));
