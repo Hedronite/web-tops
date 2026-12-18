@@ -19,7 +19,7 @@ const LAW = lawOf("W-26", [
   { tool: "stylelint", name: "block-no-empty" },
 ]);
 
-const PRESET = 'export { default } from "web-tops/stylelint";\n';
+const PRESET = 'export { default } from "@hedronite/web-tops/stylelint";\n';
 
 async function judged(config: string, css: string): Promise<LawReading | undefined> {
   const dir = scratchProject({ "stylelint.config.js": config, "src/a.css": css });
@@ -61,7 +61,7 @@ describe.skipIf(insideStryker)(
 
     it("refuses a config that switches one of the law's rules off", async () => {
       const off =
-        'import preset from "web-tops/stylelint";\nexport default { ...preset, rules: { ...preset.rules, "block-no-empty": null } };\n';
+        'import preset from "@hedronite/web-tops/stylelint";\nexport default { ...preset, rules: { ...preset.rules, "block-no-empty": null } };\n';
       const reading = await judged(off, "a {\n  color: #ffffff;\n}\n");
       expect(reading?.verdict).toBe("refuse");
       expect(reading?.findings.map((finding) => [finding.rule, finding.file])).toEqual([

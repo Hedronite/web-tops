@@ -1,4 +1,4 @@
-// TS-POIRE counter-examples the compiler refuses under web-tops/tsconfig/strict.json.
+// TS-POIRE counter-examples the compiler refuses under @hedronite/web-tops/tsconfig/strict.json.
 // Each refused line ends in a `want` marker naming the diagnostic.
 
 // TS-12: an enum emits runtime code, so Node's type stripping cannot run it.

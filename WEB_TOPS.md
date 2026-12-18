@@ -62,7 +62,7 @@ Schema (`schema/web-tops.schema.json` plus a gate-report schema), and per-class 
 
 ### 1.3 Name and binary
 
-- Protocol: **Web-TOPS**. Binary: **`webtops`**. Repo: `github.com/Hedronite/web-tops`.
+- Protocol: **Web-TOPS**. Package: **`@hedronite/web-tops`**. Binary: **`webtops`**. Repo: `github.com/Hedronite/web-tops`.
 - Bun installs dependencies and starts `webtops`: `bunx webtops gate`, or a workspace script.
   The tools the gate runs (Vitest with v8 coverage, ESLint, Stylelint, Stryker, `html-validate`,
   dependency-cruiser, Playwright) are Node programs, so every class needs Node in the range §2
@@ -75,7 +75,7 @@ Schema (`schema/web-tops.schema.json` plus a gate-report schema), and per-class 
 | Item | Value |
 |---|---|
 | Protocol version | **0.5.0** (frozen) |
-| Package version | 0.5.0 (private; a GitHub release, not published to npm) |
+| Package version | 0.5.0 (`@hedronite/web-tops`; private; a GitHub release, not published to npm) |
 | TypeScript | **6.0.x** pinned (6.0.3 current); the gate runs the pin, and `erasableSyntaxOnly` needs 5.8 or later. See below |
 | Runtime | Bun ≥ 1.4 installs and runs `webtops`; Node `^22.23.4 \|\| ^24.15.0 \|\| >=26` runs the tools, in every class (where the pinned tools' engine ranges meet). The range is recorded in `web-tops.lock` (§10) and in `engines` of the kit's `package.json`, beside Bun |
 | Tool lock | `web-tops.lock`; dependency lock `bun.lock`, installed with `--frozen-lockfile` |
@@ -244,9 +244,9 @@ bunx webtops gate
 `init` writes:
 - `web-tops.yaml`, `web-tops.lock`;
 - thin importers, with the rules in the kit's presets and none in the project: `tsconfig.strict.json`
-  (extends `web-tops/tsconfig/strict.json`), `eslint.config.js` (calls `web-tops/eslint` with the
-  class's variant: base, react or astro), `stylelint.config.js` (re-exports `web-tops/stylelint`) and
-  `.dependency-cruiser.cjs` (requires `web-tops/depcruise`). It writes no `stryker.config.json`:
+  (extends `@hedronite/web-tops/tsconfig/strict.json`), `eslint.config.js` (calls `@hedronite/web-tops/eslint` with the
+  class's variant: base, react or astro), `stylelint.config.js` (re-exports `@hedronite/web-tops/stylelint`) and
+  `.dependency-cruiser.cjs` (requires `@hedronite/web-tops/depcruise`). It writes no `stryker.config.json`:
   the gate writes its own Stryker config for each run, never the project's (§6.4);
 - the class CI workflow, with the jobs whose commands exist (§11);
 - the Web-TOPS section of `AGENTS.md`. If `AGENTS.md` exists, `init` replaces only the text
@@ -1473,12 +1473,12 @@ web-tops/
 │   ├── laws/                # the law catalog (§8.3): the loader, the queries and the §8.2 table generator; the probe, the ESLint and compiler readers and the laws layer (§6.5)
 │   ├── layers/              # hygiene, tests, coverage, crap, mutation, laws, build, html, links, bytes, route-bytes, axe, size-limit, render, reflow, focus, motion, themes, contrast, custom
 │   ├── lock/                # tool pins, web-tops.lock, the Node range
-│   ├── presets/             # the drop-in rules behind web-tops/eslint, /stylelint, /depcruise and /tsconfig/strict.json (plain JavaScript: Node does not strip types in node_modules)
+│   ├── presets/             # the drop-in rules behind @hedronite/web-tops/eslint, /stylelint, /depcruise and /tsconfig/strict.json (plain JavaScript: Node does not strip types in node_modules)
 │   ├── report/              # report writing, text, JSON and the HTML page
 │   ├── survivors/           # the survivor key (section 6.4), and the ledger when it lands
 │   └── workspace/           # workspace-root members: pattern discovery, config loading and expansion
 ├── profiles/                # one profile per launch class: the data init renders from
-├── packages/                # eslint-plugin-webtops: the custom ESLint rules behind W-23, W-36 and W-37, built into the web-tops package
+├── packages/                # eslint-plugin-webtops: the custom ESLint rules behind W-23, W-36 and W-37, built into the `@hedronite/web-tops` package
 ├── laws/                    # one W-NN.yaml per law (§8.3): the source of the §8.2 tables
 ├── schema/                  # web-tops, gate-report, baseline, acks, core (verdicts, modes) and law schemas
 ├── config/                  # drop-in templates, AGENTS.md.tmpl

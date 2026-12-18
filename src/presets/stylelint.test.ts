@@ -5,7 +5,7 @@ import { REAL_TOOL_TIMEOUT } from "../gate/test-support-timeouts.ts";
 import preset from "./stylelint.js";
 import { bin, run, scratchProject } from "./test-support-scratch.ts";
 
-const CONFIG = 'export { default } from "web-tops/stylelint";\n';
+const CONFIG = 'export { default } from "@hedronite/web-tops/stylelint";\n';
 
 /** A page as Astro writes one: frontmatter, markup and, when `style` is given, a `<style>` block. */
 const page = (style = ""): string =>
@@ -52,7 +52,7 @@ function lint(files: Readonly<Record<string, string>>): Reported {
   return { status, warnings: warnings.sort() };
 }
 
-describe("web-tops/stylelint on an Astro project", { timeout: REAL_TOOL_TIMEOUT }, () => {
+describe("@hedronite/web-tops/stylelint on Astro", { timeout: REAL_TOOL_TIMEOUT }, () => {
   it("reads .astro through postcss-html and leaves what builds and runs write alone", () => {
     expect(preset.overrides).toEqual([{ files: ["**/*.astro"], customSyntax: "postcss-html" }]);
     expect(preset.ignoreFiles).toEqual([

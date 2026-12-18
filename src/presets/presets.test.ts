@@ -41,14 +41,14 @@ const writtenRules = (source: string): ReadonlySet<string> =>
 
 describe("G2a: each preset imports from a scratch project", () => {
   it(
-    "web-tops/eslint, web-tops/stylelint and web-tops/depcruise load under Node",
+    "@hedronite/web-tops/eslint, @hedronite/web-tops/stylelint and @hedronite/web-tops/depcruise load under Node",
     () => {
       const dir = scratchProject();
       const script = [
         'import { createRequire } from "node:module";',
-        'const eslint = await import("web-tops/eslint");',
-        'const stylelint = await import("web-tops/stylelint");',
-        'const depcruise = createRequire(import.meta.url)("web-tops/depcruise");',
+        'const eslint = await import("@hedronite/web-tops/eslint");',
+        'const stylelint = await import("@hedronite/web-tops/stylelint");',
+        'const depcruise = createRequire(import.meta.url)("@hedronite/web-tops/depcruise");',
         "console.log(JSON.stringify({",
         "  variants: eslint.VARIANTS,",
         "  configs: (await eslint.eslintPreset({ variant: 'base', tsconfigRootDir: '.' })).length,",
@@ -70,10 +70,10 @@ describe("G2a: each preset imports from a scratch project", () => {
   );
 
   it(
-    "web-tops/tsconfig/strict.json is found by `extends` and turns the W-04 flags on",
+    "@hedronite/web-tops/tsconfig/strict.json is found by `extends` and turns the W-04 flags on",
     () => {
       const dir = scratchProject({
-        "tsconfig.json": '{ "extends": "web-tops/tsconfig/strict.json" }\n',
+        "tsconfig.json": '{ "extends": "@hedronite/web-tops/tsconfig/strict.json" }\n',
         "a.ts": "export const a = 1;\n",
       });
       const result = run(bin("tsc"), ["--showConfig"], dir);
@@ -87,10 +87,10 @@ describe("G2a: each preset imports from a scratch project", () => {
   );
 
   it(
-    "web-tops/stylelint is live: it flags an invalid hex color and passes clean CSS",
+    "@hedronite/web-tops/stylelint is live: it flags an invalid hex color and passes clean CSS",
     () => {
       const dir = scratchProject({
-        "stylelint.config.js": 'export { default } from "web-tops/stylelint";\n',
+        "stylelint.config.js": 'export { default } from "@hedronite/web-tops/stylelint";\n',
         "bad.css": "a {\n  color: #ggg;\n}\n",
         "good.css": "a {\n  color: #ffffff;\n}\n",
       });
@@ -103,13 +103,13 @@ describe("G2a: each preset imports from a scratch project", () => {
   );
 
   it(
-    "web-tops/eslint is live: it flags an `any` and passes typed code",
+    "@hedronite/web-tops/eslint is live: it flags an `any` and passes typed code",
     () => {
       const dir = scratchProject({
         "eslint.config.js":
-          'import { eslintPreset } from "web-tops/eslint";\nexport default await eslintPreset({\n  variant: "base",\n  tsconfigRootDir: import.meta.dirname,\n});\n',
+          'import { eslintPreset } from "@hedronite/web-tops/eslint";\nexport default await eslintPreset({\n  variant: "base",\n  tsconfigRootDir: import.meta.dirname,\n});\n',
         "tsconfig.json":
-          '{ "extends": "web-tops/tsconfig/strict.json", "compilerOptions": { "noEmit": true } }\n',
+          '{ "extends": "@hedronite/web-tops/tsconfig/strict.json", "compilerOptions": { "noEmit": true } }\n',
         "bad.ts": "export function f(x: any): number {\n  return x as number;\n}\n",
         "good.ts": "export function g(x: number): number {\n  return x + 1;\n}\n",
       });
@@ -122,14 +122,14 @@ describe("G2a: each preset imports from a scratch project", () => {
   );
 
   it(
-    "the plugin's rules are live through web-tops/eslint: client code is flagged, server code is not",
+    "the plugin's rules are live through @hedronite/web-tops/eslint: client code is flagged, server code is not",
     () => {
       const dir = scratchProject({
         "web-tops.yaml": "class: web-app\n",
         "eslint.config.js":
-          'import { eslintPreset } from "web-tops/eslint";\nexport default await eslintPreset({\n  variant: "react",\n  tsconfigRootDir: import.meta.dirname,\n});\n',
+          'import { eslintPreset } from "@hedronite/web-tops/eslint";\nexport default await eslintPreset({\n  variant: "react",\n  tsconfigRootDir: import.meta.dirname,\n});\n',
         "tsconfig.json":
-          '{ "extends": "web-tops/tsconfig/strict.json", "compilerOptions": { "noEmit": true, "jsx": "preserve" } }\n',
+          '{ "extends": "@hedronite/web-tops/tsconfig/strict.json", "compilerOptions": { "noEmit": true, "jsx": "preserve" } }\n',
         "client.tsx":
           "export const A = (p: { c: string; h: string }) => (\n  <div className={`bg-${p.c}-500`} dangerouslySetInnerHTML={{ __html: p.h }}>{process.env.SECRET}</div>\n);\n",
         "server.ts": "export const s: unknown = process.env.SECRET;\n",
@@ -145,7 +145,7 @@ describe("G2a: each preset imports from a scratch project", () => {
   );
 
   it(
-    "the Astro rules are live through web-tops/eslint: a page is flagged, its frontmatter may read server env",
+    "the Astro rules are live through @hedronite/web-tops/eslint: a page is flagged, its frontmatter may read server env",
     () => {
       const frontmatter = Array.from(
         { length: 11 },
@@ -154,9 +154,9 @@ describe("G2a: each preset imports from a scratch project", () => {
       const dir = scratchProject({
         "web-tops.yaml": "class: astro-site\n",
         "eslint.config.js":
-          'import { eslintPreset } from "web-tops/eslint";\nexport default await eslintPreset({\n  variant: "astro",\n  tsconfigRootDir: import.meta.dirname,\n});\n',
+          'import { eslintPreset } from "@hedronite/web-tops/eslint";\nexport default await eslintPreset({\n  variant: "astro",\n  tsconfigRootDir: import.meta.dirname,\n});\n',
         "tsconfig.json":
-          '{ "extends": "web-tops/tsconfig/strict.json", "compilerOptions": { "noEmit": true }, "include": ["src"] }\n',
+          '{ "extends": "@hedronite/web-tops/tsconfig/strict.json", "compilerOptions": { "noEmit": true }, "include": ["src"] }\n',
         "src/page.astro": [
           "---",
           'import { Image } from "astro:assets";',
@@ -216,7 +216,7 @@ describe("the ESLint preset", () => {
     // @ts-expect-error: a variant the preset does not have
     const refused = eslintPreset({ variant: "vue", tsconfigRootDir: "." });
     await expect(refused).rejects.toThrow(
-      'web-tops/eslint has no variant "vue"; use base, react, astro',
+      '@hedronite/web-tops/eslint has no variant "vue"; use base, react, astro',
     );
   });
 

@@ -7,7 +7,7 @@ import { onTestFinished } from "vitest";
 export const ROOT = resolve(import.meta.dirname, "../..");
 
 /**
- * A project outside the kit that reaches it only as `node_modules/web-tops`, the way an inited
+ * A project outside the kit that reaches it only as `node_modules/@hedronite/web-tops`, the way an inited
  * project does. `files` are written relative to the project; it is an ES module project. Call it
  * from inside a test: the project is removed when that test finishes.
  */
@@ -16,8 +16,8 @@ export function scratchProject(files: Readonly<Record<string, string>> = {}): st
   onTestFinished(() => {
     rmSync(dir, { recursive: true });
   });
-  mkdirSync(join(dir, "node_modules"));
-  symlinkSync(ROOT, join(dir, "node_modules", "web-tops"));
+  mkdirSync(join(dir, "node_modules", "@hedronite"), { recursive: true });
+  symlinkSync(ROOT, join(dir, "node_modules", "@hedronite", "web-tops"));
   // eslint-plugin-astro finds the TypeScript parser from the project it lints, as an adopter has it.
   symlinkSync(
     join(ROOT, "node_modules", "typescript-eslint"),
@@ -51,7 +51,7 @@ export const bin = (name: string): string => join(ROOT, "node_modules", ".bin", 
 
 /** The one-line eslint.config.js `webtops init` writes, for a variant. */
 export const configFor = (variant: string): string =>
-  `import { eslintPreset } from "web-tops/eslint";\nexport default await eslintPreset({\n  variant: "${variant}",\n  tsconfigRootDir: import.meta.dirname,\n});\n`;
+  `import { eslintPreset } from "@hedronite/web-tops/eslint";\nexport default await eslintPreset({\n  variant: "${variant}",\n  tsconfigRootDir: import.meta.dirname,\n});\n`;
 
 export const TSCONFIG =
-  '{ "extends": "web-tops/tsconfig/strict.json", "compilerOptions": { "noEmit": true }, "include": ["src"] }\n';
+  '{ "extends": "@hedronite/web-tops/tsconfig/strict.json", "compilerOptions": { "noEmit": true }, "include": ["src"] }\n';

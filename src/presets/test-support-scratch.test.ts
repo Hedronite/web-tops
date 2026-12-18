@@ -11,15 +11,19 @@ afterAll(() => {
 });
 
 describe("the scratch project helper", () => {
-  it("makes a project that reaches the kit as node_modules/web-tops, with the files it is given", () => {
+  it("makes a project that reaches the kit as node_modules/@hedronite/web-tops, with the files it is given", () => {
     const dir = scratchProject({ "src/a.ts": "export {};\n" });
     made.push(dir);
     expect(basename(dir)).toMatch(/^wt-preset-/u);
     expect(readFileSync(join(dir, "package.json"), "utf8")).toBe('{ "type": "module" }\n');
     expect(readFileSync(join(dir, "src/a.ts"), "utf8")).toBe("export {};\n");
-    expect(lstatSync(join(dir, "node_modules", "web-tops")).isSymbolicLink()).toBe(true);
-    expect(existsSync(join(dir, "node_modules", "web-tops", "package.json"))).toBe(true);
-    expect(readlinkSync(join(dir, "node_modules", "web-tops"))).toBe(ROOT);
+    expect(lstatSync(join(dir, "node_modules", "@hedronite", "web-tops")).isSymbolicLink()).toBe(
+      true,
+    );
+    expect(existsSync(join(dir, "node_modules", "@hedronite", "web-tops", "package.json"))).toBe(
+      true,
+    );
+    expect(readlinkSync(join(dir, "node_modules", "@hedronite", "web-tops"))).toBe(ROOT);
   });
 
   it("removes each project when its test finishes, even one that holds files", () => {
@@ -28,7 +32,7 @@ describe("the scratch project helper", () => {
 
   it("writes a tsconfig that extends the kit's strict one over src", () => {
     expect(JSON.parse(TSCONFIG)).toEqual({
-      extends: "web-tops/tsconfig/strict.json",
+      extends: "@hedronite/web-tops/tsconfig/strict.json",
       compilerOptions: { noEmit: true },
       include: ["src"],
     });

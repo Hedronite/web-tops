@@ -12,6 +12,9 @@ naming `0.4.x` exits 2 with a message naming `Web-TOPS 0.5.0` and pointing at th
 - **CLI launch profile.** `cli` joins the launch classes with an 80% line floor, CRAP cap 5,
   1 unexplained survivor, a 30-minute mutation budget, `CORE_STEPS`, the shared laws and base
   ESLint, and no class-specific layers; the root kit stays `ts-library`.
+- **Package identity.** The package is `@hedronite/web-tops` (bin `webtops`); the init templates,
+  preset importers and examples use `@hedronite/web-tops/eslint`, `/stylelint`, `/depcruise` and
+  `/tsconfig/strict.json`.
 - **Workspace-root conductor profile.** `workspace-root` joins the launch classes with sentinel
   floors and cap, no local layers, and shared laws. `webtops gate` discovers members from the root
   `package.json` `workspaces` array or `{ packages, catalog, catalogs, nohoist }` object, installs

@@ -12,6 +12,8 @@ import { TSCONFIG, bin, configFor, run, scratchProject } from "./test-support-sc
 const ROOT = resolve(import.meta.dirname, "../..");
 const PREFIX = "webtops/";
 const CLASSES = PROFILES.map((profile) => profile.class);
+/** workspace-root is a conductor and never lints itself; its members judge their own classes. */
+const PLUGIN_CLASSES = CLASSES.filter((cls) => cls !== "workspace-root");
 
 function yamlOf(path: string): unknown {
   return parse(readFileSync(join(ROOT, path), "utf8"));
@@ -68,11 +70,14 @@ async function enabledRules(cls: string): Promise<string[]> {
 }
 
 describe("R98: a class's preset enables exactly the plugin rules its laws map", () => {
-  it.each(CLASSES)("%s: the enabled webtops/* rules are the mapped laws' rules", async (cls) => {
-    const mapped = mappedRules(cls);
-    expect(mapped.length).toBeGreaterThan(0);
-    expect(await enabledRules(cls)).toEqual(mapped);
-  });
+  it.each(PLUGIN_CLASSES)(
+    "%s: the enabled webtops/* rules are the mapped laws' rules",
+    async (cls) => {
+      const mapped = mappedRules(cls);
+      expect(mapped.length).toBeGreaterThan(0);
+      expect(await enabledRules(cls)).toEqual(mapped);
+    },
+  );
 
   it("holds the split the laws make: the Tailwind rule only for astro-site and web-app", async () => {
     const withTailwind: string[] = [];

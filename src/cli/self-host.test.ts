@@ -44,7 +44,8 @@ describe(`G0c: the kit speaks protocol ${PROTOCOL}`, () => {
 });
 
 describe("G3c: the kit keeps publint and attw live although it is private", () => {
-  it("is private, sets no skip_private, and the runner maps the exports step on", () => {
+  it("is named @hedronite/web-tops, is private, sets no skip_private, and the runner maps the exports step on", () => {
+    expect(get(pkg, "name")).toBe("@hedronite/web-tops");
     expect(get(pkg, "private")).toBe(true);
     const config = checkConfigFile(join(root, "web-tops.yaml"));
     expect(config.ok).toBe(true);

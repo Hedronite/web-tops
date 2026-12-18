@@ -18,7 +18,7 @@ const SLOW = 180_000;
 
 const nestedConfig = (more: string): string =>
   [
-    'import { eslintPreset } from "web-tops/eslint";',
+    'import { eslintPreset } from "@hedronite/web-tops/eslint";',
     'const base = await eslintPreset({ variant: "base", tsconfigRootDir: import.meta.dirname });',
     `export default [...base${more}];`,
     "",
@@ -34,13 +34,14 @@ function git(cwd: string, ...args: string[]): void {
   }
 }
 
-/** A root project and an example inside it that has its own installed `web-tops`; `main` and a `feature` that changes it. */
+/** A root project and an example inside it that has its own installed `@hedronite/web-tops`; `main` and a `feature` that changes it. */
 function repo(change: Record<string, string>): string {
   const dir = tempDir();
   symlinkSync(join(REPO, "node_modules"), join(dir, "node_modules"));
   const modules = join(dir, "examples/service/node_modules");
   mkdirSync(modules, { recursive: true });
-  symlinkSync(REPO, join(modules, "web-tops"));
+  mkdirSync(join(modules, "@hedronite"), { recursive: true });
+  symlinkSync(REPO, join(modules, "@hedronite", "web-tops"));
   put(dir, {
     ".gitignore": "node_modules\n.web-tops\n",
     "package.json": '{ "type": "module" }\n',
@@ -49,7 +50,7 @@ function repo(change: Record<string, string>): string {
     "eslint.config.js": 'export default [{ files: ["**/*.ts"], rules: { "no-var": "error" } }];\n',
     "examples/service/package.json": '{ "type": "module" }\n',
     "examples/service/tsconfig.json": JSON.stringify({
-      extends: "web-tops/tsconfig/strict.json",
+      extends: "@hedronite/web-tops/tsconfig/strict.json",
       include: ["src"],
     }),
     "examples/service/src/b.ts": "export const b: number = 2;\n",
