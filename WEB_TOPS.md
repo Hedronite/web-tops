@@ -1475,6 +1475,7 @@ web-tops/
 │   ├── laws/                # the law catalog (§8.3): the loader, the queries and the §8.2 table generator; the probe, the ESLint and compiler readers and the laws layer (§6.5)
 │   ├── layers/              # hygiene, tests, coverage, crap, mutation, laws, build, html, links, bytes, route-bytes, axe, size-limit, render, reflow, focus, motion, themes, contrast, custom
 │   ├── lock/                # tool pins, web-tops.lock, the Node range
+│   ├── packaging/           # config build and package metadata checks for the published @hedronite/web-tops package
 │   ├── presets/             # the drop-in rules behind @hedronite/web-tops/eslint, /stylelint, /depcruise and /tsconfig/strict.json (plain JavaScript: Node does not strip types in node_modules)
 │   ├── report/              # report writing, text, JSON and the HTML page
 │   ├── survivors/           # the survivor key (section 6.4), and the ledger when it lands
@@ -1488,6 +1489,7 @@ web-tops/
 ├── probes/                  # w22/: the W-22 proof, its own package and lock
 ├── examples/                # node-service/, astro-site/, web-app/: a project of each of these classes, each with its own package and lock
 ├── poire/                   # ts/: the TS-POIRE exemplars (Hedronite/poire-tops), a ts-library project that gates itself
+├── scripts/                 # generated-file helpers: declaration rewrite for the dist/config build
 ├── docs/brand/
 ├── .github/workflows/       # the gate and law-diff jobs, and the browser examples
 ├── WEB_TOPS.md
@@ -1498,7 +1500,9 @@ web-tops/
 
 The law twins are in `fixtures/laws/W-NN/{bad,clean}/`: a bad and a clean twin per law, which `webtops laws probe` proves.
 
-`bun run build` compiles the public config API from `src/config` to `dist/config` and the bundled ESLint plugin to `packages/eslint-plugin-webtops/dist`; the published root export points at `dist/config/index.js`. The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site`, `examples/web-app` and `poire/ts` gate themselves.
+`bun run build` compiles the public config API from `src/config` to `dist/config` and the bundled ESLint plugin to `packages/eslint-plugin-webtops/dist`; the published root export points at `dist/config/index.js`.
+
+The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site`, `examples/web-app` and `poire/ts` gate themselves.
 
 The M5 HTML report has landed: `src/report/html/` holds the `report --format html` page, which escapes every finding and groups a theme's failing pairs by cause.
 Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any release.

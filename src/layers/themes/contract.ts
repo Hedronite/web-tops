@@ -1,2 +1,1 @@
-export { contractOf, contractProblems, modeOf, themesOn } from "../../config/theme-contract.ts";
-export type { ThemeContract } from "../../config/theme-contract.ts";
+export { contractOf, contractProblems, modeOf } from "../../config/theme-contract.ts";
