@@ -25,6 +25,7 @@ const LAUNCH_CLASSES = [
   "web-app",
   "node-service",
   "cli",
+  "workspace-root",
 ];
 
 /** The files this layer leaves in `.web-tops/out/hygiene/`, by name. */

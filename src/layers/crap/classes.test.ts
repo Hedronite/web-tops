@@ -9,6 +9,7 @@ describe("the CRAP layer's classes", () => {
       "web-app",
       "node-service",
       "cli",
+      "workspace-root",
     ]);
   });
 });

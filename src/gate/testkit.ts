@@ -24,6 +24,7 @@ export const ALL_CLASSES = [
   "web-app",
   "node-service",
   "cli",
+  "workspace-root",
 ];
 
 export interface FakeLayerOptions {
