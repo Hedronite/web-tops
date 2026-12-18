@@ -1,0 +1,233 @@
+{
+  "report_version": "2.6.0",
+  "protocol": "0.5.0",
+  "class": "workspace-root",
+  "enforce": "hard",
+  "enforced": true,
+  "max_tier": 1,
+  "only": null,
+  "subject": {
+    "package": "workspace-root-fixture",
+    "root": "."
+  },
+  "run": {
+    "sha": null,
+    "bun": null,
+    "node": null,
+    "tools": {},
+    "seed": null
+  },
+  "counts": {
+    "in_range": 7,
+    "ran": 7,
+    "failed": 0,
+    "not_evaluated": 0,
+    "required_not_evaluated": 0
+  },
+  "layers": [
+    {
+      "id": "hygiene",
+      "gate": 1,
+      "tier": 1,
+      "verdict": "pass",
+      "required": true,
+      "findings": [],
+      "metrics": {}
+    },
+    {
+      "id": "tests",
+      "gate": 2,
+      "tier": 1,
+      "verdict": "pass",
+      "required": true,
+      "findings": [],
+      "metrics": {}
+    },
+    {
+      "id": "coverage",
+      "gate": 3,
+      "tier": 1,
+      "verdict": "pass",
+      "required": true,
+      "findings": [],
+      "metrics": {}
+    },
+    {
+      "id": "crap",
+      "gate": 4,
+      "tier": 1,
+      "verdict": "pass",
+      "required": true,
+      "findings": [],
+      "metrics": {}
+    },
+    {
+      "id": "mutation",
+      "gate": 5,
+      "tier": 1,
+      "verdict": "pass",
+      "required": true,
+      "findings": [],
+      "metrics": {}
+    },
+    {
+      "id": "build-output",
+      "gate": 6,
+      "tier": 1,
+      "verdict": "pass",
+      "required": true,
+      "findings": [],
+      "metrics": {}
+    },
+    {
+      "id": "laws",
+      "gate": "laws",
+      "tier": 1,
+      "verdict": "pass",
+      "required": true,
+      "findings": [],
+      "metrics": {}
+    }
+  ],
+  "members": [
+    {
+      "package": "core",
+      "root": "packages/core",
+      "class": "ts-library",
+      "enforce": "hard",
+      "enforced": true,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "in_range": 7,
+        "ran": 7,
+        "failed": 0,
+        "not_evaluated": 0,
+        "required_not_evaluated": 0
+      },
+      "layers": [
+        {
+          "id": "hygiene",
+          "gate": 1,
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "gate": 2,
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        },
+        {
+          "id": "coverage",
+          "gate": 3,
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        },
+        {
+          "id": "crap",
+          "gate": 4,
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        },
+        {
+          "id": "mutation",
+          "gate": 5,
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        },
+        {
+          "id": "build-output",
+          "gate": 6,
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        },
+        {
+          "id": "laws",
+          "gate": "laws",
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        }
+      ],
+      "report_path": "packages/core/.web-tops/report.json"
+    },
+    {
+      "package": "cli",
+      "root": "packages/cli",
+      "class": "cli",
+      "enforce": "hard",
+      "enforced": true,
+      "passed": true,
+      "exit_code": 0,
+      "counts": {
+        "in_range": 7,
+        "ran": 7,
+        "failed": 0,
+        "not_evaluated": 0,
+        "required_not_evaluated": 0
+      },
+      "layers": [
+        {
+          "id": "hygiene",
+          "gate": 1,
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        },
+        {
+          "id": "tests",
+          "gate": 2,
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        },
+        {
+          "id": "coverage",
+          "gate": 3,
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        },
+        {
+          "id": "crap",
+          "gate": 4,
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        },
+        {
+          "id": "mutation",
+          "gate": 5,
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        },
+        {
+          "id": "build-output",
+          "gate": 6,
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        },
+        {
+          "id": "laws",
+          "gate": "laws",
+          "tier": 1,
+          "verdict": "pass",
+          "required": true
+        }
+      ],
+      "report_path": "packages/cli/.web-tops/report.json"
+    }
+  ],
+  "passed": true,
+  "exit_code": 0,
+  "problems": []
+}

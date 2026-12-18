@@ -28,7 +28,7 @@ const valid = (report: unknown): boolean => validateReport(report).ok;
 
 const ONE = { shard: 1, stryker_ms: 2, budget_ms: 3 };
 
-describe("report 2.5.0 times", () => {
+describe("report 2.6.0 times", () => {
   it("is on the fixtures", () => {
     expect(valid(fixture("survivor.json"))).toBe(true);
     expect(valid(fixture("with-metrics.json"))).toBe(true);

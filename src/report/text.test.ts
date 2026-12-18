@@ -184,3 +184,53 @@ describe("R76 passing census findings fold into one count for each kind in the t
     expect(kept).toHaveLength(5);
   });
 });
+
+describe("G2a-2 workspace-root members block", () => {
+  it("prints one line per member before the final totals, with a blank line before layers", () => {
+    const text = formatText(fixture("workspace-root-pass"));
+    expect(text).toContain(
+      "members:\n  packages/core (core, ts-library): passed\n  packages/cli (cli, cli): passed\n\nlayers: 7 in range",
+    );
+    expect(text.indexOf("members:")).toBeLessThan(text.indexOf("layers: 7 in range"));
+  });
+
+  it("prints a failed member with the layer that ended its run", () => {
+    const base = fixture("workspace-root-pass");
+    const members = (base.members ?? []).map((member) =>
+      member.root === "packages/core"
+        ? {
+            ...member,
+            passed: false,
+            layers: member.layers.map((layer) =>
+              layer.id === "tests" ? { ...layer, verdict: "fail" as const } : layer,
+            ),
+          }
+        : member,
+    );
+    const text = formatText({ ...base, members });
+    expect(text).toContain(
+      "members:\n  packages/core (core, ts-library): failed (tests)\n  packages/cli (cli, cli): passed\n\nlayers: 7 in range",
+    );
+  });
+
+  it("joins a failed member ending layers with a comma and space before the blank line", () => {
+    const base = fixture("workspace-root-pass");
+    const members = (base.members ?? []).map((member) =>
+      member.root === "packages/core"
+        ? {
+            ...member,
+            passed: false,
+            layers: member.layers.map((layer) =>
+              layer.id === "tests" || layer.id === "crap"
+                ? { ...layer, verdict: "fail" as const }
+                : layer,
+            ),
+          }
+        : member,
+    );
+    const text = formatText({ ...base, members });
+    expect(text).toContain(
+      "members:\n  packages/core (core, ts-library): failed (tests, crap)\n  packages/cli (cli, cli): passed\n\nlayers: 7 in range",
+    );
+  });
+});

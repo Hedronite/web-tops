@@ -120,7 +120,7 @@ describe("G1a the 0.2.1 spellings fail", () => {
 describe("G1c one fixture report per verdict", () => {
   it("has exactly one file per verdict of the enum", () => {
     const files = readdirSync(FIXTURES)
-      .filter((name) => name.endsWith(".json"))
+      .filter((name) => name.endsWith(".json") && name !== "workspace-root-pass.json")
       .sort();
     expect(files).toEqual(SPEC_VERDICTS.map((name) => `${name}.json`).sort());
   });

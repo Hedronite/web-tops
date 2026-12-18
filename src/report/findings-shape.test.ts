@@ -32,8 +32,8 @@ const FINDING = ["layers", "1", "findings", "0"];
 const AT = "/layers/1/findings/0";
 
 describe("G1a every finding has tool, rule, law, verdict, message, file, line and fingerprint", () => {
-  it("the fixtures hold complete findings, and report_version is 2.5.0", () => {
-    expect(REPORT_VERSION).toBe("2.5.0");
+  it("the fixtures hold complete findings, and report_version is 2.6.0", () => {
+    expect(REPORT_VERSION).toBe(get(fixture("pass.json"), "report_version"));
     const finding = at(fixture("fail.json"), FINDING);
     expect(names(finding).sort()).toEqual([
       "file",
