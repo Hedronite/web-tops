@@ -59,14 +59,16 @@ export interface CliRun {
   readonly stderr: string;
 }
 
+const CLI = join(resolve(import.meta.dirname, "../.."), "src/cli/main.ts");
+const GATE = "gate";
+const DRY_RUN = "--dry-run";
+
 export function runGateCli(dir: string): CliRun {
-  const cli = join(resolve(import.meta.dirname, "../.."), "src/cli/main.ts");
-  const result = spawnSync("bun", [cli, "gate"], { cwd: dir, encoding: "utf8" });
+  const result = spawnSync("bun", [CLI, GATE], { cwd: dir, encoding: "utf8" });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
 export function runGateDryRunCli(dir: string): CliRun {
-  const cli = join(resolve(import.meta.dirname, "../.."), "src/cli/main.ts");
-  const result = spawnSync("bun", [cli, "gate", "--dry-run"], { cwd: dir, encoding: "utf8" });
+  const result = spawnSync("bun", [CLI, GATE, DRY_RUN], { cwd: dir, encoding: "utf8" });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
