@@ -1,6 +1,10 @@
 import { lstatSync, mkdirSync, rmSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
+import { LAYER_IDS } from "../config/report.ts";
 import { formatText } from "../report/text.ts";
+import { discoverWorkspace } from "../workspace/discover.ts";
+import { runWorkspaceGate } from "../workspace/run.ts";
+import type { WorkspaceMember } from "../workspace/types.ts";
 import { realOf, resolveReportPath, writeReport, type ReportPath } from "../report/write.ts";
 import { checkEnvironment, type Versions } from "./environment.ts";
 import { GATE_ROOTS, markedExec, overRunningGate } from "./nested.ts";
@@ -167,16 +171,110 @@ export async function motionProblems(
     ? validate(cwd, entries)
     : [];
 }
-async function prepare(options: GateOptions, io: Io, deps: GateDeps): Promise<Prepared | number> {
-  const early = precheck(options, io, deps);
-  if (early !== undefined) {
-    return early;
+async function workspaceTarget(
+  config: GateConfig,
+  deps: GateDeps,
+): Promise<
+  { readonly ok: true; readonly path: string } | { readonly ok: false; readonly message: string }
+> {
+  const target = reportTarget(deps.cwd, config.reportPath);
+  if (!target.ok) return { ok: false, message: `web-tops.yaml /report/path: ${target.message}` };
+  const tracked = await trackedPath(deps, target.path);
+  if (tracked !== undefined) {
+    return {
+      ok: false,
+      message: `web-tops.yaml /report/path: report.path names ${tracked}, a file git tracks`,
+    };
   }
-  const loaded = await deps.loadConfig(deps.cwd);
-  if (!loaded.ok) {
-    return fail(io, 2, loaded.errors);
+  return { ok: true, path: target.path };
+}
+
+function workspaceFlags(options: GateOptions, io: Io): number | undefined {
+  if (options.shard !== undefined) {
+    return fail(io, 2, ["workspace-root does not support --shard; run each member's gate"]);
   }
-  return resolveRun(options, loaded.config, io, deps);
+  if (options.join !== undefined) {
+    return fail(io, 2, ["workspace-root does not support --join; run each member's gate"]);
+  }
+  if (options.joinTests !== undefined) {
+    return fail(io, 2, ["workspace-root does not support --join-tests; run each member's gate"]);
+  }
+  return undefined;
+}
+
+function workspaceOnly(options: GateOptions, io: Io): number | undefined {
+  const only = options.only;
+  if (only === undefined) return undefined;
+  const known: readonly string[] = LAYER_IDS;
+  return known.includes(only)
+    ? undefined
+    : fail(io, 2, [`unknown layer "${only}" (known: ${known.join(", ")})`]);
+}
+
+async function workspacePrepared(
+  options: GateOptions,
+  config: GateConfig,
+  io: Io,
+  deps: GateDeps,
+): Promise<{ readonly code: number } | { readonly path: string }> {
+  const flags = workspaceFlags(options, io);
+  if (flags !== undefined) return { code: flags };
+  const only = workspaceOnly(options, io);
+  if (only !== undefined) return { code: only };
+  const target = await workspaceTarget(config, deps);
+  if (!target.ok) return { code: fail(io, 2, [target.message]) };
+  return { path: target.path };
+}
+
+function workspaceDryRun(io: Io, members: readonly WorkspaceMember[]): void {
+  io.out(
+    "webtops gate  dry run: workspace-root members (nothing is executed and no report is written)\n",
+  );
+  for (const member of members)
+    io.out(`  ${member.root}  ${member.config.class}  ${member.package}\n`);
+}
+
+async function workspaceRun(
+  options: GateOptions,
+  config: GateConfig,
+  reportPath: string,
+  discovered: Extract<Awaited<ReturnType<typeof discoverWorkspace>>, { ok: true }>,
+  io: Io,
+  deps: GateDeps,
+): Promise<number> {
+  const run = await runWorkspaceGate({
+    root: discovered.root,
+    members: discovered.members,
+    rootConfig: config,
+    options,
+    reportPath,
+    env: deps.env,
+    exec: deps.exec,
+    now: deps.now,
+    layers: deps.layers,
+  });
+  io.out(options.json ? `${JSON.stringify(run.report, null, 2)}\n` : formatText(run.report));
+  return run.exitCode;
+}
+
+async function workspaceGate(
+  options: GateOptions,
+  config: GateConfig,
+  io: Io,
+  deps: GateDeps,
+): Promise<number> {
+  const prepared = await workspacePrepared(options, config, io, deps);
+  if ("code" in prepared) return prepared.code;
+  const discovered = await discoverWorkspace(deps.cwd, {
+    exec: deps.exec,
+    rootReportPath: prepared.path,
+  });
+  if (!discovered.ok) return fail(io, 2, discovered.problems);
+  if (options.dryRun) {
+    workspaceDryRun(io, discovered.members);
+    return 0;
+  }
+  return workspaceRun(options, config, prepared.path, discovered, io, deps);
 }
 
 function isSymlink(path: string): boolean {
@@ -251,6 +349,54 @@ function nestedRefusal(
     : `refused "${["gate", ...argv].join(" ")}": it was started by a gate run over this project (named in ${GATE_ROOTS}), whose .web-tops/out it would delete`;
 }
 
+async function codeGate(
+  options: GateOptions,
+  config: GateConfig,
+  io: Io,
+  deps: GateDeps,
+): Promise<number> {
+  const prepared = await resolveRun(options, config, io, deps);
+  return typeof prepared === "number" ? prepared : conclude(prepared, io, deps);
+}
+
+const WORKSPACE_FLAGS: readonly (readonly [string, string])[] = [
+  ["--shard", "workspace-root does not support --shard; run each member's gate"],
+  ["--join", "workspace-root does not support --join; run each member's gate"],
+  ["--join-tests", "workspace-root does not support --join-tests; run each member's gate"],
+];
+
+function rawWorkspaceFlag(argv: readonly string[]): string | undefined {
+  for (const [flag, message] of WORKSPACE_FLAGS) {
+    const found = argv.find((arg) => arg === flag || arg.startsWith(`${flag}=`));
+    if (found !== undefined) return message;
+  }
+  return undefined;
+}
+
+async function parseFailure(
+  argv: readonly string[],
+  io: Io,
+  deps: GateDeps,
+  error: string,
+): Promise<number> {
+  const flag = rawWorkspaceFlag(argv);
+  if (flag === undefined) return fail(io, 2, [error]);
+  const loaded = await deps.loadConfig(deps.cwd);
+  return loaded.ok && loaded.config.class === "workspace-root"
+    ? fail(io, 2, [flag])
+    : fail(io, 2, [error]);
+}
+
+async function gateBody(options: GateOptions, io: Io, deps: GateDeps): Promise<number> {
+  const early = precheck(options, io, deps);
+  if (early !== undefined) return early;
+  const loaded = await deps.loadConfig(deps.cwd);
+  if (!loaded.ok) return fail(io, 2, loaded.errors);
+  return loaded.config.class === "workspace-root"
+    ? workspaceGate(options, loaded.config, io, deps)
+    : codeGate(options, loaded.config, io, deps);
+}
+
 /** `webtops gate`: usage 2, nested 2, policy 4, environment 3, config 2, then the run: 0 or 1 (WEB_TOPS.md section 12). */
 export async function gateCommand(
   argv: readonly string[],
@@ -258,13 +404,8 @@ export async function gateCommand(
   deps: GateDeps,
 ): Promise<number> {
   const parsed = parseGateArgs(argv);
-  if (!parsed.ok) {
-    return fail(io, 2, [parsed.error]);
-  }
+  if (!parsed.ok) return parseFailure(argv, io, deps, parsed.error);
   const nested = nestedRefusal(argv, parsed.options, deps);
-  if (nested !== undefined) {
-    return fail(io, 2, [nested]);
-  }
-  const prepared = await prepare(parsed.options, io, deps);
-  return typeof prepared === "number" ? prepared : conclude(prepared, io, deps);
+  if (nested !== undefined) return fail(io, 2, [nested]);
+  return gateBody(parsed.options, io, deps);
 }

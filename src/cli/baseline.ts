@@ -34,6 +34,9 @@ function firstProblem(config: Extract<Validated<WebTopsConfig>, { ok: false }>):
 function configured(cwd: string): WebTopsConfig | string {
   const config = loadConfig(join(cwd, "web-tops.yaml"));
   if (!config.ok) return firstProblem(config);
+  if (config.value.class === "workspace-root") {
+    return "workspace-root has no baseline; each member owns its baseline";
+  }
   const hard = "this config runs hard, whose gate never reads a baseline; use ratchet to adopt";
   return config.value.enforce === "hard" ? hard : config.value;
 }

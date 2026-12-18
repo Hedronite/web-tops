@@ -138,11 +138,18 @@ function passProblem(options: WriteOptions, report: GateReport): string | undefi
     : `the last run did not pass, and what failed is not something a first baseline holds: ${problem}`;
 }
 
-/** What is wrong with the report itself: it did not pass and holds more than a first baseline may, it judged only the diff, or its class has no profile. */
+function profileProblem(report: GateReport): string | undefined {
+  return capFor(report.class) === undefined
+    ? `class ${report.class} has no launch profile`
+    : undefined;
+}
+
+/** What is wrong with the report itself: workspace-root has no baseline, or the report did not pass, is out of scope, or has no profile. */
 function reportProblem(options: WriteOptions, report: GateReport): string | undefined {
-  const profile =
-    capFor(report.class) === undefined ? `class ${report.class} has no launch profile` : undefined;
-  return passProblem(options, report) ?? scopeProblem(report) ?? profile;
+  if (report.class === "workspace-root") {
+    return "workspace-root has no baseline; each member owns its baseline";
+  }
+  return passProblem(options, report) ?? scopeProblem(report) ?? profileProblem(report);
 }
 
 async function refusalFor(
