@@ -193,4 +193,23 @@ describe("G2a-2 workspace-root members block", () => {
     );
     expect(text.indexOf("members:")).toBeLessThan(text.indexOf("layers: 7 in range"));
   });
+
+  it("prints a failed member with the layer that ended its run", () => {
+    const base = fixture("workspace-root-pass");
+    const members = (base.members ?? []).map((member) =>
+      member.root === "packages/core"
+        ? {
+            ...member,
+            passed: false,
+            layers: member.layers.map((layer) =>
+              layer.id === "tests" ? { ...layer, verdict: "fail" as const } : layer,
+            ),
+          }
+        : member,
+    );
+    const text = formatText({ ...base, members });
+    expect(text).toContain(
+      "members:\n  packages/core (core, ts-library): failed (tests)\n  packages/cli (cli, cli): passed\n",
+    );
+  });
 });
