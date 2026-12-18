@@ -1444,7 +1444,8 @@ web-tops/
 │   ├── lock/                # tool pins, web-tops.lock, the Node range
 │   ├── presets/             # the drop-in rules behind web-tops/eslint, /stylelint, /depcruise and /tsconfig/strict.json (plain JavaScript: Node does not strip types in node_modules)
 │   ├── report/              # report writing, text, JSON and the HTML page
-│   └── survivors/           # the survivor key (section 6.4), and the ledger when it lands
+│   ├── survivors/           # the survivor key (section 6.4), and the ledger when it lands
+│   └── workspace/           # workspace-root members: pattern discovery, config loading and expansion
 ├── profiles/                # one profile per launch class: the data init renders from
 ├── packages/                # eslint-plugin-webtops: the custom ESLint rules behind W-23, W-36 and W-37, built into the web-tops package
 ├── laws/                    # one W-NN.yaml per law (§8.3): the source of the §8.2 tables
