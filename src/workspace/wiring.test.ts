@@ -115,6 +115,8 @@ function harness(dir: string, overrides: Partial<GateDeps> = {}) {
 function run(dir: string, args: readonly string[]) {
   const env = { ...process.env };
   delete env["WEBTOPS_GATE_ROOTS"];
+  delete env["CI"];
+  delete env["GITHUB_ACTIONS"];
   return spawnSync("bun", [cli, ...args], { cwd: dir, encoding: "utf8", env });
 }
 
