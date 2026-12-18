@@ -113,7 +113,7 @@ function pinTools(
     ["webtops", pkg.version],
     ["node", NODE_RANGE],
   ]);
-  const install: string[] = [`web-tops@${pkg.version}`];
+  const install: string[] = [`@hedronite/web-tops@${pkg.version}`];
   for (const tool of [...profile.tools, ...conditionalTools(profile, astro)]) {
     const version: unknown = ownValue(TOOL_PINS, tool);
     if (typeof version !== "string")

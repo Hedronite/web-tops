@@ -14,6 +14,7 @@
   "ignoreDependencies": [
     "@eslint-community/eslint-plugin-eslint-comments",
     "@eslint/js",
+    "@hedronite/web-tops",
     "@playwright/test",
     "@vitest/coverage-v8",
     "@vitest/eslint-plugin",
@@ -26,8 +27,7 @@
     "stylelint",
     "typescript",
     "typescript-eslint",
-    "vitest",
-    "web-tops"
+    "vitest"
   ],
   "ignoreExportsUsedInFile": true
 }

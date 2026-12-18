@@ -203,14 +203,14 @@ describe("runInit outcomes", () => {
     });
   });
 
-  it("lists what it wrote in order, and installs web-tops first", () => {
+  it("lists what it wrote in order, and installs @hedronite/web-tops first", () => {
     const dir = tempDir();
     const out = runInit({ className: "ts-library", dir, force: false });
     expect(out.code).toBe(0);
     expect(out.problems).toEqual([]);
     expect(out.written).toEqual([...out.written].sort());
     expect(out.written[0]).toBe(".dependency-cruiser.cjs");
-    expect(out.install[0]).toBe(`web-tops@${pkg.version}`);
+    expect(out.install[0]).toBe(`@hedronite/web-tops@${pkg.version}`);
   });
 });
 

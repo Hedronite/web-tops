@@ -39,7 +39,7 @@ export function readTemplate(name: string): string {
   return readFileSync(resolve(TEMPLATES_DIR, name), "utf8");
 }
 
-/** The importer init writes: it names the class's variant, and every rule lives in `web-tops/eslint`. */
+/** The importer init writes: it names the class's variant, and every rule lives in `@hedronite/web-tops/eslint`. */
 export function eslintConfig(profile: DropIn): string {
   return fill(readTemplate("eslint.config.js.template"), { VARIANT: profile.eslint });
 }
@@ -253,7 +253,7 @@ export function knipConfig(profile: DropIn): string {
     {
       $schema: "https://unpkg.com/knip@6/schema.json",
       ignore: [".web-tops/**", "coverage/**", "dist/**", ...generated],
-      ignoreDependencies: [...profile.tools, "web-tops"].sort(),
+      ignoreDependencies: [...profile.tools, "@hedronite/web-tops"].sort(),
       ignoreExportsUsedInFile: true,
     },
     null,
