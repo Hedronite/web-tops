@@ -113,7 +113,9 @@ function harness(dir: string, overrides: Partial<GateDeps> = {}) {
 }
 
 function run(dir: string, args: readonly string[]) {
-  return spawnSync("bun", [cli, ...args], { cwd: dir, encoding: "utf8" });
+  const env = { ...process.env };
+  delete env["WEBTOPS_GATE_ROOTS"];
+  return spawnSync("bun", [cli, ...args], { cwd: dir, encoding: "utf8", env });
 }
 
 describe("G2a-3b workspace-root refusals", () => {
