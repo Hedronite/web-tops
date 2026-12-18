@@ -1,15 +1,14 @@
 import {
-  countsByRuleFile,
-  endsRun,
+  LAYER_IDS,
   REPORT_VERSION,
+  type BuiltInLayerId,
   type Finding,
   type LayerReport,
   type Verdict,
 } from "../config/report.ts";
-import type { GateOptions } from "../gate/types.ts";
+import type { ExecResult, GateOptions } from "../gate/types.ts";
 import { profileFor } from "../config/profiles.ts";
 import { requiredLayers } from "../config/required.ts";
-import type { ExecResult } from "../gate/types.ts";
 import type { RawFinding } from "../report/findings.ts";
 import { completeFindings } from "../report/findings.ts";
 import type { RanReport } from "../gate/runner.ts";
@@ -25,7 +24,6 @@ const GATE_ENTRIES: readonly (readonly [string, LayerReport["gate"]])[] = [
   ["crap", 4],
   ["mutation", 5],
   ["build-output", 6],
-  ["laws", "laws"],
 ];
 const GATES: ReadonlyMap<string, LayerReport["gate"]> = new Map(GATE_ENTRIES);
 
@@ -33,13 +31,9 @@ function gateOf(id: string): LayerReport["gate"] {
   return GATES.get(id) ?? "laws";
 }
 
-function requiredIds(member: WorkspaceMember): readonly string[] {
+function requiredOf(member: WorkspaceMember, id: BuiltInLayerId): boolean {
   const profile = profileFor(member.config.class);
-  return profile === undefined ? [] : requiredLayers(profile);
-}
-
-function requiredOf(member: WorkspaceMember, id: string): boolean {
-  return requiredIds(member).includes(id);
+  return profile !== undefined && requiredLayers(profile).includes(id);
 }
 
 function installFinding(reason: string): Finding[] {
@@ -52,36 +46,25 @@ function installFinding(reason: string): Finding[] {
   return completeFindings([raw], () => undefined);
 }
 
-function synthVerdict(id: string, failed: boolean): Verdict {
-  return failed && id === "hygiene" ? "fail" : "not-run";
+function synthVerdict(id: string): Verdict {
+  return id === "hygiene" ? "fail" : "not-run";
 }
 
-function synthFindings(
-  id: string,
-  failed: boolean,
-  findings: readonly Finding[],
-): readonly Finding[] {
-  return failed && id === "hygiene" ? findings : [];
+function synthFindings(id: string, findings: readonly Finding[]): readonly Finding[] {
+  return id === "hygiene" ? findings : [];
 }
 
 function synthReason(verdict: Verdict): { reason?: string } {
   return verdict === "not-run" ? { reason: STOPPED } : {};
 }
 
-function malformedHygieneMetrics(id: string, findings: readonly Finding[]): LayerReport["metrics"] {
-  if (id !== "hygiene" || findings.length === 0) return {};
-  const rows = countsByRuleFile(findings);
-  return rows.length === 0 ? {} : { findings: rows };
-}
-
 function synthLayer(
   member: WorkspaceMember,
-  id: string,
-  failed: boolean,
+  id: BuiltInLayerId,
   findings: readonly Finding[],
 ): LayerReport {
-  const verdict = synthVerdict(id, failed);
-  const own = synthFindings(id, failed, findings);
+  const verdict = synthVerdict(id);
+  const own = synthFindings(id, findings);
   return {
     id,
     gate: gateOf(id),
@@ -90,23 +73,9 @@ function synthLayer(
     verdict,
     ...synthReason(verdict),
     findings: own,
-    metrics: malformedHygieneMetrics(id, own),
+    metrics: {},
     artifacts: [],
     duration_ms: 0,
-  };
-}
-
-function countsOf(layers: readonly LayerReport[]): RanReport["counts"] {
-  const among = (verdicts: readonly string[]): number =>
-    layers.filter((layer) => verdicts.includes(layer.verdict)).length;
-  return {
-    in_range: layers.length - among(["skip"]),
-    ran: layers.length - among(["skip", "not-run"]),
-    failed: layers.filter((layer) => endsRun(layer.verdict, layer.required)).length,
-    not_evaluated: among(["not-evaluated"]),
-    required_not_evaluated: layers.filter(
-      (layer) => layer.verdict === "not-evaluated" && layer.required,
-    ).length,
   };
 }
 
@@ -117,7 +86,7 @@ export function synthReport(
   options: GateOptions,
 ): RanReport {
   const findings = installFinding(reason);
-  const layers = GATE_ENTRIES.map(([id]) => synthLayer(member, id, true, findings));
+  const layers = LAYER_IDS.map((id) => synthLayer(member, id, findings));
   return {
     report_version: REPORT_VERSION,
     protocol: member.config.protocol,
@@ -134,7 +103,13 @@ export function synthReport(
     passed: false,
     crap_scope: "diff",
     exit_code: 1,
-    counts: countsOf(layers),
+    counts: {
+      in_range: layers.length,
+      ran: 1,
+      failed: layers.length,
+      not_evaluated: 0,
+      required_not_evaluated: 0,
+    },
     problems: [],
     layers,
   };

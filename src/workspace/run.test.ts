@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,8 @@ import type { WebTopsConfig } from "../config/types.ts";
 import type { Exec, ExecResult, GateConfig, GateOptions, Layer } from "../gate/types.ts";
 import type { RanReport } from "../gate/runner.ts";
 import { runGate } from "../gate/runner.ts";
+import { INSTALL_REASON, installReason, synthReport } from "./install.ts";
+import { derivedConfig, runMembers } from "./member-run.ts";
 import { rollupWorkspace } from "./rollup-summary.ts";
 import { runWorkspaceGate } from "./run.ts";
 import type { WorkspaceMember, WorkspaceRoot } from "./types.ts";
@@ -65,7 +67,7 @@ interface Fixture {
   readonly dir: string;
   readonly root: WorkspaceRoot;
   readonly rootConfig: GateConfig;
-  readonly members: readonly WorkspaceMember[];
+  readonly members: readonly [WorkspaceMember, WorkspaceMember];
 }
 
 function memberAt(dir: string, name: string, pkg: string): WorkspaceMember {
@@ -90,7 +92,10 @@ function workspace(): Fixture {
   const dir = mkdtempSync(join(tmpdir(), "wt-run-"));
   made.push(dir);
   const root = webConfig("root-pkg", "workspace-root");
-  const members = [memberAt(dir, "a", "pkg-a"), memberAt(dir, "b", "pkg-b")];
+  const members: readonly [WorkspaceMember, WorkspaceMember] = [
+    memberAt(dir, "a", "pkg-a"),
+    memberAt(dir, "b", "pkg-b"),
+  ];
   for (const member of members) {
     mkdirSync(member.dir, { recursive: true });
     writeFileSync(join(member.dir, "web-tops.yaml"), memberYaml(member.package));
@@ -106,6 +111,12 @@ function workspace(): Fixture {
 function layerOf(id: string, gate: LayerReport["gate"], passed: boolean): LayerReport {
   const verdict = passed ? "pass" : "fail";
   return { id, gate, tier: 1, required: true, verdict, findings: [], metrics: {} };
+}
+
+function firstOf<T>(items: readonly T[]): T {
+  const item = items[0];
+  if (item === undefined) throw new Error("empty fixture");
+  return item;
 }
 
 function fakeReport(passed: boolean): RanReport {
@@ -274,5 +285,254 @@ describe("G2a-3b workspace conductor", () => {
       expect(text).toContain('"rule": "install-failed"');
       expect(text).toContain('"verdict": "not-run"');
     }
+  });
+
+  it("synthesizes failing member reports with mapped gates, reasons and counts", () => {
+    const fixture = workspace();
+    const report = synthReport(fixture.members[0], "offline", OPTIONS);
+    expect(report.enforced).toBe(true);
+    expect(report.base).toBe("origin/main");
+    expect(report.only).toBeNull();
+    expect(report.layers.map((layer) => [layer.id, layer.gate])).toEqual([
+      ["hygiene", 1],
+      ["tests", 2],
+      ["coverage", 3],
+      ["crap", 4],
+      ["mutation", 5],
+      ["build-output", 6],
+      ["laws", "laws"],
+    ]);
+    expect(report.counts).toEqual({
+      in_range: 7,
+      ran: 1,
+      failed: 7,
+      not_evaluated: 0,
+      required_not_evaluated: 0,
+    });
+    const hygiene = report.layers.find((layer) => layer.id === "hygiene");
+    expect(hygiene).toMatchObject({
+      verdict: "fail",
+      required: true,
+      artifacts: [],
+      duration_ms: 0,
+      metrics: {},
+      findings: [
+        {
+          tool: "bun",
+          rule: "install-failed",
+          verdict: "fail",
+          message: "bun install --frozen-lockfile failed: offline",
+        },
+      ],
+    });
+    expect("reason" in (hygiene ?? {})).toBe(false);
+    for (const layer of report.layers.filter((one) => one.id !== "hygiene")) {
+      expect(layer.verdict).toBe("not-run");
+      expect(layer.reason).toBe("stopped: install failed");
+      expect(layer.findings).toEqual([]);
+      expect(layer.metrics).toEqual({});
+      expect(layer.artifacts).toEqual([]);
+    }
+  });
+
+  it("marks required layers from the member profile and advisory enforcement", () => {
+    const fixture = workspace();
+    const base = fixture.members[0];
+    const cli: WorkspaceMember = {
+      ...base,
+      config: { ...base.config, class: "cli", enforce: "advisory" },
+    };
+    const cliReport = synthReport(cli, "x", { ...OPTIONS, base: "origin/cli", only: "tests" });
+    expect(cliReport.enforced).toBe(false);
+    expect(cliReport.enforce).toBe("advisory");
+    expect(cliReport.base).toBe("origin/cli");
+    expect(cliReport.only).toBe("tests");
+    expect(cliReport.layers.find((layer) => layer.id === "hygiene")?.required).toBe(true);
+    expect(cliReport.layers.find((layer) => layer.id === "build-output")?.required).toBe(false);
+    const configOnly: WorkspaceMember = {
+      ...base,
+      config: { ...base.config, class: "config-only" },
+    };
+    const none = synthReport(configOnly, "x", OPTIONS);
+    for (const layer of none.layers) expect(layer.required).toBe(false);
+    expect(none.enforced).toBe(true);
+  });
+
+  it("formats install failure reasons from failure, stderr, stdout and exit codes", () => {
+    expect(installReason({ code: 1, stdout: "", stderr: "  offline \n" })).toBe("exit 1: offline");
+    expect(installReason({ code: 1, stdout: "  out  ", stderr: "   " })).toBe("exit 1: out");
+    expect(installReason({ code: 1, stdout: "", stderr: "" })).toBe("exit 1");
+    expect(installReason({ code: null, stdout: "", stderr: "" })).toBe("exit no exit code");
+    expect(installReason({ code: 2, stdout: "", stderr: "", failure: "tool-missing" })).toBe(
+      "tool-missing",
+    );
+  });
+
+  it("runs members with derived options, cleans stale output and writes member reports", async () => {
+    const fixture = workspace();
+    const first = fixture.members[0];
+    const withBase: WorkspaceMember = {
+      ...first,
+      gateConfig: { ...first.gateConfig, base: "origin/member" },
+    };
+    const stale = join(first.dir, ".web-tops", "out", "stale.txt");
+    mkdirSync(join(first.dir, ".web-tops", "out"), { recursive: true });
+    writeFileSync(stale, "old");
+    const { time } = recorder({ code: 0, stdout: "ok", stderr: "" });
+    vi.mocked(runGate).mockClear();
+    const reports = await runMembers({
+      members: [withBase, fixture.members[1]],
+      options: { ...OPTIONS, base: "origin/cli", only: "tests", dryRun: true },
+      env: {},
+      exec: time,
+      now: () => 1_700_000_000_000,
+      layers: fakeLayers,
+    });
+    expect(reports).toHaveLength(2);
+    const calls = vi.mocked(runGate).mock.calls;
+    expect(calls).toHaveLength(2);
+    const firstCall = firstOf(calls)[0];
+    expect(firstCall.options).toEqual({
+      maxTier: 1,
+      keepGoing: false,
+      json: false,
+      dryRun: false,
+      all: false,
+      only: "tests",
+      base: "origin/cli",
+    });
+    expect(firstCall.config.hygiene.steps.install).toEqual({
+      enabled: false,
+      reason: INSTALL_REASON,
+    });
+    expect(firstCall.cwd).toBe(first.dir);
+    expect(firstCall.outDir).toBe(join(first.dir, ".web-tops", "out"));
+    expect(existsSync(stale)).toBe(false);
+    expect(existsSync(first.reportPath)).toBe(true);
+    expect(JSON.parse(readFileSync(first.reportPath, "utf8"))).toMatchObject({
+      report_version: "2.6.0",
+    });
+    expect(derivedConfig(first).hygiene.steps.install).toEqual({
+      enabled: false,
+      reason: INSTALL_REASON,
+    });
+    const described = await firstCall.describe?.();
+    expect(described?.node).toBe("24.15.0");
+  });
+
+  it("falls back to the member base and omits absent optional options", async () => {
+    const fixture = workspace();
+    const first = fixture.members[0];
+    const withBase: WorkspaceMember = {
+      ...first,
+      gateConfig: { ...first.gateConfig, base: "origin/member" },
+    };
+    const { time } = recorder({ code: 0, stdout: "ok", stderr: "" });
+    vi.mocked(runGate).mockClear();
+    await runMembers({
+      members: [withBase],
+      options: OPTIONS,
+      env: {},
+      exec: time,
+      now: () => 1_700_000_000_000,
+      layers: fakeLayers,
+    });
+    const firstCall = firstOf(vi.mocked(runGate).mock.calls)[0];
+    expect(firstCall.options).toEqual({
+      maxTier: 1,
+      keepGoing: false,
+      json: false,
+      dryRun: false,
+      all: false,
+      base: "origin/member",
+    });
+    expect("only" in firstCall.options).toBe(false);
+    vi.mocked(runGate).mockClear();
+    await runMembers({
+      members: [fixture.members[1]],
+      options: OPTIONS,
+      env: {},
+      exec: time,
+      now: () => 1_700_000_000_000,
+      layers: fakeLayers,
+    });
+    const secondCall = firstOf(vi.mocked(runGate).mock.calls)[0];
+    expect(secondCall.options).toEqual({
+      maxTier: 1,
+      keepGoing: false,
+      json: false,
+      dryRun: false,
+      all: false,
+    });
+    expect("base" in secondCall.options).toBe(false);
+    expect(existsSync(join(fixture.members[1].dir, ".web-tops", "out"))).toBe(true);
+  });
+
+  it("describes the root, omits absent problems and writes the root report", async () => {
+    const fixture = workspace();
+    const sentinel = join(fixture.dir, "node_modules", "Stryker was here");
+    mkdirSync(sentinel, { recursive: true });
+    writeFileSync(join(sentinel, "package.json"), JSON.stringify({ version: "9.9.9" }));
+    const { time } = recorder({ code: 0, stdout: "ok", stderr: "" });
+    vi.mocked(runGate).mockClear();
+    vi.mocked(rollupWorkspace).mockClear();
+    const result = await runWorkspaceGate({
+      root: fixture.root,
+      members: fixture.members,
+      rootConfig: fixture.rootConfig,
+      options: OPTIONS,
+      env: {},
+      exec: time,
+      now: () => 1_700_000_000_000,
+      layers: fakeLayers,
+    });
+    expect(result.exitCode).toBe(0);
+    const input = firstOf(vi.mocked(rollupWorkspace).mock.calls)[0];
+    expect(input.run).toEqual({
+      root: ".",
+      sha: "a".repeat(40),
+      bun: "1.4.4",
+      node: "24.15.0",
+      tools: {},
+    });
+    expect("problems" in input).toBe(false);
+    const written: unknown = JSON.parse(
+      readFileSync(join(fixture.dir, ".web-tops", "report.json"), "utf8"),
+    );
+    expect(written).toMatchObject({ report_version: "2.6.0", class: "workspace-root" });
+  });
+
+  it("passes problems and a custom report path and uses an injected root description", async () => {
+    const fixture = workspace();
+    const { time } = recorder({ code: 0, stdout: "ok", stderr: "" });
+    const run = {
+      root: ".",
+      sha: "b".repeat(40),
+      bun: "1.0.0",
+      node: "24.0.0",
+      tools: { eslint: "10.0.0" },
+    };
+    const reportPath = join(fixture.dir, ".web-tops", "custom.json");
+    const problems = [{ path: "/workspace", message: "broken" }];
+    vi.mocked(rollupWorkspace).mockClear();
+    const result = await runWorkspaceGate({
+      root: fixture.root,
+      members: fixture.members,
+      rootConfig: fixture.rootConfig,
+      options: OPTIONS,
+      env: {},
+      exec: time,
+      now: () => 1_700_000_000_000,
+      layers: fakeLayers,
+      reportPath,
+      problems,
+      describeRoot: () => Promise.resolve(run),
+    });
+    expect(result.exitCode).toBe(0);
+    const input = firstOf(vi.mocked(rollupWorkspace).mock.calls)[0];
+    expect(input.problems).toEqual(problems);
+    expect(input.run).toEqual(run);
+    expect(existsSync(reportPath)).toBe(true);
+    expect(existsSync(join(fixture.dir, ".web-tops", "report.json"))).toBe(false);
   });
 });
