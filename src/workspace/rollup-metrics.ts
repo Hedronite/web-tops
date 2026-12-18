@@ -16,7 +16,6 @@ const GATE_ENTRIES: readonly (readonly [string, LayerReport["gate"]])[] = [
   ["crap", 4],
   ["mutation", 5],
   ["build-output", 6],
-  ["laws", "laws"],
 ];
 const GATES: ReadonlyMap<string, LayerReport["gate"]> = new Map(GATE_ENTRIES);
 
@@ -71,10 +70,6 @@ function pagesMetrics(pairs: readonly LayerPair[]): Metrics {
   return rows.length === 0 ? {} : { pages: rows };
 }
 
-function emptyMetrics(): Metrics {
-  return {};
-}
-
 type MetricsBuilder = (findings: readonly Finding[], pairs: readonly LayerPair[]) => Metrics;
 
 const METRICS: ReadonlyMap<string, MetricsBuilder> = new Map<string, MetricsBuilder>([
@@ -93,7 +88,6 @@ const METRICS: ReadonlyMap<string, MetricsBuilder> = new Map<string, MetricsBuil
     "build-output",
     (_findings: readonly Finding[], pairs: readonly LayerPair[]) => pagesMetrics(pairs),
   ],
-  ["tests", () => emptyMetrics()],
 ]);
 
 export function metricsFor(
@@ -128,12 +122,15 @@ export function aggregateReason(verdict: Verdict, pairs: readonly LayerPair[]): 
   return reasons.length === 0 ? "all members skip this layer" : reasons.join("; ");
 }
 
+function tierValue(rank: number): LayerReport["tier"] {
+  if (rank >= 3) return 3;
+  if (rank >= 2) return 2;
+  if (rank >= 1) return 1;
+  return 0;
+}
+
 export function maxTier(pairs: readonly LayerPair[]): LayerReport["tier"] {
-  let max: LayerReport["tier"] = 0;
-  for (const pair of pairs) {
-    if (pair.layer.tier > max) max = pair.layer.tier;
-  }
-  return max;
+  return tierValue(Math.max(0, ...pairs.map((pair) => pair.layer.tier)));
 }
 
 export function totalDuration(pairs: readonly LayerPair[]): number {

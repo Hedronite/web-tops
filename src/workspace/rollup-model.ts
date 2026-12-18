@@ -27,17 +27,6 @@ export interface ReportProblem {
   readonly message: string;
 }
 
-const RANK: ReadonlyMap<Verdict, number> = new Map([
-  ["fail", 8],
-  ["refuse", 7],
-  ["ack-missing", 6],
-  ["not-run", 5],
-  ["not-evaluated", 4],
-  ["vacuous", 3],
-  ["pass", 2],
-  ["skip", 1],
-]);
-
 export function pairReports(
   members: readonly WorkspaceMember[],
   reports: readonly RanReport[],
@@ -48,21 +37,18 @@ export function pairReports(
   });
 }
 
-function rankOf(verdict: Verdict): number {
-  return RANK.get(verdict) ?? 0;
-}
-
-function worseVerdict(best: Verdict | undefined, next: Verdict): Verdict {
-  if (best === undefined) return next;
-  return rankOf(next) > rankOf(best) ? next : best;
-}
+const WORST_FIRST: readonly Verdict[] = [
+  "fail",
+  "refuse",
+  "ack-missing",
+  "not-run",
+  "not-evaluated",
+  "vacuous",
+  "pass",
+];
 
 export function worstVerdict(verdicts: readonly Verdict[]): Verdict {
-  const chosen = verdicts.reduce<Verdict | undefined>(
-    (best, next) => worseVerdict(best, next),
-    undefined,
-  );
-  return chosen ?? "skip";
+  return WORST_FIRST.find((verdict) => verdicts.includes(verdict)) ?? "skip";
 }
 
 export function entriesOf(pairs: readonly MemberReport[], id: string): LayerPair[] {
@@ -96,7 +82,7 @@ function rawSurvivor(finding: Finding): { survivor?: Finding["survivor"] } {
   return finding.survivor === undefined ? {} : { survivor: finding.survivor };
 }
 
-function rawFinding(member: WorkspaceMember, finding: Finding): RawFinding {
+export function rawFinding(member: WorkspaceMember, finding: Finding): RawFinding {
   return {
     tool: finding.tool,
     rule: finding.rule,

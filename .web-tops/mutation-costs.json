@@ -1,5 +1,5 @@
 {
-  "source": "CI run 47495210167 (pull request 176), the mutation reports of its 12 shards; plus the m6a g0a-core full gate mutation report, rounded to balance six shards",
+  "source": "CI run 47495210167 (pull request 176), the mutation reports of its 12 shards; plus the m6a g0a-core full gate mutation report, rounded to balance six shards; plus G2a-3b1 targeted Stryker reports for the rollup modules",
   "mutantsPerLine": {
     "src/census/eslint.ts": 9,
     "src/cli/doctor.ts": 1.386,
@@ -54,6 +54,10 @@
     "src/lock/installed.ts": 1.481,
     "src/lock/node.ts": 2.121,
     "src/lock/verify.ts": 1.409,
-    "src/survivors/key.ts": 0.781
+    "src/survivors/key.ts": 0.781,
+    "src/workspace/rollup-layers.ts": 0.306,
+    "src/workspace/rollup-metrics.ts": 0.878,
+    "src/workspace/rollup-model.ts": 0.675,
+    "src/workspace/rollup-summary.ts": 0.774
   }
 }
