@@ -234,9 +234,9 @@ describe("what a class requires", () => {
   it("is the kit's own catalog when the checkout has none, and nothing for a class that has no profile", () => {
     const own = profileOf("astro-site", { state: "absent" });
     expect(own.required.has("W-49")).toBe(true);
-    const unknown = profileOf("workspace-root", { state: "absent" });
+    const unknown = profileOf("config-only", { state: "absent" });
     expect(unknown).toEqual({
-      className: "workspace-root",
+      className: "config-only",
       required: new Set(),
       layers: new Set(),
     });
