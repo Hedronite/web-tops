@@ -1,4 +1,4 @@
-import Ajv2020 from "ajv/dist/2020";
+import Ajv2020 from "ajv/dist/2020.js";
 import type { ErrorObject } from "ajv";
 import core from "../../schema/core.schema.json" with { type: "json" };
 import type { Problem } from "./types.ts";

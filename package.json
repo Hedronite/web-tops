@@ -1,16 +1,15 @@
 {
   "name": "@hedronite/web-tops",
   "version": "0.5.0",
-  "private": true,
   "description": "Web-TOPS: the Web Testing and Optimization Protocol Suite and its webtops CLI",
   "license": "MIT OR Apache-2.0",
   "type": "module",
-  "main": "./src/config/index.ts",
-  "types": "./src/config/index.ts",
+  "main": "./dist/config/index.js",
+  "types": "./dist/config/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/config/index.ts",
-      "default": "./src/config/index.ts"
+      "types": "./dist/config/index.d.ts",
+      "default": "./dist/config/index.js"
     },
     "./schema/web-tops.schema.json": "./schema/web-tops.schema.json",
     "./schema/gate-report.schema.json": "./schema/gate-report.schema.json",
@@ -36,6 +35,7 @@
     "webtops": "src/cli/main.ts"
   },
   "files": [
+    "dist/config",
     "src",
     "!src/**/*.test.ts",
     "!src/**/test-support*.ts",
@@ -53,11 +53,12 @@
   },
   "packageManager": "bun@1.4.4",
   "scripts": {
-    "prepare": "tsc -p packages/eslint-plugin-webtops/tsconfig.build.json",
+    "prepare": "bun run build",
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "test": "vitest run --coverage --sequence.shuffle",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "build": "tsc -p packages/eslint-plugin-webtops/tsconfig.build.json && tsc -p tsconfig.config.build.json && node scripts/rewrite-dts.mjs dist/config"
   },
   "dependencies": {
     "ajv": "8.20.0",
@@ -98,5 +99,45 @@
     "stylelint": "18.0.0",
     "typescript-eslint": "8.73.0",
     "vitest": "5.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
+    "@eslint/js": "^10.0.1",
+    "eslint": ">=10.15.0",
+    "@vitest/eslint-plugin": "^1.6.28",
+    "typescript-eslint": "^8.73.0",
+    "@axe-core/playwright": "^4.14.0",
+    "@playwright/test": "^1.65.1",
+    "eslint-plugin-astro": "^3.2.1",
+    "eslint-plugin-jsx-a11y-x": "^0.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "postcss-html": "^2.0.1",
+    "stylelint": "^18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@axe-core/playwright": {
+      "optional": true
+    },
+    "@playwright/test": {
+      "optional": true
+    },
+    "eslint-plugin-astro": {
+      "optional": true
+    },
+    "eslint-plugin-jsx-a11y-x": {
+      "optional": true
+    },
+    "eslint-plugin-react-hooks": {
+      "optional": true
+    },
+    "postcss-html": {
+      "optional": true
+    },
+    "stylelint": {
+      "optional": true
+    }
   }
 }

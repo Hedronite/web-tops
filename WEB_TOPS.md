@@ -75,7 +75,7 @@ Schema (`schema/web-tops.schema.json` plus a gate-report schema), and per-class 
 | Item | Value |
 |---|---|
 | Protocol version | **0.5.0** (frozen) |
-| Package version | 0.5.0 (`@hedronite/web-tops`; private; a GitHub release, not published to npm) |
+| Package version | 0.5.0 (`@hedronite/web-tops`; publishable metadata with compiled `dist/config`; not yet published to npm) |
 | TypeScript | **6.0.x** pinned (6.0.3 current); the gate runs the pin, and `erasableSyntaxOnly` needs 5.8 or later. See below |
 | Runtime | Bun ≥ 1.4 installs and runs `webtops`; Node `^22.23.4 \|\| ^24.15.0 \|\| >=26` runs the tools, in every class (where the pinned tools' engine ranges meet). The range is recorded in `web-tops.lock` (§10) and in `engines` of the kit's `package.json`, beside Bun |
 | Tool lock | `web-tops.lock`; dependency lock `bun.lock`, installed with `--frozen-lockfile` |
@@ -240,6 +240,8 @@ bunx webtops init --class astro-site
 bunx webtops check
 bunx webtops gate
 ```
+
+The public configuration API is imported from the package root (`@hedronite/web-tops`): it resolves to the compiled `dist/config/index.js` and `dist/config/index.d.ts` under Node, while the presets stay plain JavaScript and JSON.
 
 `init` writes:
 - `web-tops.yaml`, `web-tops.lock`;
@@ -1496,7 +1498,7 @@ web-tops/
 
 The law twins are in `fixtures/laws/W-NN/{bad,clean}/`: a bad and a clean twin per law, which `webtops laws probe` proves.
 
-The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site`, `examples/web-app` and `poire/ts` gate themselves.
+`bun run build` compiles the public config API from `src/config` to `dist/config` and the bundled ESLint plugin to `packages/eslint-plugin-webtops/dist`; the published root export points at `dist/config/index.js`. The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site`, `examples/web-app` and `poire/ts` gate themselves.
 
 The M5 HTML report has landed: `src/report/html/` holds the `report --format html` page, which escapes every finding and groups a theme's failing pairs by cause.
 Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any release.

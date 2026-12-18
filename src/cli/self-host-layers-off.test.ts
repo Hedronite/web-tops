@@ -14,7 +14,7 @@ function yamlOf(name: string): unknown {
 
 describe("G7a: the kit's own web-tops.yaml", () => {
   it.each([
-    [["layers", "size_limit"], /private and publishes no package/],
+    [["layers", "size_limit"], /not byte-budgeted/],
     [["layers", "html_validate"], /^ts-library has no HTML output$/],
     [["layers", "axe"], /^ts-library has no pages$/],
     [["layers", "rendered"], /^ts-library has no pages to render$/],

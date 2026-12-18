@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist/config",
+    "rootDir": "src/config",
+    "declaration": true,
+    "rewriteRelativeImportExtensions": true,
+    "types": ["node"]
+  },
+  "include": ["src/config/**/*.ts"],
+  "exclude": ["src/config/**/*.test.ts", "src/config/test-support*.ts"]
+}

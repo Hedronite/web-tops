@@ -90,7 +90,12 @@ describe("G0c: the protocol id is held by range, in one place", () => {
 
   it("is written once in src: no other source file quotes the minor", () => {
     const holders = sourceFiles(src)
-      .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts"))
+      .filter(
+        (path) =>
+          path.endsWith(".ts") &&
+          !path.endsWith(".test.ts") &&
+          !/\/test-support[^/]*\.ts$/u.test(path),
+      )
       .filter((path) => /["'`]0\.5(\.0)?["'`]/.test(readFileSync(path, "utf8")))
       .map((path) => relative(src, path));
     expect(holders).toEqual([join("config", "protocol.ts")]);

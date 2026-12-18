@@ -12,6 +12,10 @@ naming `0.4.x` exits 2 with a message naming `Web-TOPS 0.5.0` and pointing at th
 - **CLI launch profile.** `cli` joins the launch classes with an 80% line floor, CRAP cap 5,
   1 unexplained survivor, a 30-minute mutation budget, `CORE_STEPS`, the shared laws and base
   ESLint, and no class-specific layers; the root kit stays `ts-library`.
+- **Public package metadata.** `@hedronite/web-tops` drops `private`, sets
+  `publishConfig.access: "public"`, compiles its public config API to `dist/config` for the root
+  export, declares base ESLint/TypeScript/Vitest peers with optional React, Astro, Stylelint and
+  Playwright peers, and states truthfully that its package exports are not byte-budgeted.
 - **Package identity.** The package is `@hedronite/web-tops` (bin `webtops`); the init templates,
   preset importers and examples use `@hedronite/web-tops/eslint`, `/stylelint`, `/depcruise` and
   `/tsconfig/strict.json`.
