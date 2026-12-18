@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Baseline } from "../baseline/types.ts";
+import { PROTOCOL } from "../config/protocol.ts";
 
 const made: string[] = [];
 
@@ -22,7 +23,7 @@ export function writeFile(dir: string, rel: string, text: string): void {
   writeFileSync(path, text);
 }
 
-export const ROOT_YAML = `protocol: "0.5.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
+export const ROOT_YAML = `protocol: "${PROTOCOL}"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
 
 export function rootYaml(): string {
   return ROOT_YAML;
@@ -41,7 +42,7 @@ export function memberYaml(
   cls: "ts-library" | "cli",
   enforce: "hard" | "ratchet",
 ): string {
-  return `protocol: "0.5.0"\nversion: "1.0.0"\npackage: ${JSON.stringify(packageName)}\nclass: ${cls}\nenforce: ${enforce}\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
+  return `protocol: "${PROTOCOL}"\nversion: "1.0.0"\npackage: ${JSON.stringify(packageName)}\nclass: ${cls}\nenforce: ${enforce}\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
 }
 
 export interface MemberSpec {

@@ -1,12 +1,13 @@
 import { join } from "node:path";
 import type { WebTopsConfig } from "../config/types.ts";
 import type { GateConfig } from "../gate/types.ts";
+import { PROTOCOL } from "../config/protocol.ts";
 import { buildWorkspace, type MemberSpec } from "./test-support-e2e.ts";
 import type { WorkspaceMember, WorkspaceRoot } from "./types.ts";
 
 function webConfig(spec: MemberSpec): WebTopsConfig {
   return {
-    protocol: "0.5.0",
+    protocol: PROTOCOL,
     version: "1.0.0",
     package: spec.packageName,
     class: spec.cls,
@@ -19,7 +20,7 @@ function webConfig(spec: MemberSpec): WebTopsConfig {
 function gateConfigOf(spec: MemberSpec): GateConfig {
   const cli = spec.cls === "cli";
   return {
-    protocol: "0.5.0",
+    protocol: PROTOCOL,
     package: spec.packageName,
     class: spec.cls,
     enforce: spec.enforce,
@@ -49,7 +50,7 @@ export function conductorFixture(input: {
 }): ConductorFixture {
   const built = buildWorkspace(input);
   const rootConfig: WebTopsConfig = {
-    protocol: "0.5.0",
+    protocol: PROTOCOL,
     version: "1.0.0",
     package: "root-pkg",
     class: "workspace-root",
@@ -85,7 +86,7 @@ export function conductorFixture(input: {
       real: built.dir,
       config: rootConfig,
       package: "root-pkg",
-      protocol: "0.5.0",
+      protocol: PROTOCOL,
     },
     rootConfig: rootGate,
     members,
