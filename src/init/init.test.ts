@@ -22,6 +22,7 @@ const ALL_CLASSES = [
   "web-app",
   "node-service",
   "cli",
+  "workspace-root",
 ] as const;
 type Class = (typeof ALL_CLASSES)[number];
 const CLASSES: readonly Class[] = ALL_CLASSES.filter((name) =>
@@ -36,6 +37,7 @@ const VARIANT: Record<Class, "base" | "react" | "astro"> = {
   "web-app": "react",
   "astro-site": "astro",
   cli: "base",
+  "workspace-root": "base",
 };
 
 afterAll(() => {
@@ -50,6 +52,7 @@ const FLOORS: Record<Class, { coverage: number; crap: number; survivors: number 
   "web-app": { coverage: 70, crap: 6, survivors: 2 },
   "node-service": { coverage: 80, crap: 5, survivors: 1 },
   cli: { coverage: 80, crap: 5, survivors: 1 },
+  "workspace-root": { coverage: 0, crap: 1, survivors: 0 },
 };
 
 /** Where each switchable layer sits in web-tops.yaml. */
@@ -121,6 +124,16 @@ const DISABLED: Record<Class, Record<string, Why>> = {
     themes: "class",
   },
   cli: {
+    stylelint: NO_CSS,
+    mutation: "setup",
+    package_exports: "class",
+    size_limit: "class",
+    html_validate: "class",
+    axe: "class",
+    rendered: "class",
+    themes: "class",
+  },
+  "workspace-root": {
     stylelint: NO_CSS,
     mutation: "setup",
     package_exports: "class",
@@ -232,6 +245,7 @@ const TOOLS: Record<Class, readonly string[]> = {
   "web-app": [...BASE_TOOLS_WITHOUT_LAWS, ...REACT_TOOLS, ...HOOKS_TOOLS, "@playwright/test"],
   "node-service": BASE_TOOLS,
   cli: BASE_TOOLS,
+  "workspace-root": ["webtops"],
 };
 const NEEDS_PLAYWRIGHT: Record<Class, boolean> = {
   "ts-library": false,
@@ -240,6 +254,7 @@ const NEEDS_PLAYWRIGHT: Record<Class, boolean> = {
   "web-app": true,
   "node-service": false,
   cli: false,
+  "workspace-root": false,
 };
 const FILES_FOR = (className: Class): string[] =>
   [...FILES, ...(NEEDS_PLAYWRIGHT[className] ? PLAYWRIGHT_FILES : [])].sort();
@@ -761,7 +776,7 @@ describe("webtops init, refusals", () => {
     expect(read(dir, "eslint.config.js")).toContain("eslintPreset");
   });
 
-  it.each(["workspace-root", "config-only", "bogus", ""])(
+  it.each(["config-only", "bogus", ""])(
     "exits 2 and writes nothing for the class %j",
     (className) => {
       const { dir, out } = initInto(className);

@@ -197,6 +197,11 @@ describe("G8c: the drop-in ESLint config rests on the pinned tools", () => {
     (className) => {
       const loaded = loadProfile(className);
       if (!loaded.ok) throw new Error(loaded.error);
+      if (className === "workspace-root") {
+        // The conductor root delegates tools to its members and installs only the kit itself.
+        expect(loaded.profile.tools).toEqual([]);
+        return;
+      }
       const names = PACKAGES[loaded.profile.eslint];
       expect(names.length).toBeGreaterThan(0);
       for (const name of names) expect(loaded.profile.tools, name).toContain(name);
