@@ -81,6 +81,7 @@ describe("gate 2 says which tool it could not run", () => {
       "web-app",
       "node-service",
       "cli",
+      "workspace-root",
     ]);
     expect(testsLayer.requires).toEqual([]);
     expect(SKIPPED.has("pending")).toBe(true);

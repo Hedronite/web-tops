@@ -146,6 +146,7 @@ describe("G9 the custom layer runs its command under the rules every layer runs 
       "web-app",
       "node-service",
       "cli",
+      "workspace-root",
     ]);
   });
   it("refuses when the tool is missing, naming the layer's own rule and the command as the cause", async () => {

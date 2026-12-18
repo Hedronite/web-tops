@@ -10,6 +10,7 @@ const ALL_LAUNCH_CLASSES = [
   "web-app",
   "node-service",
   "cli",
+  "workspace-root",
 ];
 /** A command as the kit runs it: its binary, then the rest split on runs of whitespace, never through a shell. */
 function splitCommand(command: string): {
