@@ -8,6 +8,7 @@ const ALL_LAUNCH_CLASSES = [
   "web-app",
   "node-service",
   "cli",
+  "workspace-root",
 ];
 
 /**

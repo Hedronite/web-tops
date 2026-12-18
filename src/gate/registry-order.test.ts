@@ -71,6 +71,7 @@ describe("unmapped custom config entries", () => {
       "web-app",
       "node-service",
       "cli",
+      "workspace-root",
     ]);
   });
 
