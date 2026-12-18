@@ -316,7 +316,7 @@ describe("G9a: webtops baseline is the only writer, from a passing report on a c
   });
 
   it("refuses a class with no launch profile", async () => {
-    const { dir } = repoWithReport({ class: "workspace-root" });
+    const { dir } = repoWithReport({ class: "config-only" });
     expect(JSON.stringify(await run(dir))).toContain("has no launch profile");
   });
 });
