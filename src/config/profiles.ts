@@ -156,6 +156,18 @@ export const PROFILES: readonly Profile[] = [
     extraLaws: [],
     conditionalLaws: [],
   },
+  {
+    class: "cli",
+    linesFloor: 80,
+    crapCap: 5,
+    unexplainedSurvivorsMax: 1,
+    mutationBudgetMinutes: 30,
+    layers: [],
+    steps: CORE_STEPS,
+    conditionalSteps: [],
+    extraLaws: [],
+    conditionalLaws: [],
+  },
 ];
 
 /** The profile of a class, or undefined for a class without a launch profile. */

@@ -273,7 +273,7 @@ only `webtops baseline` does (§6.7). It refuses to overwrite without `--force`.
 | `astro-site` | Astro site: content, marketing, docs; static or hybrid | **Yes** |
 | `web-app` | Interactive app: Vite + React SPA, or Astro SSR with islands | **Yes** |
 | `node-service` | API or backend on Bun or Node | **Yes** |
-| `cli` | Command-line tool | No |
+| `cli` | Command-line tool | **Yes** |
 | `workspace-root` | Bun workspace / Turborepo root; checks boundaries, delegates to members | No (high priority) |
 | `config-only` | Schema or configuration packages | No |
 
@@ -284,17 +284,17 @@ have different budgets.
 
 ### 5.2 Proposed floors by class
 
-| | `ts-library` | `ui-components` | `astro-site` | `web-app` | `node-service` |
-|---|---|---|---|---|---|
-| Line coverage floor | 85% | 80% | 70% | 70% | 80% |
-| CRAP cap | 4 | 5 | 6 | 6 | 5 |
-| `unexplained_survivors_max` | **0** | 1 | 2 | 2 | 1 |
-| Package exports (`publint`, `attw`) | tier 1 | tier 1 | no | no | no |
-| `size-limit` per entry | required | required | no | no | no |
-| HTML validity, axe, links | no | on fixture pages | required | required | no |
-| JS per page or route (brotli) | n/a | n/a | 0 KB unless the page has islands; ≤ 50 KB with | ≤ 170 KB per route | n/a |
-| Extra laws | W-18 | W-18, W-22, W-37, W-47; W-27 when Astro | W-20–W-31, W-37, W-42–W-46, W-47, W-49 | W-20–W-29, W-37, W-42–W-46, W-47; W-27 when Astro | W-06 strict |
-| Required layers | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, laws |
+| | `ts-library` | `ui-components` | `astro-site` | `web-app` | `node-service` | `cli` |
+|---|---|---|---|---|---|---|
+| Line coverage floor | 85% | 80% | 70% | 70% | 80% | 80% |
+| CRAP cap | 4 | 5 | 6 | 6 | 5 | 5 |
+| `unexplained_survivors_max` | **0** | 1 | 2 | 2 | 1 | 1 |
+| Package exports (`publint`, `attw`) | tier 1 | tier 1 | no | no | no | no |
+| `size-limit` per entry | required | required | no | no | no | no |
+| HTML validity, axe, links | no | on fixture pages | required | required | no | no |
+| JS per page or route (brotli) | n/a | n/a | 0 KB unless the page has islands; ≤ 50 KB with | ≤ 170 KB per route | n/a | n/a |
+| Extra laws | W-18 | W-18, W-22, W-37, W-47; W-27 when Astro | W-20–W-31, W-37, W-42–W-46, W-47, W-49 | W-20–W-29, W-37, W-42–W-46, W-47; W-27 when Astro | W-06 strict | none |
+| Required layers | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, build-output, laws | hygiene, tests, coverage, crap, mutation, laws | hygiene, tests, coverage, crap, mutation, laws |
 
 There is one CRAP cap per class, the same for every author; there is no per-author cap. The cap
 binds new and changed functions: under `ratchet` (§6.7) it applies to them, and the ratchet holds

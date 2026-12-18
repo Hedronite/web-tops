@@ -61,7 +61,7 @@ bun src/cli/main.ts gate
 
 | | Tooling you wire yourself | This kit today |
 | --- | --- | --- |
-| Contract | Docs and tests you arrange | Protocol 0.5.0, JSON Schemas, and profiles for five launch classes |
+| Contract | Docs and tests you arrange | Protocol 0.5.0, JSON Schemas, and profiles for six launch classes |
 | Orchestrator | You sequence the commands | `webtops` `init`, `check`, `gate`, `report`, `lock`, `doctor`, `version`, `survivors`, `baseline`, `laws`, `acks`, `law-diff`, run from source on Bun |
 | CI on this repo | — | A six-shard `gate-shard` matrix and a `gate` join job in [`.github/workflows/web-tops.yml`](.github/workflows/web-tops.yml), on Linux and macOS |
 

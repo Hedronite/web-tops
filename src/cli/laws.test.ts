@@ -124,7 +124,7 @@ describe("webtops laws list (G1b)", () => {
   it("lists the cli required laws once cli has a launch profile", async () => {
     if (profileFor("cli") === undefined) return;
     expect((await laws(["list", "--class", "cli", "--required"])).out.split("\n")[0]).toBe(
-      "18 of 49 laws (class cli, required)",
+      "21 of 49 laws (class cli, required)",
     );
     expect((await laws(["list", "--class", "cli"])).out.split("\n")[0]).toBe(
       "28 of 49 laws (class cli)",
