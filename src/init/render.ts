@@ -91,7 +91,11 @@ function joinList(items: readonly string[]): string {
   return `${items.slice(0, -1).join(", ")}, and ${items.slice(-1).join()}`;
 }
 
+const CONDUCTOR_VERIFIES =
+  "each member's gate once: one install at the root, then every member in-process under its own class profile";
+
 function verifies(profile: DropIn, astroCheck: AstroCheck): string {
+  if (profile.class === "workspace-root") return CONDUCTOR_VERIFIES;
   const hygiene = astroCheck.mapped
     ? ["type checks", "astro check", "lint"]
     : ["type checks", "lint"];
@@ -130,6 +134,9 @@ function renderedSection(profile: DropIn): string {
 const LAWS_NOTE =
   " Law IDs name the rule; while laws is disabled, these are checked in review, not by the gate.";
 
+const WORKSPACE_NOTE =
+  "\n**Workspace root:** this config delegates to the member packages listed in `package.json`; run `bunx webtops gate` here to install once at the root and judge every member in-process. Each member keeps its own config, baseline and ratchet.";
+
 /** The AGENTS.md section: it names only the commands this kit has and the layers the config enables. */
 export function agentsSection(profile: DropIn, subject: Subject, astroCheck: AstroCheck): string {
   return fill(readFileSync(AGENTS_TEMPLATE, "utf8"), {
@@ -157,6 +164,7 @@ export function agentsSection(profile: DropIn, subject: Subject, astroCheck: Ast
     RENDERED_SECTION: renderedSection(profile),
     VERIFIES: verifies(profile, astroCheck),
     LAWS_NOTE: enabled(profile, "laws") ? "" : LAWS_NOTE,
+    WORKSPACE_NOTE: profile.class === "workspace-root" ? WORKSPACE_NOTE : "",
   });
 }
 

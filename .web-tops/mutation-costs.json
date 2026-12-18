@@ -1,5 +1,5 @@
 {
-  "source": "CI run 47495210167 (pull request 176), the mutation reports of its 12 shards; plus the m6a g0a-core full gate mutation report, rounded to balance six shards; plus G2a-3b1 targeted Stryker reports for the rollup modules",
+  "source": "CI run 47495210167 (pull request 176), the mutation reports of its 12 shards; plus the m6a g0a-core full gate mutation report, rounded to balance six shards; plus G2a-3b1 targeted Stryker reports for the rollup modules; plus G2b-1 targeted Stryker report for src/init/render.ts",
   "mutantsPerLine": {
     "src/census/eslint.ts": 9,
     "src/cli/doctor.ts": 1.386,
@@ -28,6 +28,7 @@
     "src/gate/nested.ts": 2.357,
     "src/gate/options.ts": 1.417,
     "src/init/profile.ts": 1,
+    "src/init/render.ts": 0.932,
     "src/laws/layer/index.ts": 3,
     "src/laws/layer/readers.ts": 1.778,
     "src/laws/readers/bytes.ts": 0.833,

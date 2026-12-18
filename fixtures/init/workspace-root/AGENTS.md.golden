@@ -9,6 +9,8 @@ This section is the contract between this repository and any AI coding agents (o
 **Package:** `demo`
 **Enforce:** `hard`
 
+**Workspace root:** this config delegates to the member packages listed in `package.json`; run `bunx webtops gate` here to install once at the root and judge every member in-process. Each member keeps its own config, baseline and ratchet.
+
 ## Commands
 
 ```bash
@@ -84,7 +86,7 @@ The rules every change is held to are Web-TOPS §3.4, "Stated rules" ([WEB_TOPS.
 bunx webtops gate
 ```
 
-It runs type checks, lint, tests with coverage, CRAP, and the laws. Running `tsc` or `eslint` by hand is not done. A green gate is.
+It runs each member's gate once: one install at the root, then every member in-process under its own class profile. Running `tsc` or `eslint` by hand is not done. A green gate is.
 
 ---
 

@@ -146,9 +146,10 @@ describe("G9b: section 16 records the 0.3.0 decisions and closes O6", () => {
 });
 
 describe("G9c: section 20 is current", () => {
-  it("assigns the pending classes to M6 and records the adoption plan and what it proves", () => {
-    expect(section20).toContain("`cli` (profile in M6)");
-    expect(section20).toContain("`workspace-root` (profile in M6)");
+  it("assigns the pending classes to M6 and 0.6.0 and records the adoption plan and what it proves", () => {
+    expect(section20).toContain("`cli` (profile in 0.6.0)");
+    expect(section20).toContain("`workspace-root` (profile in 0.6.0)");
+    expect(section19).toContain("0.6.0");
     expect(section20).not.toContain("profile pending");
     expect(section20).toContain("**What it proves for 0.3.0.**");
     expect(section20).toContain("**Adoption (M6).**");

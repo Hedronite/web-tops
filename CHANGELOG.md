@@ -12,6 +12,12 @@ naming `0.4.x` exits 2 with a message naming `Web-TOPS 0.5.0` and pointing at th
 - **CLI launch profile.** `cli` joins the launch classes with an 80% line floor, CRAP cap 5,
   1 unexplained survivor, a 30-minute mutation budget, `CORE_STEPS`, the shared laws and base
   ESLint, and no class-specific layers; the root kit stays `ts-library`.
+- **Workspace-root conductor profile.** `workspace-root` joins the launch classes with sentinel
+  floors and cap, no local layers, and shared laws. `webtops gate` discovers members from the root
+  `package.json` `workspaces` array or `{ packages, catalog, catalogs, nohoist }` object, installs
+  once at the root, runs each member in-process under its own class profile, baseline and ratchet,
+  and writes a `2.6.0` aggregate report with `members[]`. The root refuses `baseline`, `--shard`,
+  `--join` and `--join-tests` with exit 2.
 
 ### Changed
 
