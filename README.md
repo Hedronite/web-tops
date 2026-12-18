@@ -47,6 +47,10 @@ The `webtops` CLI in this tree runs from source on Bun and gates this repository
 | Runtime | Bun >= 1.4.0; Node 22.23.4, 24.15.0, or 26 and later | [`package.json`](package.json) `engines` |
 | TypeScript | 6.0.x | Pinned because `typescript-eslint` and `@astrojs/check` do not yet accept TypeScript 7. See [§2](WEB_TOPS.md#2-pins) |
 
+## Distribution and publishing
+
+The package is `@hedronite/web-tops` (version 0.5.0; the release publish is G4). When released, `bun add @hedronite/web-tops` or `npm install @hedronite/web-tops` installs the compiled root for Node 24 (`import ... from "@hedronite/web-tops"`), the plain-JavaScript presets and the Bun CLI (`bunx webtops`). The release workflow [`.github/workflows/publish.yml`](.github/workflows/publish.yml) runs on a `v*` tag or manual `workflow_dispatch`, checks npm >= 11.5.1 and the tag against `package.json`, runs build and the offline tarball gate, and publishes through npm OIDC trusted publishing (`id-token: write`, no npm tokens).
+
 ## Quick start
 
 ```bash

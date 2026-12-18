@@ -1,0 +1,68 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+
+export const ROOT = resolve(import.meta.dirname, "../..");
+
+const made: string[] = [];
+
+/** A temporary directory removed by cleanupTemp. */
+export function tempDir(prefix = "wt-pack-"): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  made.push(dir);
+  return dir;
+}
+
+export function cleanupTemp(): void {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+}
+
+export function put(dir: string, rel: string, text: string): void {
+  const path = join(dir, rel);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+}
+
+export interface Ran {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly output: string;
+}
+
+export function run(command: string, args: readonly string[], cwd: string, timeout = 120_000): Ran {
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout });
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    output: `${result.stdout}${result.stderr}`,
+  };
+}
+
+export function readJson(path: string): Record<string, unknown> {
+  const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+  return typeof value === "object" && value !== null
+    ? Object.fromEntries(Object.entries(value))
+    : {};
+}
+
+export function packageField(pkg: Record<string, unknown>, key: string): string {
+  const value = pkg[key];
+  return typeof value === "string" ? value : "";
+}
+
+export function nodeBinary(): string {
+  return basename(process.execPath).startsWith("node") ? process.execPath : "node";
+}
+
+/** The tarball pack filename for the current package version, never hardcoded (R8.2). */
+export function tarballName(): string {
+  const pkg = readJson(join(ROOT, "package.json"));
+  return `hedronite-web-tops-${packageField(pkg, "version")}.tgz`;
+}
+
+export function requireFile(path: string): void {
+  if (!existsSync(path)) throw new Error(`missing ${path}`);
+}

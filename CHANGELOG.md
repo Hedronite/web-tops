@@ -12,6 +12,13 @@ naming `0.4.x` exits 2 with a message naming `Web-TOPS 0.5.0` and pointing at th
 - **CLI launch profile.** `cli` joins the launch classes with an 80% line floor, CRAP cap 5,
   1 unexplained survivor, a 30-minute mutation budget, `CORE_STEPS`, the shared laws and base
   ESLint, and no class-specific layers; the root kit stays `ts-library`.
+- **Offline tarball gate and OIDC publish workflow.** `bun run tarball:gate` packs
+  `hedronite-web-tops-<version>.tgz`, checks the manifest (compiled output present, plugin source and
+  tests absent), runs publint and attw esm-only, installs offline into a temp adopter, and smokes
+  Node import, Node ESLint through `@hedronite/web-tops/eslint` and the installed Bun CLI.
+  `.github/workflows/publish.yml` publishes on `v*` tags or manual `workflow_dispatch` with OIDC
+  (`contents: read`, `id-token: write`), checks npm >= 11.5.1 and tag `v<version>` before running
+  `npm publish --provenance --access public`.
 - **Public package metadata.** `@hedronite/web-tops` drops `private`, sets
   `publishConfig.access: "public"`, compiles its public config API to `dist/config` for the root
   export, declares base ESLint/TypeScript/Vitest peers with optional React, Astro, Stylelint and

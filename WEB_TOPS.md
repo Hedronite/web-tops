@@ -79,6 +79,7 @@ Schema (`schema/web-tops.schema.json` plus a gate-report schema), and per-class 
 | TypeScript | **6.0.x** pinned (6.0.3 current); the gate runs the pin, and `erasableSyntaxOnly` needs 5.8 or later. See below |
 | Runtime | Bun ≥ 1.4 installs and runs `webtops`; Node `^22.23.4 \|\| ^24.15.0 \|\| >=26` runs the tools, in every class (where the pinned tools' engine ranges meet). The range is recorded in `web-tops.lock` (§10) and in `engines` of the kit's `package.json`, beside Bun |
 | Tool lock | `web-tops.lock`; dependency lock `bun.lock`, installed with `--frozen-lockfile` |
+| Distribution | npm package `@hedronite/web-tops` with compiled `dist/config`; released from `.github/workflows/publish.yml` through OIDC trusted publishing (release is G4) |
 | Lint | `eslint` **10.15**, `@eslint/js` 10.0, `typescript-eslint` 8.73, `eslint-plugin-astro` **3.2**, `eslint-plugin-jsx-a11y-x` 0.2, `@eslint-community/eslint-plugin-eslint-comments` 4.8 |
 | Law readers | Beyond the lint row: `@vitest/eslint-plugin` 1.6 (W-34), `fast-check` 4.10 (property tests, §7), `eslint-plugin-react-hooks` 7.1.1 (W-47), `knip` 6.45.1 (W-48); the secrets scanner (W-39) is `secretlint` 14.0.1 with its recommended rules built in (rule id `@secretlint/secretlint-rule-preset-recommend`, no separate preset package); the internal link check (§7) is native over parsed `dist/` |
 | Rule tests | ESLint's own `RuleTester`, exported by `eslint` (no extra pin), run under Vitest for the custom rules of `eslint-plugin-webtops` (§8.1) |
@@ -1290,6 +1291,8 @@ label from any other account, or from one whose role cannot be read, counts as n
 CI rules: checkout with `fetch-depth: 0`; actions pinned by commit SHA; minimal `permissions:`;
 `--dry-run` refused; empty reports fail. `init` writes a job only when its command exists:
 until the tier 2 and 3 layers and `law-diff` exist, it writes the `gate` job alone.
+The kit's release workflow `.github/workflows/publish.yml` runs on `v*` tags and manual `workflow_dispatch` only, with `contents: read` and `id-token: write`; it verifies npm >= 11.5.1 and that a tag is `v<version>`, then runs `bun install --frozen-lockfile`, `bun run build`, `bun run tarball:gate` and `npm publish --provenance --access public`, with no npm token or secret.
+
 Every gate job runs one `webtops gate` command (`gate --max-tier 1`, or `gate --max-tier 1 --shard i/n` followed by `gate --join <dir> --join-tests <dir>`). `init` writes a single `gate` job (`timeout-minutes: 45`) because adopter diffs are small. The kit's own workflow runs 6 Ubuntu shards (`gate-shard`, `shard: [1, 2, 3, 4, 5, 6]`, `timeout-minutes: 45`) that judge every layer, mutation included, and upload `.web-tops/out/mutation/partial.json` and `.web-tops/out/tests/shard/`, and 2 macOS shards (`gate-macos-shard`, `shard: [1, 2]`) that run `gate --max-tier 1 --shard i/2 --only tests` and judge the tests alone, with no second Stryker run, uploading `.web-tops/out/tests/shard/`. Both joins run with `if: ${{ always() }}` and their first steps fail unless every job they need succeeded, so each is red after a failure or a cancel: `gate (ubuntu-latest)` (`needs: [gate-shard]`) runs `gate --join .web-tops/out/shards --join-tests .web-tops/out/shard-tests` and gates `examples/node-service`, and `gate (macos-latest)` (`needs: [gate-shard, gate-macos-shard]`) runs `gate --join-tests .web-tops/out/shard-tests --only coverage`, then `--only crap`, then `--only laws` (which runs hygiene first, as its required layer), and gates `examples/node-service`. The two required check contexts stay `gate (ubuntu-latest)` and `gate (macos-latest)`. With `tests.shuffle`, a sharded gate's shuffle is narrower than one run's: each shard shuffles its own files under its own seed, so an order dependence between files in different shards is not exercised (§6.4; replay, §6.6). The drop-in does not repeat the tools as separate job steps, because steps that bypass `webtops` judge nothing.
 
 A job that makes a check out of other jobs (a join) must report that check as failed when those jobs fail, so it must
@@ -1475,7 +1478,7 @@ web-tops/
 │   ├── laws/                # the law catalog (§8.3): the loader, the queries and the §8.2 table generator; the probe, the ESLint and compiler readers and the laws layer (§6.5)
 │   ├── layers/              # hygiene, tests, coverage, crap, mutation, laws, build, html, links, bytes, route-bytes, axe, size-limit, render, reflow, focus, motion, themes, contrast, custom
 │   ├── lock/                # tool pins, web-tops.lock, the Node range
-│   ├── packaging/           # config build and package metadata checks for the published @hedronite/web-tops package
+│   ├── packaging/           # config build, package metadata and offline tarball gate checks for the published @hedronite/web-tops package
 │   ├── presets/             # the drop-in rules behind @hedronite/web-tops/eslint, /stylelint, /depcruise and /tsconfig/strict.json (plain JavaScript: Node does not strip types in node_modules)
 │   ├── report/              # report writing, text, JSON and the HTML page
 │   ├── survivors/           # the survivor key (section 6.4), and the ledger when it lands
@@ -1489,9 +1492,9 @@ web-tops/
 ├── probes/                  # w22/: the W-22 proof, its own package and lock
 ├── examples/                # node-service/, astro-site/, web-app/: a project of each of these classes, each with its own package and lock
 ├── poire/                   # ts/: the TS-POIRE exemplars (Hedronite/poire-tops), a ts-library project that gates itself
-├── scripts/                 # generated-file helpers: declaration rewrite for the dist/config build
+├── scripts/                 # build helpers (emitted declaration import rewrite)
 ├── docs/brand/
-├── .github/workflows/       # the gate and law-diff jobs, and the browser examples
+├── .github/workflows/       # the gate, law-diff, browser-example and publish workflows
 ├── WEB_TOPS.md
 ├── AGENTS.md · CLAUDE.md · CHANGELOG.md · README.md
 ├── web-tops.yaml · web-tops.lock · package.json · bun.lock
@@ -1500,7 +1503,7 @@ web-tops/
 
 The law twins are in `fixtures/laws/W-NN/{bad,clean}/`: a bad and a clean twin per law, which `webtops laws probe` proves.
 
-`bun run build` compiles the public config API from `src/config` to `dist/config` and the bundled ESLint plugin to `packages/eslint-plugin-webtops/dist`; the published root export points at `dist/config/index.js`.
+`bun run build` compiles the public config API from `src/config` to `dist/config` and the bundled ESLint plugin to `packages/eslint-plugin-webtops/dist`; the published root export points at `dist/config/index.js`. `bun run tarball:gate` builds, packs and installs the tarball offline under Node and Bun, checks the manifest, runs publint and attw esm-only, and smokes Node import, Node ESLint and the installed CLI.
 
 The `dist/` byte readers are `src/layers/bytes/` (pages) and `src/layers/route-bytes/` (routes). The kit's tools cover the tree: the M3 source paths and the plugin are linted, type-checked, formatted, cruised and tested like the rest of the source; the law fixtures are data, skipped like the probe fixtures; `examples/node-service`, `examples/astro-site`, `examples/web-app` and `poire/ts` gate themselves.
 

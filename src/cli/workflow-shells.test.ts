@@ -243,7 +243,44 @@ const cachePlants = (
   ],
 ];
 
+const PUBLISH_INSTALL = "      - run: bun install --frozen-lockfile\n";
+const PUBLISH_PLANTS: readonly Plant[] = [
+  ["publish.yml", "a default shell", atWorkflow(defaultsAt(FORGIVING)), WORKFLOW],
+  [
+    "publish.yml",
+    "a default directory",
+    atWorkflow(defaultsAt("working-directory: src")),
+    WORKFLOW,
+  ],
+  [
+    "publish.yml",
+    "a shell on the install step",
+    [PUBLISH_INSTALL, `      - shell: bash {0}\n${PUBLISH_INSTALL}`],
+    ownShell("publish"),
+  ],
+  [
+    "publish.yml",
+    "a shell on publish",
+    shellOn("npm publish --provenance --access public"),
+    ownShell("publish"),
+  ],
+  ["publish.yml", "BASH_ENV for the workflow", atWorkflow("env:\n  BASH_ENV: trap.sh\n"), STARTUP],
+  [
+    "publish.yml",
+    "BASH_ENV for the job",
+    atJob("publish", "    env:\n      BASH_ENV: trap.sh\n"),
+    STARTUP,
+  ],
+  [
+    "publish.yml",
+    "a run that names the env file",
+    before('      - run: echo "BASH_ENV=trap.sh" >> "$GITHUB_ENV"\n', PUBLISH_INSTALL),
+    named("publish"),
+  ],
+];
+
 const PLANTS: readonly Plant[] = [
+  ...PUBLISH_PLANTS,
   ...plants(
     "web-tops.yml",
     "gate-shard",
@@ -261,7 +298,9 @@ const PLANTS: readonly Plant[] = [
 
 describe("no workflow runs its steps under a shell or startup file of its own choosing", () => {
   it("is read from every workflow there is", () => {
-    expect(FILES).toEqual(expect.arrayContaining(["web-tops.yml", "web-tops-examples.yml"]));
+    expect(FILES).toEqual(
+      expect.arrayContaining(["web-tops.yml", "web-tops-examples.yml", "publish.yml"]),
+    );
   });
 
   it.each(FILES)("holds in %s", (name) => {
