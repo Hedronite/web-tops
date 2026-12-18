@@ -267,6 +267,17 @@ describe("G2a-3b workspace-root refusals", () => {
     expect(report.class).toBe("workspace-root");
   });
 
+  it("refuses discovered workspace members with problems in-process", async () => {
+    const dir = project();
+    const h = harness(dir);
+    vi.mocked(discoverWorkspace).mockResolvedValue({
+      ok: false,
+      problems: ["packages/a: broken member"],
+    });
+    expect(await h.run(["--dry-run"])).toBe(2);
+    expect(h.io.stderr()).toContain("packages/a: broken member");
+  });
+
   it("refuses workspace-root baseline in-process from an aggregate report", async () => {
     const dir = project();
     mkdirSync(join(dir, ".web-tops"), { recursive: true });
