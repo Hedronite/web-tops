@@ -4,50 +4,69 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+Web-TOPS 0.6.0 implements protocol 0.5.0.
+
 ### Protocol 0.5.0
-Protocol `0.5.0` is the next minor after `0.4.0`: every schema `$id` moves to `/schemas/web-tops/0.5/`,
+Protocol `0.5.0` is the frozen minor after `0.4.0`: every schema `$id` moves to `/schemas/web-tops/0.5/`,
 all six schemas carry `/0.5/` ids, and the config and report schemas accept `0.5.x` protocol ids. A config
 naming `0.4.x` exits 2 with a message naming `Web-TOPS 0.5.0` and pointing at the
 `CHANGELOG.md "Protocol 0.5.0"` section.
-- **CLI launch profile.** `cli` joins the launch classes with an 80% line floor, CRAP cap 5,
-  1 unexplained survivor, a 30-minute mutation budget, `CORE_STEPS`, the shared laws and base
-  ESLint, and no class-specific layers; the root kit stays `ts-library`.
-- **Offline tarball gate and OIDC publish workflow.** `bun run tarball:gate` packs
-  `hedronite-web-tops-<version>.tgz`, checks the manifest (compiled output present, plugin source and
-  tests absent), runs publint and attw esm-only, installs offline into a temp adopter, and smokes
-  Node import, Node ESLint through `@hedronite/web-tops/eslint` and the installed Bun CLI.
-  `.github/workflows/publish.yml` publishes on `v*` tags or manual `workflow_dispatch` with OIDC
-  (`contents: read`, `id-token: write`), checks npm >= 11.5.1 and tag `v<version>` before running
-  `npm publish --provenance --access public`.
-- **Public package metadata.** `@hedronite/web-tops` drops `private`, sets
-  `publishConfig.access: "public"`, compiles its public config API to `dist/config` for the root
-  export, declares base ESLint/TypeScript/Vitest peers with optional React, Astro, Stylelint and
-  Playwright peers, and states truthfully that its package exports are not byte-budgeted.
-- **Package identity.** The package is `@hedronite/web-tops` (bin `webtops`); the init templates,
-  preset importers and examples use `@hedronite/web-tops/eslint`, `/stylelint`, `/depcruise` and
-  `/tsconfig/strict.json`.
-- **Workspace-root conductor profile.** `workspace-root` joins the launch classes with sentinel
-  floors and cap, no local layers, and shared laws. `webtops gate` discovers members from the root
-  `package.json` `workspaces` array or `{ packages, catalog, catalogs, nohoist }` object, installs
-  once at the root, runs each member in-process under its own class profile, baseline and ratchet,
-  and writes a `2.6.0` aggregate report with `members[]`. The root refuses `baseline`, `--shard`,
-  `--join` and `--join-tests` with exit 2.
-
-### Changed
-
-- The diff (§6.4) and W-04's file set (§6.5) treat `poire/<name>/` as they treat `examples/<name>/`: a folder there
-  that tracks its own `web-tops.yaml` is a project that gates itself, left out of the root's diff and file set.
-- The diff is taken with `git diff --relative`, and merge-base files are read as `<ref>:./<path>`, so a project that
-  gates itself in a subdirectory gets its own files with paths from its own directory. Before, mutation on the diff
-  could not run there ("could not run <root-relative path> to find the functions it covers").
-- Mutation on the diff is held to the coverage scope (§6.1), as mutation of the whole project already was: a changed
-  `*.config.*`, test or excluded file is not mutated, and a diff with nothing left in scope is `vacuous`. Before, a
-  changed `vitest.config.ts` was mutated and every mutant counted as `NoCoverage`.
 
 ### Added
+- **`cli` launch profile.** `cli` joins the launch classes with an 80% line floor, CRAP cap 5, 1 unexplained
+  survivor, a 30-minute mutation budget, `CORE_STEPS`, the shared laws and base ESLint, and no class-specific
+  layers; `init` and its goldens cover the class while the root kit stays `ts-library`.
+- **`workspace-root` launch profile and in-process conductor.** `workspace-root` joins the launch classes with
+  sentinel floors and cap, no local layers, and shared laws. `webtops gate` discovers members from the root
+  `package.json` `workspaces` array or Bun `{ packages, catalog, catalogs, nohoist }` object, installs once at
+  the root, runs each member in-process under its own class profile, baseline and member-scoped ratchet, and
+  writes a `REPORT_VERSION` `2.6.0` aggregate report with `members[]`. The root refuses `baseline`, `--shard`,
+  `--join` and `--join-tests` with exit 2, checks collisions, tracked reports and symlink escapes, and rolls
+  member findings, metrics and layers up; `init` writes the conductor note and goldens, and a multi-package
+  E2E suite with red plants covers the array and Bun object forms.
+- **`@hedronite/web-tops` public npm distribution.** The package is renamed from `web-tops` to
+  `@hedronite/web-tops` across the root, init templates, goldens, presets, examples, `poire/ts` and docs; it
+  drops `private`, sets `publishConfig.access: "public"`, compiles its public config API to `dist/config` for
+  the root export, declares base ESLint/TypeScript/Vitest peers with optional React, Astro, Stylelint and
+  Playwright peers via `peerDependencies`/`peerDependenciesMeta`, and states truthfully that its package
+  exports are not byte-budgeted. `bun run tarball:gate` packs `hedronite-web-tops-<version>.tgz`, checks the
+  manifest (compiled output present, plugin source and tests absent), runs publint and attw esm-only, installs
+  offline into a temp adopter with a derived lockfile, and smokes Node import, Node ESLint through
+  `@hedronite/web-tops/eslint` and the installed Bun CLI. `.github/workflows/publish.yml` publishes on `v*`
+  tags or manual `workflow_dispatch` with OIDC (`contents: read`, `id-token: write`), checks npm >= 11.5.1 and
+  tag `v<version>` before running `npm publish --provenance --access public`.
+- **Cached Ubuntu Playwright apt layer and init template.** GitHub workflows and `webtops init` for browser
+  classes cache and install Playwright system libraries from Ubuntu 24.04/26.04 sources with a pinned apt list,
+  a no-download fast path and cleanup trap, while macOS stays plain.
+- `poire/ts/`: the checked exemplars of TS-POIRE 0.2, a `ts-library` project under `enforce: hard` that gates
+  itself, with a lint proof that holds each counter-example to the rule that must report it.
 
-- `poire/ts/`: the checked exemplars of TS-POIRE 0.2, a `ts-library` project under `enforce: hard` that gates itself,
-  with a lint proof that holds each counter-example to the rule that must report it.
+### Changed
+- **Package identity and presets.** Init templates, preset importers, examples and docs use
+  `@hedronite/web-tops/eslint`, `/stylelint`, `/depcruise` and `/tsconfig/strict.json`; the bin stays `webtops`.
+- **Isolated Vitest module cache.** Generated kit Vitest configs and the gate use an isolated
+  `fsModuleCachePath`, so a test's linked project cannot clear the kit's cache while a run reads it.
+- **Secretlint built-in preset.** Dropped the deprecated `@secretlint/secretlint-rule-preset-recommend@13.1.0`
+  package from the root, examples, poire, profiles, pins and Knip config; `secretlint` 14.0.1 provides the
+  recommended rules built in under the same rule id.
+- **Transitive `cross-spawn` 7.1.2.** Root, three examples and `poire/ts` lockfiles move transitive
+  `cross-spawn` from 7.0.6 to 7.1.2 for the published advisories; no pinned tool version changes.
+- The diff (§6.4) and W-04's file set (§6.5) treat `poire/<name>/` as they treat `examples/<name>/`: a folder
+  there that tracks its own `web-tops.yaml` is a project that gates itself, left out of the root's diff and file set.
+- The diff is taken with `git diff --relative`, and merge-base files are read as `<ref>:./<path>`, so a project
+  that gates itself in a subdirectory gets its own files with paths from its own directory. Before, mutation on
+  the diff could not run there ("could not run <root-relative path> to find the functions it covers").
+- Mutation on the diff is held to the coverage scope (§6.1), as mutation of the whole project already was: a
+  changed `*.config.*`, test or excluded file is not mutated, and a diff with nothing left in scope is `vacuous`.
+  Before, a changed `vitest.config.ts` was mutated and every mutant counted as `NoCoverage`.
+
+### Fixed
+- **Host-independent diff scope.** `diffScope` coverage runs strip `PLAYWRIGHT_BROWSERS_PATH` and mark the
+  scope-coverage environment, so changed test files are measured the same on developer machines and CI hosts.
+- **Sharded and unsharded NoCoverage parity.** A mutant-holding mutation slice whose dry run has no related
+  tests retries once with an O(1) empty-sentinel test instead of dropping the mutants, so sharded and unsharded
+  runs report the same `NoCoverage` results.
 
 ## [0.5.0] - 2026-12-08
 Web-TOPS 0.5.0 implements protocol 0.4.0.
