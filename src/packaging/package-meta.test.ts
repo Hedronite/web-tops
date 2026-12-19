@@ -45,6 +45,12 @@ describe("G3a-2: @hedronite/web-tops public package metadata", () => {
     expect(field(pkg, "name")).toBe("@hedronite/web-tops");
     expect(field(pkg, "private")).toBeUndefined();
     expect(field(pkg, "publishConfig")).toEqual({ access: "public" });
+    expect(field(pkg, "repository")).toEqual({
+      type: "git",
+      url: "https://github.com/Hedronite/web-tops",
+    });
+    expect(field(pkg, "homepage")).toBe("https://github.com/Hedronite/web-tops#readme");
+    expect(field(pkg, "bugs")).toEqual({ url: "https://github.com/Hedronite/web-tops/issues" });
     expect(field(pkg, "main")).toBe("./dist/config/index.js");
     expect(field(pkg, "types")).toBe("./dist/config/index.d.ts");
     expect(field(field(pkg, "exports"), ".")).toEqual({
