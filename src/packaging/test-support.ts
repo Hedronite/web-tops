@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
@@ -65,6 +73,10 @@ export function tarballName(): string {
 
 const BUILD_LOCK = join(tmpdir(), "web-tops-build.lock");
 const WAIT = new Int32Array(new SharedArrayBuffer(4));
+const BUILT_JS = join(ROOT, "dist/config/index.js");
+const BUILT_TYPES = join(ROOT, "dist/config/index.d.ts");
+const BUILT_PLUGIN = join(ROOT, "packages/eslint-plugin-webtops/dist/index.js");
+const FRESH_MS = 30_000;
 
 function isLockTaken(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "EEXIST";
@@ -83,10 +95,21 @@ function lockBuild(): void {
   throw new Error("timed out waiting for the package build lock");
 }
 
+function hasTsSpecifier(text: string): boolean {
+  return /(?:from|import\()\s*["'][^"']*\.ts["']/u.test(text);
+}
+
+function builtRecently(): boolean {
+  if (![BUILT_JS, BUILT_TYPES, BUILT_PLUGIN].every((path) => existsSync(path))) return false;
+  if (Date.now() - statSync(BUILT_JS).mtimeMs > FRESH_MS) return false;
+  return !hasTsSpecifier(readFileSync(BUILT_TYPES, "utf8"));
+}
+
 /** Runs `bun run build` once at a time across parallel test files sharing dist/config. */
 export function ensureBuilt(): void {
   lockBuild();
   try {
+    if (builtRecently()) return;
     const built = run("bun", ["run", "build"], ROOT);
     if (built.status !== 0) throw new Error(`build failed: ${built.output}`);
   } finally {
