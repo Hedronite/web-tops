@@ -1,5 +1,5 @@
 {
-  "extends": "web-tops/tsconfig/strict.json",
+  "extends": "@hedronite/web-tops/tsconfig/strict.json",
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023"],

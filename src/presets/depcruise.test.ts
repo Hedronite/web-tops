@@ -52,7 +52,7 @@ const NAME = "no-optional-peer-import";
 const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
 
 describe.skipIf(insideStryker)(
-  "W-19: web-tops/depcruise keeps an optional peer to the entries that declare it",
+  "W-19: @hedronite/web-tops/depcruise keeps an optional peer to the entries that declare it",
   () => {
     it(
       "flags an import of a peer from a file outside the react entries and the adapters",

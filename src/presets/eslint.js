@@ -8,7 +8,7 @@ import vitest from "@vitest/eslint-plugin";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
-// The ESLint preset behind `web-tops/eslint` (WEB_TOPS.md section 8.2). Every rule below is the reader
+// The ESLint preset behind `@hedronite/web-tops/eslint` (WEB_TOPS.md section 8.2). Every rule below is the reader
 // behind a judged law and stays at "error"; weaken one only through a protocol-change PR. A project's
 // eslint.config.js only names its variant (written by `webtops init`). This file is plain JavaScript:
 // the tools run under Node, and Node does not strip types from a file inside node_modules.
@@ -291,7 +291,9 @@ async function pluginConfigs(variant, className, root) {
  */
 export async function eslintPreset({ variant, tsconfigRootDir, class: className }) {
   if (!Object.hasOwn(PLUGIN_CONFIGS, variant)) {
-    throw new RangeError(`web-tops/eslint has no variant "${variant}"; use ${VARIANTS.join(", ")}`);
+    throw new RangeError(
+      `@hedronite/web-tops/eslint has no variant "${variant}"; use ${VARIANTS.join(", ")}`,
+    );
   }
   const resolved = className ?? declaredClass(tsconfigRootDir) ?? DEFAULT_CLASS;
   const plugins = await pluginConfigs(variant, resolved, tsconfigRootDir);

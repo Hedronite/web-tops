@@ -35,14 +35,14 @@ TypeScript is the foundational language; HTML, CSS, Tailwind CSS, and Astro comp
 
 Web-TOPS (Web Testing and Optimization Protocol Suite) is a protocol and drop-in kit for web work. TypeScript is the foundational language; HTML, CSS, Tailwind CSS, and Astro complement it. The gate checks the source and, for the browser classes, the build output the browser receives.
 
-The `webtops` CLI in this tree runs from source on Bun and gates this repository at tier 1, with native CRAP, StrykerJS mutation on the diff and the laws layer, and the example projects in `examples/` (`node-service`, `astro-site` and `web-app`). The package is not published to npm.
+The `webtops` CLI in this tree runs from source on Bun and gates this repository at tier 1, with native CRAP, StrykerJS mutation on the diff and the laws layer, and the example projects in `examples/` (`node-service`, `astro-site` and `web-app`). The package is `@hedronite/web-tops` (not published to npm).
 
 ## Pins
 
 | Plane | Pin | Where |
 | --- | --- | --- |
 | Protocol | 0.5.0 | [`WEB_TOPS.md`](WEB_TOPS.md) and `PROTOCOL` in [`src/config/protocol.ts`](src/config/protocol.ts) |
-| Package | **0.5.0** | [`package.json`](package.json). Not published to npm |
+| Package | **0.5.0** | [`package.json`](package.json), `@hedronite/web-tops`. Not published to npm |
 | GitHub release | **v0.5.0** (M5) | Implements protocol 0.4.0 |
 | Runtime | Bun >= 1.4.0; Node 22.23.4, 24.15.0, or 26 and later | [`package.json`](package.json) `engines` |
 | TypeScript | 6.0.x | Pinned because `typescript-eslint` and `@astrojs/check` do not yet accept TypeScript 7. See [§2](WEB_TOPS.md#2-pins) |

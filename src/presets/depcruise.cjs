@@ -1,4 +1,4 @@
-// The dependency-cruiser preset behind `web-tops/depcruise` (WEB_TOPS.md sections 3.1 and 8.2).
+// The dependency-cruiser preset behind `@hedronite/web-tops/depcruise` (WEB_TOPS.md sections 3.1 and 8.2).
 // W-16: no import cycles.
 // W-17: no deep imports into another package's internals; imports go through `exports`. The
 // resolver reads each package's `exports`, so an import through a path it does not expose cannot be
