@@ -1,6 +1,6 @@
 # Web-TOPS: Web Testing and Optimization Protocol Suite
 
-**Spec status:** 0.5.0 (frozen) · **Date:** 2026-12-08 · **Owner:** Hedronite
+**Spec status:** 0.5.0 (frozen) · **Date:** 2026-12-18 · **Owner:** Hedronite
 **Supersedes:** the TS-TOPS 0.1.0 sketch (renamed: the protocol covers the web stack, not only TypeScript)
 **Modeled on:** [Rust-TOPS](https://github.com/Hedronite/rust-tops) and [Go-TOPS](https://github.com/Hedronite/go-tops) 0.3.0
 
@@ -75,11 +75,11 @@ Schema (`schema/web-tops.schema.json` plus a gate-report schema), and per-class 
 | Item | Value |
 |---|---|
 | Protocol version | **0.5.0** (frozen) |
-| Package version | 0.5.0 (`@hedronite/web-tops`; publishable metadata with compiled `dist/config`; not yet published to npm) |
+| Package version | 0.6.0 (`@hedronite/web-tops`; compiled `dist/config`; published to npm via OIDC trusted publishing) |
 | TypeScript | **6.0.x** pinned (6.0.3 current); the gate runs the pin, and `erasableSyntaxOnly` needs 5.8 or later. See below |
 | Runtime | Bun ≥ 1.4 installs and runs `webtops`; Node `^22.23.4 \|\| ^24.15.0 \|\| >=26` runs the tools, in every class (where the pinned tools' engine ranges meet). The range is recorded in `web-tops.lock` (§10) and in `engines` of the kit's `package.json`, beside Bun |
 | Tool lock | `web-tops.lock`; dependency lock `bun.lock`, installed with `--frozen-lockfile` |
-| Distribution | npm package `@hedronite/web-tops` with compiled `dist/config`; released from `.github/workflows/publish.yml` through OIDC trusted publishing |
+| Distribution | npm package `@hedronite/web-tops` with compiled `dist/config`; published through `.github/workflows/publish.yml` via OIDC trusted publishing |
 | Lint | `eslint` **10.15**, `@eslint/js` 10.0, `typescript-eslint` 8.73, `eslint-plugin-astro` **3.2**, `eslint-plugin-jsx-a11y-x` 0.2, `@eslint-community/eslint-plugin-eslint-comments` 4.8 |
 | Law readers | Beyond the lint row: `@vitest/eslint-plugin` 1.6 (W-34), `fast-check` 4.10 (property tests, §7), `eslint-plugin-react-hooks` 7.1.1 (W-47), `knip` 6.45.1 (W-48); the secrets scanner (W-39) is `secretlint` 14.0.1 with its recommended rules built in (rule id `@secretlint/secretlint-rule-preset-recommend`, no separate preset package); the internal link check (§7) is native over parsed `dist/` |
 | Rule tests | ESLint's own `RuleTester`, exported by `eslint` (no extra pin), run under Vitest for the custom rules of `eslint-plugin-webtops` (§8.1) |
@@ -1636,7 +1636,7 @@ also takes `enabled` and `reason`, and `enabled: false` requires `reason`.)
 | **M6** | Workspaces and adoption: the `workspace-root` and `cli` profiles; distribution; the adopter PRs (libraries under ratchet, mutation on the diff, build output, rendered checks); the gate swap | The first adopter's required status is `webtops gate` under ratchet, for every package and both apps |
 | **M7** | Calibration and 1.0: a second adopter; caps, floors and budgets set from data; tier 2 nightly and tier 3 release checks; agent skills; engine legs; SARIF; a red-team pass | Two adopters across at least four classes; caps and budgets set from their data; law ids and schemas frozen |
 
-**Status.** M0 to M5 are done; **0.5.0** is the M5 release. The `cli` and `workspace-root` profiles are launched in 0.6.0. M4's exit criterion holds in the `web-tops-examples` workflow: `examples/astro-site` and `examples/web-app` pass at `hard`, and the planted defects in `fixtures/plants/` fail with W-20, W-29, W-21 and W-44, and on the `links` rule. M3's holds on this repo: `webtops gate` prints `laws: 22 of 22 judged (ts-library)` for the kit and `21 of 21 judged (node-service)` for `examples/node-service`, and a planted override that turns `@typescript-eslint/no-explicit-any` off fails W-01 with `refuse` at the line of the override. M5's exit criterion holds: on the first adopter at `570304bddabb8f882b0131cdc36ef0d70365f21d` and at `04cc3a334f8233c00ffba9fe3ac4ae55a3dca903`, the parity check on hosted Chromium with SwiftShader WebGL and on Apple Metal WebGPU reports W-43 (Effects motion under reduce), W-44 (16 small checkbox `target-size` violations), and both failing Rosé Pine pairs under W-42 at the bad commit and none at the good commit. `examples/astro-site` and `examples/web-app` pass with `layers.rendered` and `layers.themes` enabled, and the M5 plants refuse W-42, W-43, W-45 and W-46 beside each reader's rule.
+**Status.** M0 to M6 are done; **0.5.0** is the M5 release and **0.6.0** is the M6 release, shipping the `cli` and `workspace-root` launch profiles and the `@hedronite/web-tops` npm distribution through OIDC trusted publishing. M4's exit criterion holds in the `web-tops-examples` workflow: `examples/astro-site` and `examples/web-app` pass at `hard`, and the planted defects in `fixtures/plants/` fail with W-20, W-29, W-21 and W-44, and on the `links` rule. M3's holds on this repo: `webtops gate` prints `laws: 22 of 22 judged (ts-library)` for the kit and `21 of 21 judged (node-service)` for `examples/node-service`, and a planted override that turns `@typescript-eslint/no-explicit-any` off fails W-01 with `refuse` at the line of the override. M5's exit criterion holds: on the first adopter at `570304bddabb8f882b0131cdc36ef0d70365f21d` and at `04cc3a334f8233c00ffba9fe3ac4ae55a3dca903`, the parity check on hosted Chromium with SwiftShader WebGL and on Apple Metal WebGPU reports W-43 (Effects motion under reduce), W-44 (16 small checkbox `target-size` violations), and both failing Rosé Pine pairs under W-42 at the bad commit and none at the good commit. `examples/astro-site` and `examples/web-app` pass with `layers.rendered` and `layers.themes` enabled, and the M5 plants refuse W-42, W-43, W-45 and W-46 beside each reader's rule.
 
 An adopter PR (M6, M7) is written by this protocol's maintainers and approved and merged by the
 adopter's own maintainers under its own gate.

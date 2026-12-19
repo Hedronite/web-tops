@@ -144,7 +144,7 @@ describe("R57: the current release", () => {
       .slice(release)
       .split("\n")
       .find((line, i) => i > 0 && line.trim() !== "");
-    expect(first).toMatch(/implements protocol 0\.4\.0/);
+    expect(first).toContain(`implements protocol ${PROTOCOL}`);
   });
 
   it("leaves the 0.1.0 entry as history: dated, and implementing protocol 0.2.1", () => {
