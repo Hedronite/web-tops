@@ -19,12 +19,15 @@ const ORDER_FAULT =
   "publish: build and tarball gate run before npm publish --provenance --access public";
 const NPM_FAULT = "publish: npm at least 11.5.1 is checked before publish";
 const TAG_FAULT = "publish: tag v<version> is checked against package.json before publish";
+const PROJECT_INSTALL_FAULT =
+  "publish: tsconfig-referenced projects install before the tarball gate";
 
 const ACTIONS: Readonly<Record<string, string>> = {
   "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
   "actions/setup-node": "949feb2413d6458794dcd2491c4babbbce0c15c1",
   "oven-sh/setup-bun": "0c5077e51419868618aeaa5fe8019c62421857d6",
 };
+const TSCONFIG_PROJECTS = ["examples/node-service", "poire/ts"] as const;
 const REQUIRED_RUNS = [
   "bun install --frozen-lockfile",
   "bun run build",
@@ -154,6 +157,20 @@ function orderOk(flow: unknown): boolean {
   return stepsClean(steps) && orderedRuns(runs) && publishOnce(runs) && jobOk(flow);
 }
 
+function referencedInstallOk(flow: unknown, project: string): boolean {
+  const steps = stepList(flow);
+  const gate = steps.findIndex((step) => runOf(step) === "bun run tarball:gate");
+  const install = steps.findIndex(
+    (step) =>
+      runOf(step) === "bun install --frozen-lockfile" && get(step, "working-directory") === project,
+  );
+  return [gate, install].every((at) => at !== -1) && install < gate;
+}
+
+function referencedInstallsOk(flow: unknown): boolean {
+  return TSCONFIG_PROJECTS.every((project) => referencedInstallOk(flow, project));
+}
+
 function npmOk(flow: unknown, text: string): boolean {
   const publish = stepList(flow).findIndex((step) => runOf(step).includes("npm publish"));
   const check = stepList(flow).findIndex((step) => runOf(step).includes("npm --version"));
@@ -185,6 +202,7 @@ function faults(text: string, flow: unknown): string[] {
   note(tokenOk(text), TOKEN_FAULT);
   note(actionsOk(flow), SHA_FAULT);
   note(versionsOk(flow), VERSIONS_FAULT);
+  note(referencedInstallsOk(flow), PROJECT_INSTALL_FAULT);
   note(orderOk(flow), ORDER_FAULT);
   note(npmOk(flow, text), NPM_FAULT);
   note(tagOk(flow), TAG_FAULT);
@@ -241,6 +259,19 @@ describe("G3b: the publish workflow uses OIDC only and gates publish", () => {
       "Bun latest",
       ["          bun-version: 1.4.4\n", "          bun-version: latest\n"],
       VERSIONS_FAULT,
+    ],
+    [
+      "missing node-service install",
+      [
+        "      - run: bun install --frozen-lockfile\n        working-directory: examples/node-service\n",
+        "",
+      ],
+      PROJECT_INSTALL_FAULT,
+    ],
+    [
+      "missing poire/ts install",
+      ["      - run: bun install --frozen-lockfile\n        working-directory: poire/ts\n", ""],
+      PROJECT_INSTALL_FAULT,
     ],
     ["missing tarball gate", ["      - run: bun run tarball:gate\n", ""], ORDER_FAULT],
     [

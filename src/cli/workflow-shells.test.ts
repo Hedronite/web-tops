@@ -243,7 +243,10 @@ const cachePlants = (
   ],
 ];
 
-const PUBLISH_INSTALL = "      - run: bun install --frozen-lockfile\n";
+const PUBLISH_INSTALL =
+  "      - run: bun install --frozen-lockfile\n" +
+  "      - run: bun install --frozen-lockfile\n" +
+  "        working-directory: examples/node-service\n";
 const PUBLISH_PLANTS: readonly Plant[] = [
   ["publish.yml", "a default shell", atWorkflow(defaultsAt(FORGIVING)), WORKFLOW],
   [
