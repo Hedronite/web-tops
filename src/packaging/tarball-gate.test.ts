@@ -5,6 +5,7 @@ import { PROTOCOL } from "../config/protocol.ts";
 import { REAL_TOOL_TIMEOUT } from "../gate/test-support-timeouts.ts";
 import {
   ROOT,
+  adopterLockfile,
   cleanupTemp,
   ensureBuilt,
   nodeBinary,
@@ -55,7 +56,9 @@ function before(): void {
   const packed = run("bun", ["pm", "pack", "--ignore-scripts", "--destination", work], ROOT);
   expect(packed.status, packed.output).toBe(0);
   requireFile(tarball);
+  const deps = adopterDeps();
   put(adopter, "package.json", packageJson());
+  put(adopter, "bun.lock", adopterLockfile(tarball, deps));
   const installed = run("bun", ["install", "--offline", "--ignore-scripts"], adopter);
   expect(installed.status, installed.output).toBe(0);
 }
@@ -63,20 +66,24 @@ function before(): void {
 beforeAll(before, REAL_TOOL_TIMEOUT);
 afterAll(cleanupTemp);
 
+function adopterDeps(): Record<string, string> {
+  return {
+    "@hedronite/web-tops": `file:${tarball}`,
+    "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
+    "@eslint/js": "10.0.1",
+    "@vitest/eslint-plugin": "1.6.28",
+    eslint: "10.15.0",
+    "typescript-eslint": "8.73.0",
+  };
+}
+
 function packageJson(): string {
   return `${JSON.stringify(
     {
       name: "adopter",
       private: true,
       type: "module",
-      dependencies: {
-        "@hedronite/web-tops": `file:${tarball}`,
-        "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
-        "@eslint/js": "10.0.1",
-        "@vitest/eslint-plugin": "1.6.28",
-        eslint: "10.15.0",
-        "typescript-eslint": "8.73.0",
-      },
+      dependencies: adopterDeps(),
     },
     null,
     2,

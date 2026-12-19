@@ -71,6 +71,37 @@ export function tarballName(): string {
   return `hedronite-web-tops-${packageField(pkg, "version")}.tgz`;
 }
 
+function recordOf(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : {};
+}
+
+/** A lockfile for the offline adopter install, derived from the kit lockfile (no registry manifests needed). */
+export function adopterLockfile(tarball: string, deps: Readonly<Record<string, string>>): string {
+  const text = readFileSync(join(ROOT, "bun.lock"), "utf8").replace(/,(\s*[}\]])/gu, "$1");
+  const parsed: unknown = JSON.parse(text);
+  const lock = recordOf(parsed);
+  const root = readJson(join(ROOT, "package.json"));
+  const packages = recordOf(lock["packages"]);
+  const meta = recordOf(root["peerDependenciesMeta"]);
+  const optionalPeers = Object.entries(meta)
+    .filter(([, value]) => recordOf(value)["optional"] === true)
+    .map(([name]) => name);
+  lock["workspaces"] = { "": { name: "adopter", dependencies: deps } };
+  packages["@hedronite/web-tops"] = [
+    `@hedronite/web-tops@${tarball}`,
+    {
+      dependencies: recordOf(root["dependencies"]),
+      peerDependencies: recordOf(root["peerDependencies"]),
+      optionalPeers,
+      bin: recordOf(root["bin"]),
+    },
+  ];
+  lock["packages"] = packages;
+  return `${JSON.stringify(lock, null, 2)}\n`;
+}
+
 const BUILD_LOCK = join(tmpdir(), "web-tops-build.lock");
 const WAIT = new Int32Array(new SharedArrayBuffer(4));
 const BUILT_JS = join(ROOT, "dist/config/index.js");
