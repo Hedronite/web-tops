@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
+    "src/config/index.ts",
     "src/layers/axe/drive.mjs",
     "src/layers/html/validate.mjs",
     "src/layers/mutation/write-costs.ts",

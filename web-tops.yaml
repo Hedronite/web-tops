@@ -41,11 +41,7 @@ gates:
     ledger: .web-tops/survivors.yaml
 
 layers:
-  size_limit:
-    {
-      enabled: false,
-      reason: "the kit is private and publishes no package: no byte budget is held for its exports",
-    }
+  size_limit: { enabled: false, reason: "the kit's package exports are not byte-budgeted" }
   package_exports: { tier: 1 }
   html_validate: { enabled: false, reason: "ts-library has no HTML output" }
   axe: { enabled: false, reason: "ts-library has no pages" }

@@ -44,6 +44,29 @@
         "typescript-eslint": "8.73.0",
         "vitest": "5.1.0",
       },
+      "peerDependencies": {
+        "@axe-core/playwright": "^4.14.0",
+        "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
+        "@eslint/js": "^10.0.1",
+        "@playwright/test": "^1.65.1",
+        "@vitest/eslint-plugin": "^1.6.28",
+        "eslint": ">=10.15.0",
+        "eslint-plugin-astro": "^3.2.1",
+        "eslint-plugin-jsx-a11y-x": "^0.2.0",
+        "eslint-plugin-react-hooks": "^7.1.1",
+        "postcss-html": "^2.0.1",
+        "stylelint": "^18.0.0",
+        "typescript-eslint": "^8.73.0",
+      },
+      "optionalPeers": [
+        "@axe-core/playwright",
+        "@playwright/test",
+        "eslint-plugin-astro",
+        "eslint-plugin-jsx-a11y-x",
+        "eslint-plugin-react-hooks",
+        "postcss-html",
+        "stylelint",
+      ],
     },
   },
   "packages": {
@@ -537,7 +560,7 @@
 
     "cosmiconfig": ["cosmiconfig@10.0.1", "", { "dependencies": { "env-paths": "^2.2.1", "js-yaml": "^5.4.1" } }, "sha512-/zvGoYn0y27QTBmK+0B+oPdEPC4fKGUmJsMTQbDjqph00TrkqfVFW/M+C6ya54sYCgHC6QCwK/mI6djt8cEGHQ=="],
 
-    "cross-spawn": ["cross-spawn@7.0.6", "", { "dependencies": { "path-key": "^3.1.0", "shebang-command": "^2.0.0", "which": "^2.0.1" } }, "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA=="],
+    "cross-spawn": ["cross-spawn@7.1.2", "", { "dependencies": { "path-key": "^3.1.0", "shebang-command": "^2.0.0", "which": "^2.0.1" } }, "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg=="],
 
     "css-tree": ["css-tree@3.2.1", "", { "dependencies": { "mdn-data": "2.27.1", "source-map-js": "^1.2.1" } }, "sha512-X7sjQzceUhu1u7Y/ylrRZFU2FS6LRiFVp6rKLPg23y3x3c3DOKAwuXGDp+PAGjh6CSnCjYeAul8pcT8bAl+lSA=="],
 

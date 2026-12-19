@@ -43,16 +43,17 @@ describe(`G0c: the kit speaks protocol ${PROTOCOL}`, () => {
   });
 });
 
-describe("G3c: the kit keeps publint and attw live although it is private", () => {
-  it("is named @hedronite/web-tops, is private, sets no skip_private, and the runner maps the exports step on", () => {
+describe("G3c: the kit publishes its exports with publint and attw live", () => {
+  it("is named @hedronite/web-tops, is public, sets no skip_private, and the runner maps the exports step on", () => {
     expect(get(pkg, "name")).toBe("@hedronite/web-tops");
-    expect(get(pkg, "private")).toBe(true);
+    expect(get(pkg, "private")).toBeUndefined();
+    expect(get(pkg, "publishConfig")).toEqual({ access: "public" });
     const config = checkConfigFile(join(root, "web-tops.yaml"));
     expect(config.ok).toBe(true);
     if (!config.ok) return;
     expect(at(config.value, ["layers", "package_exports", "skip_private"])).toBeUndefined();
     const project = readProject(root);
-    expect(project.isPrivate).toBe(true);
+    expect(project.isPrivate).toBe(false);
     const steps = get(get(toGateConfig(config.value, project), "hygiene"), "steps");
     expect(get(steps, "package_exports")).toBeUndefined();
   });
@@ -123,10 +124,11 @@ describe("R57: the current release", () => {
   const version = pkg.version;
   const text = (name: string): string => readFileSync(join(root, name), "utf8");
 
-  it("has one version in package.json, web-tops.yaml, web-tops.lock and the spec, and stays private", () => {
+  it("has one version in package.json, web-tops.yaml, web-tops.lock and the spec, and is publishable", () => {
     expect(get(yamlOf("web-tops.yaml"), "version")).toBe(version);
     expect(get(yamlOf("web-tops.lock"), "webtops")).toBe(version);
-    expect(get(pkg, "private")).toBe(true);
+    expect(get(pkg, "private")).toBeUndefined();
+    expect(get(pkg, "publishConfig")).toEqual({ access: "public" });
     expect(text("WEB_TOPS.md")).toContain(`| Package version | ${version} (`);
   });
 
