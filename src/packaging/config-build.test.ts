@@ -16,6 +16,7 @@ import { PROTOCOL } from "../config/protocol.ts";
 import type { ThemesLayer, WebTopsConfig } from "../config/types.ts";
 import { contractOf, contractProblems, modeOf, themesOn } from "../config/theme-contract.ts";
 import { REAL_TOOL_TIMEOUT } from "../gate/test-support-timeouts.ts";
+import { ensureBuilt } from "./test-support.ts";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const DIST = join(ROOT, "dist/config");
@@ -32,8 +33,7 @@ afterAll(() => {
 });
 
 beforeAll(() => {
-  const built = spawnSync("bun", ["run", "build"], { cwd: ROOT, encoding: "utf8" });
-  if (built.status !== 0) throw new Error(`build failed: ${built.stderr}${built.stdout}`);
+  ensureBuilt();
 }, REAL_TOOL_TIMEOUT);
 
 const json = JSON.parse;
@@ -87,7 +87,7 @@ describe("G3a-2: the public config API builds to dist/config for Node", () => {
 
 describe("G3a-2: the theme contract stays in the public config closure", () => {
   const base = {
-    protocol: "0.5.0",
+    protocol: PROTOCOL,
     version: "1.0.0",
     package: "demo",
     class: "ts-library",

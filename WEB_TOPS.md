@@ -79,7 +79,7 @@ Schema (`schema/web-tops.schema.json` plus a gate-report schema), and per-class 
 | TypeScript | **6.0.x** pinned (6.0.3 current); the gate runs the pin, and `erasableSyntaxOnly` needs 5.8 or later. See below |
 | Runtime | Bun ≥ 1.4 installs and runs `webtops`; Node `^22.23.4 \|\| ^24.15.0 \|\| >=26` runs the tools, in every class (where the pinned tools' engine ranges meet). The range is recorded in `web-tops.lock` (§10) and in `engines` of the kit's `package.json`, beside Bun |
 | Tool lock | `web-tops.lock`; dependency lock `bun.lock`, installed with `--frozen-lockfile` |
-| Distribution | npm package `@hedronite/web-tops` with compiled `dist/config`; released from `.github/workflows/publish.yml` through OIDC trusted publishing (release is G4) |
+| Distribution | npm package `@hedronite/web-tops` with compiled `dist/config`; released from `.github/workflows/publish.yml` through OIDC trusted publishing |
 | Lint | `eslint` **10.15**, `@eslint/js` 10.0, `typescript-eslint` 8.73, `eslint-plugin-astro` **3.2**, `eslint-plugin-jsx-a11y-x` 0.2, `@eslint-community/eslint-plugin-eslint-comments` 4.8 |
 | Law readers | Beyond the lint row: `@vitest/eslint-plugin` 1.6 (W-34), `fast-check` 4.10 (property tests, §7), `eslint-plugin-react-hooks` 7.1.1 (W-47), `knip` 6.45.1 (W-48); the secrets scanner (W-39) is `secretlint` 14.0.1 with its recommended rules built in (rule id `@secretlint/secretlint-rule-preset-recommend`, no separate preset package); the internal link check (§7) is native over parsed `dist/` |
 | Rule tests | ESLint's own `RuleTester`, exported by `eslint` (no extra pin), run under Vitest for the custom rules of `eslint-plugin-webtops` (§8.1) |

@@ -6,6 +6,7 @@ import { REAL_TOOL_TIMEOUT } from "../gate/test-support-timeouts.ts";
 import {
   ROOT,
   cleanupTemp,
+  ensureBuilt,
   nodeBinary,
   packageField,
   put,
@@ -48,8 +49,7 @@ function forbidden(entries: readonly string[]): readonly string[] {
 }
 
 function before(): void {
-  const built = run("bun", ["run", "build"], ROOT);
-  expect(built.status, built.output).toBe(0);
+  ensureBuilt();
   requireFile(join(ROOT, "dist/config/index.js"));
   requireFile(join(ROOT, "packages/eslint-plugin-webtops/dist/index.js"));
   const packed = run("bun", ["pm", "pack", "--ignore-scripts", "--destination", work], ROOT);

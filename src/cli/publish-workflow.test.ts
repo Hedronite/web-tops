@@ -243,7 +243,14 @@ describe("G3b: the publish workflow uses OIDC only and gates publish", () => {
       VERSIONS_FAULT,
     ],
     ["missing tarball gate", ["      - run: bun run tarball:gate\n", ""], ORDER_FAULT],
-    ["publish before tarball gate", ["      - run: bun run tarball:gate\n", ""], ORDER_FAULT],
+    [
+      "publish before tarball gate",
+      [
+        '      - run: bun run tarball:gate\n      - name: Verify npm supports OIDC trusted publishing\n        run: |\n          npm_version="$(npm --version)"\n          node -e \'const [a,b,c] = process.argv[1].split(".").map(Number); if (a < 11 || (a === 11 && (b < 5 || (b === 5 && c < 1)))) { console.error("npm >= 11.5.1 is required for OIDC trusted publishing"); process.exit(1); }\' "$npm_version"\n      - name: Verify tag matches package version\n        run: |\n          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then\n            package_version="$(node -p "require(\\"./package.json\\").version")"\n            if [ "${GITHUB_REF_NAME}" != "v${package_version}" ]; then\n              echo "tag ${GITHUB_REF_NAME} does not match v${package_version}"\n              exit 1\n            fi\n          fi\n      - run: npm publish --provenance --access public\n',
+        '      - name: Verify npm supports OIDC trusted publishing\n        run: |\n          npm_version="$(npm --version)"\n          node -e \'const [a,b,c] = process.argv[1].split(".").map(Number); if (a < 11 || (a === 11 && (b < 5 || (b === 5 && c < 1)))) { console.error("npm >= 11.5.1 is required for OIDC trusted publishing"); process.exit(1); }\' "$npm_version"\n      - name: Verify tag matches package version\n        run: |\n          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then\n            package_version="$(node -p "require(\\"./package.json\\").version")"\n            if [ "${GITHUB_REF_NAME}" != "v${package_version}" ]; then\n              echo "tag ${GITHUB_REF_NAME} does not match v${package_version}"\n              exit 1\n            fi\n          fi\n      - run: npm publish --provenance --access public\n      - run: bun run tarball:gate\n',
+      ],
+      ORDER_FAULT,
+    ],
     [
       "continue-on-error on publish",
       [

@@ -57,10 +57,41 @@ export function nodeBinary(): string {
   return basename(process.execPath).startsWith("node") ? process.execPath : "node";
 }
 
-/** The tarball pack filename for the current package version, never hardcoded (R8.2). */
+/** The tarball pack filename for the current package version, never hardcoded. */
 export function tarballName(): string {
   const pkg = readJson(join(ROOT, "package.json"));
   return `hedronite-web-tops-${packageField(pkg, "version")}.tgz`;
+}
+
+const BUILD_LOCK = join(tmpdir(), "web-tops-build.lock");
+const WAIT = new Int32Array(new SharedArrayBuffer(4));
+
+function isLockTaken(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "EEXIST";
+}
+
+function lockBuild(): void {
+  for (let attempt = 0; attempt < 600; attempt += 1) {
+    try {
+      mkdirSync(BUILD_LOCK);
+      return;
+    } catch (error: unknown) {
+      if (!isLockTaken(error)) throw error;
+      Atomics.wait(WAIT, 0, 0, 50);
+    }
+  }
+  throw new Error("timed out waiting for the package build lock");
+}
+
+/** Runs `bun run build` once at a time across parallel test files sharing dist/config. */
+export function ensureBuilt(): void {
+  lockBuild();
+  try {
+    const built = run("bun", ["run", "build"], ROOT);
+    if (built.status !== 0) throw new Error(`build failed: ${built.output}`);
+  } finally {
+    rmSync(BUILD_LOCK, { recursive: true, force: true });
+  }
 }
 
 export function requireFile(path: string): void {
