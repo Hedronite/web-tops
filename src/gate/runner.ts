@@ -36,6 +36,7 @@ import type {
   LayerContext,
   LayerResult,
   RunDescription,
+  WorkspaceInstall,
 } from "./types.ts";
 
 export { planGate } from "./plan.ts";
@@ -57,6 +58,8 @@ export interface RunInput {
   readonly exec: Exec;
   readonly outDir: string;
   readonly now: () => number;
+  /** The workspace root conductor's frozen install, when this member runs under a workspace-root. */
+  readonly workspaceInstall?: WorkspaceInstall;
   /** Reads the SHA, the runtimes and the tool versions once the layers have run; without it none is known. */
   readonly describe?: () => Promise<RunDescription>;
 }
@@ -286,6 +289,7 @@ export function contextOf(
     },
     ...(ledger === undefined ? {} : { explained: ledger.explained }),
     ...shardingOf(input.options),
+    ...(input.workspaceInstall === undefined ? {} : { workspaceInstall: input.workspaceInstall }),
   };
 }
 

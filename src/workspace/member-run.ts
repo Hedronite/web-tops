@@ -1,6 +1,13 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { Exec, GateConfig, GateOptions, Layer, RunDescription } from "../gate/types.ts";
+import type {
+  Exec,
+  GateConfig,
+  GateOptions,
+  Layer,
+  RunDescription,
+  WorkspaceInstall,
+} from "../gate/types.ts";
 import { runGate, type RanReport } from "../gate/runner.ts";
 import { describeRun, recordTools } from "../gate/run-info.ts";
 import { writeReport } from "../report/write.ts";
@@ -17,6 +24,7 @@ export interface WorkspaceRunInput {
   readonly layers: (config: GateConfig) => readonly Layer[];
   readonly describeRoot?: () => Promise<RunDescription>;
   readonly problems?: readonly ReportProblem[];
+  readonly workspaceInstall?: WorkspaceInstall;
 }
 
 export function derivedConfig(member: WorkspaceMember): GateConfig {
@@ -62,6 +70,7 @@ async function runMember(input: WorkspaceRunInput, member: WorkspaceMember): Pro
     exec: tools.exec,
     outDir: prepareOut(member.dir),
     now: input.now,
+    ...(input.workspaceInstall === undefined ? {} : { workspaceInstall: input.workspaceInstall }),
     describe: () =>
       describeRun({ cwd: member.dir, env: input.env, exec: input.exec, used: tools.used() }),
   });

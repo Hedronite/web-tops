@@ -52,15 +52,16 @@ const absent = (law: LawEntry, artifact: string, tool: string): LawReading => ({
 });
 
 /** The artifact of the law's rules of this tool that gate 1 did not write, if any. */
-function missingOf(
-  law: LawEntry,
-  tool: string,
-  have: ReadonlyMap<string, string>,
-): string | undefined {
+function missingOf(law: LawEntry, tool: string, ctx: LayerContext): string | undefined {
   return law.rules
     .filter((rule) => rule.tool === tool)
     .map(artifactOf)
-    .find((artifact) => artifact !== undefined && !have.has(artifact));
+    .find(
+      (artifact) =>
+        artifact !== undefined &&
+        !ctx.artifacts.has(artifact) &&
+        !(artifact === "install-json" && ctx.workspaceInstall !== undefined),
+    );
 }
 
 /**
@@ -74,9 +75,7 @@ async function readTool(
   input: Omit<ReadInput, "laws">,
 ): Promise<readonly LawReading[]> {
   const mine = laws.filter((law) => toolsOf(law).includes(tool));
-  const gone = new Map(
-    mine.map((law) => [law, missingOf(law, tool, input.ctx.artifacts)] as const),
-  );
+  const gone = new Map(mine.map((law) => [law, missingOf(law, tool, input.ctx)] as const));
   const ready = mine.filter((law) => gone.get(law) === undefined);
   const absentReadings = mine.flatMap((law) => {
     const artifact = gone.get(law);

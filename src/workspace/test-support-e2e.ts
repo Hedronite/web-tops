@@ -55,7 +55,7 @@ export interface MemberSpec {
 
 export function cliBaseline(packageName: string): Baseline {
   return {
-    report_version: "2.6.0",
+    report_version: "2.7.0",
     subject: { package: packageName, root: "." },
     crap: { "src/index.ts::existing": { complexity: 2, coverage: 1, crap: 2 } },
     coverage: { [packageName]: { lines_found: 2, lines_hit: 2 } },

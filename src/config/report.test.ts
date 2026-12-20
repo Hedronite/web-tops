@@ -684,3 +684,133 @@ describe("G2a-2 workspace-root report consistency", () => {
     ]);
   });
 });
+
+function skippedReport(): GateReport {
+  const base = buildReport();
+  return {
+    ...base,
+    skipped: true,
+    skip_reason: "no files changed since origin/main",
+    layers: base.layers.map((layer) => buildLayer(layer.id, layer.gate, "skip")),
+    counts: { in_range: 0, ran: 0, failed: 0, not_evaluated: 0, required_not_evaluated: 0 },
+    passed: true,
+    exit_code: 0,
+  };
+}
+
+function workspaceWithSkipped(): GateReport {
+  const base = workspace();
+  const members = membersOf(base).map((member, index) =>
+    index === 0
+      ? {
+          ...member,
+          skipped: true,
+          skip_reason: "no files changed since origin/main",
+          passed: true,
+          exit_code: 0 as const,
+          counts: {
+            in_range: 0,
+            ran: 0,
+            failed: 0,
+            not_evaluated: 0,
+            required_not_evaluated: 0,
+          },
+          layers: member.layers.map((layer) => ({
+            ...layer,
+            verdict: "skip" as const,
+            reason: "no files changed since origin/main",
+          })),
+        }
+      : member,
+  );
+  return recounted({ ...base, members });
+}
+
+describe("G2a report 2.7.0 skipped members", () => {
+  it("accepts a skipped member report and a skipped member summary with truthful fields", () => {
+    expect(problemsOf(skippedReport())).toEqual([]);
+    expect(problemsOf(workspaceWithSkipped())).toEqual([]);
+    expect(workspaceWithSkipped().members?.[0]).toMatchObject({
+      skipped: true,
+      skip_reason: "no files changed since origin/main",
+      passed: true,
+      exit_code: 0,
+      counts: { in_range: 0, ran: 0, failed: 0, not_evaluated: 0, required_not_evaluated: 0 },
+    });
+  });
+
+  it("requires skip_reason with skipped true and refuses skip_reason without skipped true", () => {
+    expect(pointers(edit(skippedReport(), ["skip_reason"]))).toEqual(["/skip_reason"]);
+    expect(pointers(edit(buildReport(), ["skip_reason"], "why"))).toEqual(["/skip_reason"]);
+    expect(pointers(edit(workspaceWithSkipped(), ["members", "0", "skip_reason"]))).toEqual([
+      "/members/0/skip_reason",
+    ]);
+    expect(pointers(edit(workspaceWithSkipped(), ["members", "0", "skipped"], false))).toEqual([
+      "/members/0/skip_reason",
+    ]);
+  });
+
+  it("keeps passed true, exit_code 0, zero counts and every layer skip only for a skipped member", () => {
+    expect(pointers(edit(skippedReport(), ["passed"], false))).toEqual(["/passed"]);
+    expect(pointers(edit(skippedReport(), ["exit_code"], 1))).toEqual(["/exit_code"]);
+    expect(pointers(edit(skippedReport(), ["counts", "ran"], 1))).toEqual([
+      "/counts",
+      "/counts/ran",
+    ]);
+    expect(pointers(edit(skippedReport(), ["layers", "0", "verdict"], "pass"))).toEqual([
+      "/layers",
+    ]);
+    expect(pointers(edit(workspaceWithSkipped(), ["members", "0", "passed"], false))).toEqual([
+      "/members/0/passed",
+      "/passed",
+    ]);
+    expect(pointers(edit(workspaceWithSkipped(), ["members", "0", "exit_code"], 1))).toEqual([
+      "/members/0/exit_code",
+    ]);
+    expect(
+      pointers(edit(workspaceWithSkipped(), ["members", "0", "counts", "in_range"], 1)),
+    ).toEqual(["/members/0/counts"]);
+    expect(
+      pointers(edit(workspaceWithSkipped(), ["members", "0", "layers", "0", "verdict"], "pass")),
+    ).toEqual(["/members/0/layers"]);
+  });
+
+  it("refuses a skipped workspace-root aggregate", () => {
+    const marked = { ...workspaceWithSkipped(), skipped: true, skip_reason: "unchanged" };
+    expect(pointers(marked)).toContain("/skipped");
+  });
+
+  it("names why a skipped member or report is invalid", () => {
+    expect(problemsOf(edit(skippedReport(), ["skip_reason"]))).toContainEqual({
+      pointer: "/skip_reason",
+      message: "skip_reason and skipped true must be given together",
+    });
+    expect(problemsOf(edit(skippedReport(), ["passed"], false))).toContainEqual({
+      pointer: "/passed",
+      message: "a skipped member or report has passed true",
+    });
+    expect(problemsOf(edit(skippedReport(), ["exit_code"], 1))).toContainEqual({
+      pointer: "/exit_code",
+      message: "a skipped member or report has exit_code 0",
+    });
+    expect(problemsOf(edit(skippedReport(), ["counts", "ran"], 1))).toContainEqual({
+      pointer: "/counts",
+      message: "a skipped member or report has zero counts",
+    });
+    expect(problemsOf(edit(skippedReport(), ["layers", "0", "verdict"], "pass"))).toContainEqual({
+      pointer: "/layers",
+      message: "a skipped member or report has every layer skip",
+    });
+    const marked = { ...workspaceWithSkipped(), skipped: true, skip_reason: "unchanged" };
+    expect(problemsOf(marked)).toContainEqual({
+      pointer: "/skipped",
+      message: "a workspace-root report is not a skipped member",
+    });
+  });
+
+  it("rejects a skipped member entry that carries a failed layer", () => {
+    const broken = edit(workspaceWithSkipped(), ["members", "0", "layers", "0", "verdict"], "fail");
+    const found = problemsOf(broken).map((problem) => problem.pointer);
+    expect(found).toContain("/members/0/layers");
+  });
+});

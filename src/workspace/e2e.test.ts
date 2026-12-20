@@ -110,7 +110,7 @@ function assertMemberReports(fixture: ConductorFixture): void {
 
 function assertHappyReport(root: GateReport): void {
   expect(root.report_version).toBe(REPORT_VERSION);
-  expect(root.report_version).toBe("2.6.0");
+  expect(root.report_version).toBe("2.7.0");
   expect(root.class).toBe("workspace-root");
   expect(root.passed).toBe(true);
   expect(root.layers.map((layer) => layer.id)).toEqual([

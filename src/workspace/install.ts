@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   LAYER_IDS,
   REPORT_VERSION,
@@ -16,6 +18,15 @@ import type { WorkspaceMember } from "./types.ts";
 
 export const INSTALL_REASON = "workspace-root installs once at root";
 export const STOPPED = "stopped: install failed";
+
+/** Writes the root conductor's frozen-install result for W-40 and member laws, returning its path. */
+export function writeWorkspaceInstall(rootDir: string, code: number | null): string {
+  const directory = join(rootDir, ".web-tops", "out", "workspace");
+  mkdirSync(directory, { recursive: true });
+  const path = join(directory, "install.json");
+  writeFileSync(path, `${JSON.stringify({ command: "bun install --frozen-lockfile", code })}\n`);
+  return path;
+}
 
 const GATE_ENTRIES: readonly (readonly [string, LayerReport["gate"]])[] = [
   ["hygiene", 1],

@@ -36,7 +36,10 @@ const exec: Exec = (command) =>
     stderr: "",
   });
 
-function context(have: readonly string[]): LayerContext {
+function context(
+  have: readonly string[],
+  workspaceInstall?: LayerContext["workspaceInstall"],
+): LayerContext {
   const cwd = tempDir();
   return {
     cwd,
@@ -47,6 +50,7 @@ function context(have: readonly string[]): LayerContext {
     exec,
     outDir: join(cwd, ".web-tops", "out"),
     artifacts: new Map(have.map((name) => [name, join(cwd, name)])),
+    ...(workspaceInstall === undefined ? {} : { workspaceInstall }),
   };
 }
 
@@ -132,6 +136,30 @@ describe("G4 a law whose tool artifact is missing is not-evaluated", () => {
     expect(result.findings.map((one) => [one.rule, one.verdict])).toEqual([
       ["law/W-38", "not-evaluated"],
       ["law/W-39", "pass"],
+    ]);
+  });
+
+  it("lets a conductor workspaceInstall provide install-json without hiding other missing artifacts", async () => {
+    const seen: string[] = [];
+    const layer = lawsLayer(CATALOG(AUDIT, LOCK), new Map([["bun", passing(seen)]]));
+    const result = await layer.run(
+      context([], { installPath: "/tmp/root-install.json", lockfileTracked: true }),
+    );
+    expect(seen).toEqual(["W-39"]);
+    expect(result.findings.map((one) => [one.rule, one.verdict])).toEqual([
+      ["law/W-38", "not-evaluated"],
+      ["law/W-39", "pass"],
+    ]);
+  });
+
+  it("does not treat install-json as provided without a conductor workspaceInstall", async () => {
+    const seen: string[] = [];
+    const layer = lawsLayer(CATALOG(AUDIT, LOCK), new Map([["bun", passing(seen)]]));
+    const result = await layer.run(context([]));
+    expect(seen).toEqual([]);
+    expect(result.findings.map((one) => [one.rule, one.verdict])).toEqual([
+      ["law/W-38", "not-evaluated"],
+      ["law/W-39", "not-evaluated"],
     ]);
   });
 

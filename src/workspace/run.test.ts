@@ -148,7 +148,7 @@ function fakeReport(passed: boolean): RanReport {
     report_path: "packages/a/.web-tops/report.json",
   };
   return {
-    report_version: "2.6.0",
+    report_version: "2.7.0",
     protocol: "0.6.0",
     package: "root-pkg",
     class: "workspace-root",
@@ -254,6 +254,11 @@ describe("G2a-3b workspace conductor", () => {
     ]);
     expect(result.exitCode).toBe(0);
     expect(configText(fixture.members)).toEqual(before);
+    const installPath = join(fixture.dir, ".web-tops", "out", "workspace", "install.json");
+    expect(JSON.parse(readFileSync(installPath, "utf8"))).toEqual({
+      command: "bun install --frozen-lockfile",
+      code: 0,
+    });
     const runCalls = vi.mocked(runGate).mock.calls;
     expect(runCalls).toHaveLength(2);
     for (const [input] of runCalls) {
@@ -261,8 +266,57 @@ describe("G2a-3b workspace conductor", () => {
         enabled: false,
         reason: "workspace-root installs once at root",
       });
+      expect(input.workspaceInstall).toEqual({ installPath, lockfileTracked: false });
     }
     expect(vi.mocked(rollupWorkspace).mock.calls).toHaveLength(1);
+  });
+
+  it("reports whether the root bun.lock exists and is tracked, and hands the install artifact to members", async () => {
+    const fixture = workspace();
+    writeFileSync(join(fixture.dir, "bun.lock"), "{}\n");
+    const base = recorder({ code: 0, stdout: "ok", stderr: "" });
+    const listed: { readonly args: readonly string[]; readonly options: unknown }[] = [];
+    const refusingGit: Exec = (command, args, options) => {
+      if (command !== "git" || args[0] !== "ls-files") {
+        return base.time(command, args, options);
+      }
+      listed.push({ args, options });
+      return Promise.resolve({ code: 1, stdout: "", stderr: "not tracked" });
+    };
+    vi.mocked(runGate).mockClear();
+    await runWorkspaceGate({
+      root: fixture.root,
+      members: fixture.members,
+      rootConfig: fixture.rootConfig,
+      options: OPTIONS,
+      env: {},
+      exec: refusingGit,
+      now: () => 1_700_000_000_000,
+      layers: fakeLayers,
+    });
+    expect(firstOf(vi.mocked(runGate).mock.calls)[0].workspaceInstall).toMatchObject({
+      lockfileTracked: false,
+    });
+    expect(listed).toEqual([
+      {
+        args: ["ls-files", "--error-unmatch", "--", "bun.lock"],
+        options: { cwd: fixture.dir, env: {} },
+      },
+    ]);
+    vi.mocked(runGate).mockClear();
+    await runWorkspaceGate({
+      root: fixture.root,
+      members: fixture.members,
+      rootConfig: fixture.rootConfig,
+      options: OPTIONS,
+      env: {},
+      exec: base.time,
+      now: () => 1_700_000_000_000,
+      layers: fakeLayers,
+    });
+    expect(firstOf(vi.mocked(runGate).mock.calls)[0].workspaceInstall).toMatchObject({
+      lockfileTracked: true,
+    });
   });
 
   it("fails closed when the root install fails, writing failing member reports and an aggregate", async () => {
@@ -280,6 +334,11 @@ describe("G2a-3b workspace conductor", () => {
     });
     expect(result.exitCode).toBe(1);
     expect(result.report.passed).toBe(false);
+    expect(
+      JSON.parse(
+        readFileSync(join(fixture.dir, ".web-tops", "out", "workspace", "install.json"), "utf8"),
+      ),
+    ).toEqual({ command: "bun install --frozen-lockfile", code: 1 });
     for (const member of fixture.members) {
       const text = readFileSync(member.reportPath, "utf8");
       expect(text).toContain('"rule": "install-failed"');
@@ -405,12 +464,13 @@ describe("G2a-3b workspace conductor", () => {
       enabled: false,
       reason: INSTALL_REASON,
     });
+    expect("workspaceInstall" in firstCall).toBe(false);
     expect(firstCall.cwd).toBe(first.dir);
     expect(firstCall.outDir).toBe(join(first.dir, ".web-tops", "out"));
     expect(existsSync(stale)).toBe(false);
     expect(existsSync(first.reportPath)).toBe(true);
     expect(JSON.parse(readFileSync(first.reportPath, "utf8"))).toMatchObject({
-      report_version: "2.6.0",
+      report_version: "2.7.0",
     });
     expect(derivedConfig(first).hygiene.steps.install).toEqual({
       enabled: false,
@@ -499,7 +559,7 @@ describe("G2a-3b workspace conductor", () => {
     const written: unknown = JSON.parse(
       readFileSync(join(fixture.dir, ".web-tops", "report.json"), "utf8"),
     );
-    expect(written).toMatchObject({ report_version: "2.6.0", class: "workspace-root" });
+    expect(written).toMatchObject({ report_version: "2.7.0", class: "workspace-root" });
   });
 
   it("passes problems and a custom report path and uses an injected root description", async () => {
