@@ -4,12 +4,26 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-20
+Web-TOPS 0.7.0 implements protocol 0.6.0.
+
 ### Protocol 0.6.0
 Protocol `0.6.0` is the frozen minor after `0.5.0`: every schema `$id` moves to `/schemas/web-tops/0.6/`,
 the config and report schemas accept `0.6.x` protocol ids, and a config naming `0.5.x` exits 2 with a message
 naming `Web-TOPS 0.6.0` and pointing at the `CHANGELOG.md "Protocol 0.6.0"` section.
 
 ### Added
+- **Hoisted workspace tool resolution and init pins.** An ancestor-walking resolver for installed
+  packages, bins and package entry paths canonicalizes realpaths, enforces containment, and fails closed
+  on malformed or escaping nearest copies. `installedVersion`, Playwright state checks, lock metadata and
+  `webtops init` runtime pins use it, so `lock --verify`, `lock --update` and fresh `init` agree on
+  root-hoisted tools.
+- **Hoisted tools across core layers and drivers.** Hygiene tooling, complexity loading, Vitest/Vite and
+  coverage provider resolution, diff coverage, ESLint facts and `size-limit` entries resolve root-hoisted
+  tools while keeping project-relative paths for local installs; the render, axe, route-bytes and HTML
+  drivers (including motion probes) resolve hoisted packages and pass absolute entries to drivers.
+  ESM-only package entry resolution prefers `require`, and a multi-package CLI E2E covers lock, hygiene,
+  tests with v8 coverage, laws, the workspace conductor and red plants.
 - **Configurable coverage and test scope.** Optional `gates.coverage.include`,
   `gates.tests.include` and `gates.tests.exclude` accept non-empty unique relative glob lists in
   `schema/web-tops.schema.json`. Semantic validation refuses absolute paths, drive/backslash prefixes
