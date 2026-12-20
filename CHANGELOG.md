@@ -22,6 +22,18 @@ naming `Web-TOPS 0.6.0` and pointing at the `CHANGELOG.md "Protocol 0.6.0"` sect
   `*.spec.ts` excluded packages, and sharded test list/join parity. `law-diff` reports narrowed or
   removed coverage/test includes and added test exclusions as weakening requiring `protocol-change`.
 
+- **Dual-scheme themes and W-42 tracing.** `layers.themes.schemes` now accepts either plain
+  strings or `{ value, color_scheme: "light" | "dark", id? }` objects (non-empty, unique resolved
+  scheme ids; object ids default to `${value}-${color_scheme}`). Semantic validation rejects
+  duplicate resolved ids and `color_scheme` objects under `switch.mechanism: media`; plain media
+  schemes remain valid. Under `attribute` or `class`, the render driver sets the DOM attribute/class
+  to `value` and emulates Playwright's `colorScheme` (context plus `page.emulateMedia`), while report
+  cell keys, rendered findings and W-42 contrast pairs/unattributed entries record the distinct
+  resolved scheme id (`neutral-light`, `neutral-dark`). Real Chromium W-42 E2E proves a light theme
+  passes, a planted low-contrast `@media (prefers-color-scheme: dark)` rule is caught and failing
+  cells are refused, and the fixed rule passes. Plain string schemes and compiled `dist/config`
+  consumers stay backwards-compatible.
+
 ### Changed
 - **Workspace-root `--changed` diff mode.** `webtops gate --changed [--base <ref>]` on a
   `workspace-root` resolves its base via `--base` -> root `gates.mutation.base` -> `origin/main`,

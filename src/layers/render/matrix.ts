@@ -1,5 +1,7 @@
 import type { LayerContext } from "../../gate/types.ts";
 import type { DistInventory } from "../build/index.ts";
+import type { ThemeSchemeEntry } from "../../config/types.ts";
+import { resolveScheme } from "../../config/theme-contract.ts";
 import type { Cell, CellTheme } from "./types.ts";
 /** The desktop and reflow widths section 7 names, when the config declares none. */
 export const DEFAULT_WIDTHS: readonly number[] = [1280, 320];
@@ -17,6 +19,20 @@ export function routesOf(context: LayerContext, inventory: DistInventory): reado
   if (declared !== undefined && declared.length > 0) return declared;
   return context.config.class === "web-app" ? [] : inventory.pages.map((page) => page.route);
 }
+function cellTheme(
+  themes: NonNullable<LayerContext["config"]["themes"]>,
+  entry: ThemeSchemeEntry,
+): CellTheme {
+  const resolved = resolveScheme(entry);
+  return {
+    mechanism: themes.mechanism,
+    name: themes.name,
+    scheme: resolved.value,
+    id: resolved.id,
+    ...(resolved.colorScheme === undefined ? {} : { colorScheme: resolved.colorScheme }),
+  };
+}
+
 /**
  * The schemes cells are rendered in: one per declared scheme, after the plain cell. The plain cell is always
  * there, because the keyboard walk and the settle rule read a page with no theme applied (section 7).
@@ -24,11 +40,7 @@ export function routesOf(context: LayerContext, inventory: DistInventory): reado
 export function themesOf(context: LayerContext): readonly (CellTheme | undefined)[] {
   const themes = context.config.themes;
   if (themes === undefined) return [undefined];
-  const schemes = themes.schemes.map((scheme) => ({
-    mechanism: themes.mechanism,
-    name: themes.name,
-    scheme,
-  }));
+  const schemes = themes.schemes.map((entry) => cellTheme(themes, entry));
   // An empty scheme list leaves the plain cell alone, which is the same answer as none declared.
   return [undefined, ...schemes];
 }

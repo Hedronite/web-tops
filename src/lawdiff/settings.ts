@@ -1,6 +1,7 @@
 import { ownValue } from "../config/own.ts";
 import { profileFor } from "../config/profiles.ts";
 import { coverageIncludesOf, testsExcludesOf, testsIncludesOf } from "../config/scope-defaults.ts";
+import { resolveScheme } from "../config/theme-contract.ts";
 import type { WebTopsConfig } from "../config/types.ts";
 import type { GlobSet, Ranked, Settings } from "./types.ts";
 import { budgetEntriesOf } from "./budgets.ts";
@@ -215,9 +216,12 @@ const motionEntries = (config: WebTopsConfig): Entry[] => {
   ];
 };
 
-/** The schemes a theme contract declares. */
+/** The schemes a theme contract declares, by their resolved distinct ids. */
 const schemeEntries = (config: WebTopsConfig): Entry[] =>
-  present("themes scheme", listOf(config.layers?.themes?.schemes));
+  present(
+    "themes scheme",
+    listOf(config.layers?.themes?.schemes).map((entry) => resolveScheme(entry).id),
+  );
 
 /** The colour tokens a theme contract declares. */
 const tokenEntries = (config: WebTopsConfig): Entry[] =>

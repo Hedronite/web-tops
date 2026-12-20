@@ -4,7 +4,7 @@ import type { Cell, CellAnswer } from "./types.ts";
 /** How a cell reads in a finding: its route, its window, its motion state and its scheme. */
 export function describeCell(cell: Cell): string {
   const motion = cell.reducedMotion ? ", reduced motion" : "";
-  const theme = cell.theme === undefined ? "" : `, scheme ${cell.theme.scheme}`;
+  const theme = cell.theme === undefined ? "" : `, scheme ${cell.theme.id ?? cell.theme.scheme}`;
   return `${cell.route} at ${String(cell.width)}x${String(cell.height)}${motion}${theme}`;
 }
 const finding = (cell: Cell, verdict: Verdict, rule: string, detail: string): RawFinding => ({

@@ -791,8 +791,13 @@ context of its own, and the pair decides the cell: the layout signature is `offs
 `offsetWidth` and `offsetHeight` of every element, so a transform or opacity animation does not make a
 settled page disagree with itself, and two renders that disagree leave the cell `not-evaluated`, never
 passed to a reader. A theme is applied before the page's own scripts run: for `attribute`, the named
-attribute is set to the scheme; for `class`, the class `<name>-<scheme>` is added to `<html>`; for
-`media`, the scheme is emulated as `prefers-color-scheme`. The rig judges no law itself: it writes the
+attribute is set to the scheme value; for `class`, the class `<name>-<scheme>` (where `<scheme>` is the
+scheme value) is added to `<html>`; for
+`media`, the scheme is emulated as `prefers-color-scheme`. A scheme may also be an object
+`{ value, color_scheme, id? }`: when `mechanism` is `attribute` or `class`, the rig sets the DOM value
+**and** emulates Playwright's `colorScheme` for `color_scheme`, and records the distinct resolved
+scheme id (explicit `id`, else `${value}-${color_scheme}`) in report cell keys, rendered findings and
+W-42 traces. Plain string schemes keep their value as both value and id. The rig judges no law itself: it writes the
 matrix, the settle rule and every cell's renders, including the elements that reach past the viewport
 and the exempt selector that covers each, and W-43 to W-46 read that report. The motion
 window is the rig's too: on a cell rendered with reduce emulated it samples the whole viewport eleven
@@ -883,7 +888,8 @@ paint worklet or animation worklet that changes what it paints with nothing abov
 a canvas a worker draws is counted by its transfer and never by what is drawn; a SMIL `set` with no `dur`
 counts as running for good; and what is inside a frame is not read, only the frame.
 
-**The contrast trace.** W-42 reads colours the page paints, in every theme and scheme. With tokens, the rig
+**The contrast trace.** W-42 reads colours the page paints, in every theme and scheme, naming each
+distinct resolved scheme id in its pairs, findings and counts. With tokens, the rig
 gives each declared colour token a unique sentinel value, renders once, and attributes every text node, focus
 ring and UI boundary to the token it was painted with, walking up to the nearest painted background; without
 tokens it renders each theme and scheme and reads the computed colours. Each pair is measured with the theme
@@ -1201,7 +1207,12 @@ chooses which laws run and `enabled: false` turns the layer off.
   `themes` takes `switch` (`mechanism`: `attribute`, `class` or `media`, and its `name`) and
   `schemes`, both required when the layer is on, and `tokens` (custom properties starting `--`),
   optional (decision 33: with tokens W-42 runs the sentinel trace, without them it renders each
-  theme). An unknown key under either layer is refused.
+  theme). Each `schemes` entry is a non-empty plain string (backwards-compatible value and id) or
+  an object `{ value, color_scheme, id? }` where `color_scheme` is `light` or `dark`; an omitted
+  object id resolves to `${value}-${color_scheme}`. Resolved scheme ids must be unique across the
+  list, and a `color_scheme` object is refused under `switch.mechanism: media` (plain media
+  schemes stay valid). Under `attribute`/`class`, a `color_scheme` object sets the DOM value and
+  emulates the browser colour scheme for W-42 and the render matrix. An unknown key under either layer is refused.
 - `layers.rendered` and `layers.themes` are read by the render rig and the theme readers (§7).
   `rendered` takes `routes` (paths starting `/`), `widths` (CSS px, each at least 320) and
   `reduced_motion` (boolean) and `motion_allow` (an array of `{ selector, reason }`: the motion W-43
@@ -1669,7 +1680,16 @@ Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any rele
                         "properties": { "mechanism": { "enum": ["attribute", "class", "media"] },
                                         "name": { "type": "string", "minLength": 1 } } },
             "schemes": { "type": "array", "minItems": 1, "uniqueItems": true,
-                         "items": { "type": "string", "minLength": 1 } },
+                         "items": { "oneOf": [
+                           { "type": "string", "minLength": 1 },
+                           { "type": "object", "required": ["value", "color_scheme"],
+                             "additionalProperties": false,
+                             "properties": {
+                               "value": { "type": "string", "minLength": 1, "pattern": "\\S" },
+                               "color_scheme": { "enum": ["light", "dark"] },
+                               "id": { "type": "string", "minLength": 1, "pattern": "\\S" }
+                             } }
+                         ] } },
             "tokens": { "type": "array", "uniqueItems": true,
                         "items": { "type": "string", "pattern": "^--" } }
           }

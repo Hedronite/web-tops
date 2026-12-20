@@ -154,12 +154,30 @@ export const MOTION_WINDOW_MS = 2000;
 export const MOTION_SAMPLES = 11;
 export const MOTION_MAX_MEDIA = 8;
 
-/** The emulated colour scheme a cell asks for, when its theme chooses it through a media query. */
+/** The emulated colour scheme a cell asks for: an object scheme's color_scheme, or a media theme's scheme. */
+export const colorSchemeOf = (
+  theme: {
+    readonly mechanism: string;
+    readonly scheme: string;
+    readonly colorScheme?: "light" | "dark";
+  } | null,
+): string | undefined => {
+  if (theme === null) return undefined;
+  if (theme.colorScheme !== undefined) return theme.colorScheme;
+  return theme.mechanism === "media" ? theme.scheme : undefined;
+};
+
+/** The Playwright context colour scheme a cell asks for, when it has one. */
 export const colorScheme = (
-  theme: { readonly mechanism: string; readonly scheme: string } | null,
-): {
-  readonly colorScheme?: string;
-} => (theme !== null && theme.mechanism === "media" ? { colorScheme: theme.scheme } : {});
+  theme: {
+    readonly mechanism: string;
+    readonly scheme: string;
+    readonly colorScheme?: "light" | "dark";
+  } | null,
+): { readonly colorScheme?: string } => {
+  const scheme = colorSchemeOf(theme);
+  return scheme === undefined ? {} : { colorScheme: scheme };
+};
 
 /** The optional Chromium args a parity run asks for: empty launches the default browser. */
 export const launchArgsOf = (raw: string | undefined): { readonly args?: readonly string[] } => {
