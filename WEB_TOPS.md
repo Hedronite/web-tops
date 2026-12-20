@@ -303,7 +303,7 @@ There is one CRAP cap per class, the same for every author; there is no per-auth
 binds new and changed functions: under `ratchet` (§6.7) it applies to them, and the ratchet holds
 legacy functions at their baseline, so they must not get worse.
 All numbers except the caps are **proposed**.
-`workspace-root` is a conductor profile: its numbers are conductor sentinels and the root delegates to its member packages; the root owns no local layers, installs once at the root and each member runs under its own class profile, baseline and ratchet. Its report is `2.7.0` with a `members[]` summary per member; a skipped unchanged member carries `skipped: true` and `skip_reason`, with `passed: true` and `exit_code: 0` only for that explicit state. The root refuses `baseline`, `--shard`, `--join` and `--join-tests`.
+`workspace-root` is a conductor profile: its numbers are conductor sentinels and the root delegates to its member packages; the root owns no local layers, installs once at the root and each member runs under its own class profile, baseline and ratchet. Its report is `2.7.0` with a `members[]` summary per member; a skipped unchanged member carries `skipped: true` and `skip_reason`, with `passed: true` and `exit_code: 0` only for that explicit state. The root supports deterministic member sharding (`--shard i/n`) and joining (`--join <dir>`) and refuses `baseline` and `--join-tests`.
 The caps were measured in M2.5 over LuminosiTS and the kit, and kept. `ts-library` keeps 4: the kit
 meets it, and 162 of the 194 sampled library functions do (83.5 %), against 173 at 6.
 `ui-components` keeps 5: 90.9 % of its functions pass at 4, 93.5 % at 5 and 97.4 % at 6. `web-app`
@@ -1248,6 +1248,22 @@ baseline and ledgers inside the member. Duplicate directories or package names, 
 every problem listed before any install or layer runs. `gate --dry-run` prints the discovered
 members without installing or writing reports.
 
+`gate --shard i/n` partitions the discovered members deterministically by round-robin over their
+sorted POSIX roots (one to six shards), installs once at the root, and gates only shard `i`'s
+assigned members. It writes `.web-tops/out/workspace/shard-<i>.json`, a version 1 partial carrying
+`shard`, `shards`, `changed: false` (reserved for `--changed`), `base`, `max_tier`, `only`,
+`memberSetHash` (SHA-256 over the sorted `{root, package}` pairs of all discovered members),
+`assigned` roots, the root `run` block and the full embedded member reports. A shard always writes
+its partial, including when a member fails or the root install fails (the latter writes synthetic
+failing member reports for the assigned members), and never writes the aggregate root report.
+`gate --join <dir>` recursively reads the `shard-<i>.json` files under the directory and fails
+closed with exit 2 on an unreadable directory, corrupt JSON, an invalid partial, a missing,
+duplicate or mismatched shard, a differing commit, base, `max_tier`, `only` or `memberSetHash`, or
+assigned roots that are unknown, duplicated or not covering every discovered member with matching
+embedded reports; a valid complete set feeds the same `rollupWorkspace` as an unsharded run,
+producing the exact aggregate report (apart from elapsed timings) and exit 1 when a member failed.
+A workspace root still refuses `--join-tests` with exit 2.
+
 The conductor runs `bun install --frozen-lockfile` once at the workspace root and writes its
 result to `.web-tops/out/workspace/install.json`. Each member's hygiene still records the
 `step:install` skip with reason `workspace-root installs once at root`, and its laws layer reads
@@ -1325,7 +1341,7 @@ required checks are only missing, with nothing red to say why. Every join has ex
 |---|---|
 | `init --class <c>` | Writes the drop-in set (§4). Refuses to overwrite without `--force` |
 | `check` | Validates `web-tops.yaml` against the JSON Schema, plus semantic checks: the protocol id lies in the range this `webtops` supports (the schema does not pin it to one constant), class has a profile, `crap.cap ≥ 1`, `ts-library` keeps `unexplained_survivors_max = 0`, `advisory` has an `exemption` whose `until` has not passed (UTC, through that day; §9), under `ratchet` the baseline exists, is clean and is no looser than the merge base's copy (§6.7), under `hard` no gate or step the class maps at tier 1 or below is off except `crap`, `mutation`, build output and `laws` (§9), and no coverage floor below, nor CRAP cap or survivors limit above, the class profile's (§5.2), `skip_private` only for a `"private": true` package |
-| `gate` | Runs enabled layers at or below `--max-tier` (default 1). `--base`, `--keep-going`, `--json`, `--all` (judge every function, not the diff's), `--only <layer>`, `--shard i/n` (run hygiene, shard `i`'s test files and shard `i`'s mutants, §6.4; the other layers wait for the join), `--join <dir>` (recursively collects all `*.json` under `<dir>`, so pass a dedicated directory such as `.web-tops/out/shards`; unifies shard partials and judges ledger once), `--join-tests <dir>` (the shards' test folders, one directory each; with `--join` the join reads them, and alone it needs `--only <layer>`; refused with `--shard`), `--dry-run` (refused in CI). Refused with exit 2 when started by a gate run over the same project, unless `--dry-run` (§3.1). For `workspace-root`, discovers members from root `package.json` `workspaces`, installs once at the root, runs each member in-process and writes the aggregate report with `members[]`; refuses `--shard`, `--join` and `--join-tests` with exit 2 |
+| `gate` | Runs enabled layers at or below `--max-tier` (default 1). `--base`, `--keep-going`, `--json`, `--all` (judge every function, not the diff's), `--only <layer>`, `--shard i/n` (run hygiene, shard `i`'s test files and shard `i`'s mutants, §6.4; the other layers wait for the join), `--join <dir>` (recursively collects all `*.json` under `<dir>`, so pass a dedicated directory such as `.web-tops/out/shards`; unifies shard partials and judges ledger once), `--join-tests <dir>` (the shards' test folders, one directory each; with `--join` the join reads them, and alone it needs `--only <layer>`; refused with `--shard`), `--dry-run` (refused in CI). Refused with exit 2 when started by a gate run over the same project, unless `--dry-run` (§3.1). For `workspace-root`, discovers members from root `package.json` `workspaces`, installs once at the root, runs each member in-process and writes the aggregate report with `members[]`; `--shard i/n` gates only shard `i`'s round-robin members and writes `.web-tops/out/workspace/shard-<i>.json`, and `--join <dir>` validates and rolls all shard partials into the same aggregate report, exiting 2 on incomplete or corrupt shards; refuses `--join-tests` with exit 2 |
 | `baseline` | Writes `.web-tops/baseline.json` from the last report, after a passing run made at `HEAD` on a clean tree; the only writer. Refused under `hard`, and for a result looser than the baseline already there. `workspace-root` has no baseline: each member owns its own |
 | `laws [list \| explain W-NN \| sync]` | The law catalog (§8.3): `list [--class <c>] [--required] [--json]`, one law explained, and §8.2 regenerated from the files (`sync --check` fails on drift) |
 | `report [--format text \| json]` | Renders the last report |

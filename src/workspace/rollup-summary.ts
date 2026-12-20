@@ -65,7 +65,8 @@ function configuredBase(root: WorkspaceRoot): string | undefined {
   return root.config.gates?.mutation?.base;
 }
 
-function baseOf(options: GateOptions, root: WorkspaceRoot): string {
+/** The workspace base ref: `--base`, else the root config's mutation base, else origin/main. */
+export function workspaceBase(options: GateOptions, root: WorkspaceRoot): string {
   const explicit = options.base ?? configuredBase(root);
   return explicit ?? "origin/main";
 }
@@ -125,7 +126,7 @@ export function rollupWorkspace(input: WorkspaceRollupInput): RanReport {
     class: "workspace-root",
     enforce: input.root.config.enforce,
     enforced,
-    base: baseOf(input.options, input.root),
+    base: workspaceBase(input.options, input.root),
     max_tier: input.options.maxTier,
     only: input.options.only ?? null,
     keep_going: input.options.keepGoing,
