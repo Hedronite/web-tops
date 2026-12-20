@@ -2,11 +2,13 @@
 // the project's own copies, named by the request: they are tools the project installs, not dependencies of the kit.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import process from "node:process";
 
 const request = JSON.parse(readFileSync(process.argv[2], "utf8"));
-const load = createRequire(join(request.cwd, "package.json"));
+const projectLoad = createRequire(join(request.cwd, "package.json"));
+const load = (tool) =>
+  isAbsolute(tool) ? createRequire(import.meta.url)(tool) : projectLoad(tool);
 const { chromium } = load(request.tools.playwright);
 const AxeBuilder = load(request.tools.axe).default;
 

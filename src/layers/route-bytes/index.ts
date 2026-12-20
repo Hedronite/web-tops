@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Layer, LayerContext, LayerResult } from "../../gate/types.ts";
+import { resolvePackage } from "../../lock/resolve.ts";
 import type { RawFinding } from "../../report/findings.ts";
 import { ensureBuild, ensureServer, type DistInventory } from "../build/index.ts";
 import { failFinding } from "../hygiene/tooling.ts";
@@ -65,7 +66,7 @@ function withBrowser(
   inventory: DistInventory,
   routes: readonly string[],
 ): Promise<LayerResult> {
-  const installed = existsSync(join(context.cwd, "node_modules", PLAYWRIGHT(), "package.json"));
+  const installed = resolvePackage(context.cwd, PLAYWRIGHT()) !== undefined;
   return installed
     ? measure(context, inventory, routes)
     : Promise.resolve(refusal("tool-missing", `${PLAYWRIGHT()} is not installed in node_modules`));
