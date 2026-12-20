@@ -51,6 +51,14 @@ describe("tooling resolves root-hoisted tools and module specifiers", () => {
     });
   });
 
+  it("keeps the bare package name for a local package with no resolvable entry", () => {
+    const dir = tempDir();
+    const member = join(dir, "packages", "a");
+    mkdirSync(member, { recursive: true });
+    put(member, "node_modules/no-entry/package.json", JSON.stringify({ name: "no-entry" }));
+    expect(moduleSpecifier(member, "no-entry")).toBe("no-entry");
+  });
+
   it("keeps the bare package name for a local install and returns undefined when a bin is absent", () => {
     const dir = tempDir();
     const member = join(dir, "packages", "a");
