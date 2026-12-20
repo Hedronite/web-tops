@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadTypeScript } from "../../complexity/index.ts";
 import type { Ts } from "../../complexity/index.ts";
@@ -18,6 +18,7 @@ import { excludesOf, inScope } from "../coverage/scope.ts";
 import { trackedFiles } from "../coverage/tracked.ts";
 import { failFinding, parseJson, readOutput, relativeTo, runTool } from "../hygiene/tooling.ts";
 import { strykerConfig } from "./config.ts";
+import { tsconfigPlan, type ResolvedTsconfig } from "./tsconfig.ts";
 import { splitOf } from "./costs.ts";
 import { usableWorkers } from "./cpus.ts";
 import { noRelatedTests, strykerTrouble, VACUOUS } from "./failed.ts";
@@ -130,9 +131,29 @@ async function entriesOf(ctx: LayerContext, ts: Ts): Promise<Entries> {
       );
 }
 
+/** What the layer cannot start without: the gate's Vitest wrapper, TypeScript, and its tsconfig plan. */
+interface Ready {
+  readonly wrapper: string;
+  readonly ts: Ts;
+  readonly tsconfig: ResolvedTsconfig | undefined;
+}
+
+type Inputs = Ready | { readonly stop: LayerResult };
+
+function tsconfigFields(tsconfig: ResolvedTsconfig | undefined): {
+  readonly tsconfig?: string;
+  readonly ignorePatterns?: readonly string[];
+} {
+  if (tsconfig === undefined) return {};
+  return tsconfig.ignorePatterns === undefined
+    ? { tsconfig: tsconfig.tsconfig }
+    : { tsconfig: tsconfig.tsconfig, ignorePatterns: tsconfig.ignorePatterns };
+}
+
 /** Writes the run's Stryker config under `.web-tops/out/mutation/` and returns its path and the report's. */
 function writeConfig(
   ctx: LayerContext,
+  inputs: Ready,
   wrapper: string,
   entries: readonly string[],
   related?: false,
@@ -141,14 +162,13 @@ function writeConfig(
   mkdirSync(directory, { recursive: true });
   const config = join(directory, "stryker.config.json");
   const report = join(directory, "mutation.json");
-  const tsconfig = existsSync(join(ctx.cwd, "tsconfig.json")) ? { tsconfig: "tsconfig.json" } : {};
   const plan = {
     mutate: entries,
     vitestConfig: relativeTo(ctx.cwd, wrapper),
     report: relativeTo(ctx.cwd, report),
     tempDir: relativeTo(ctx.cwd, join(directory, ".stryker-tmp")),
     concurrency: usableWorkers(),
-    ...tsconfig,
+    ...tsconfigFields(inputs.tsconfig),
     ...(related === undefined ? {} : { related }),
   };
   writeFileSync(config, JSON.stringify(strykerConfig(plan), null, 2));
@@ -430,8 +450,7 @@ export async function timedStryker(
  */
 async function runStryker(
   ctx: LayerContext,
-  ts: Ts,
-  wrapper: string,
+  inputs: Ready,
   entries: readonly string[],
   meta?: ShardMeta,
 ): Promise<LayerResult> {
@@ -439,11 +458,17 @@ async function runStryker(
     time: StrykerTime,
     retry?: { readonly dryRunRetry: "sentinel" },
   ): ShardMeta | undefined => meta && { ...meta, time, ...retry };
-  const written = writeConfig(ctx, wrapper, entries);
+  const written = writeConfig(ctx, inputs, inputs.wrapper, entries);
   const first = await timedStryker(ctx, written.config);
   const untested = noRelatedTests(first.result);
   if (untested === undefined) {
-    const judged = strykerOutcome(ctx, ts, first.result, written.report, outcomeMeta(first.time));
+    const judged = strykerOutcome(
+      ctx,
+      inputs.ts,
+      first.result,
+      written.report,
+      outcomeMeta(first.time),
+    );
     return { ...judged, times: first.time };
   }
   if (untested.mutants > 0) {
@@ -451,7 +476,7 @@ async function runStryker(
     // config that imports no project source, so Stryker reports those mutants as NoCoverage.
     const { writeSentinel } = await import("./sentinel.ts");
     const sentinel = writeSentinel(ctx.cwd, ctx.outDir);
-    const second = writeConfig(ctx, sentinel, entries, false);
+    const second = writeConfig(ctx, inputs, sentinel, entries, false);
     const ran = await timedStryker(ctx, second.config, budgetLeft(first.time));
     const time = {
       stryker_ms: first.time.stryker_ms + ran.time.stryker_ms,
@@ -459,7 +484,7 @@ async function runStryker(
     };
     const judged = strykerOutcome(
       ctx,
-      ts,
+      inputs.ts,
       ran.result,
       second.report,
       outcomeMeta(time, { dryRunRetry: "sentinel" }),
@@ -473,7 +498,7 @@ async function runStryker(
       times: time,
     };
   }
-  return retriedWithoutRelated(ctx, ts, { wrapper, entries, meta }, first.time);
+  return retriedWithoutRelated(ctx, inputs, { entries, meta }, first.time);
 }
 
 /**
@@ -484,15 +509,14 @@ async function runStryker(
  */
 async function retriedWithoutRelated(
   ctx: LayerContext,
-  ts: Ts,
+  inputs: Ready,
   run: {
-    readonly wrapper: string;
     readonly entries: readonly string[];
     readonly meta: ShardMeta | undefined;
   },
   firstTime: StrykerTime,
 ): Promise<LayerResult> {
-  const written = writeConfig(ctx, run.wrapper, run.entries, false);
+  const written = writeConfig(ctx, inputs, inputs.wrapper, run.entries, false);
   const second = await timedStryker(ctx, written.config, budgetLeft(firstTime));
   const time = {
     stryker_ms: firstTime.stryker_ms + second.time.stryker_ms,
@@ -500,7 +524,7 @@ async function retriedWithoutRelated(
   };
   const judged = strykerOutcome(
     ctx,
-    ts,
+    inputs.ts,
     second.result,
     written.report,
     run.meta && { ...run.meta, time, dryRunRetry: RETRY },
@@ -546,9 +570,10 @@ function retryFinding(
   };
 }
 
-type Inputs = { readonly wrapper: string; readonly ts: Ts } | { readonly stop: LayerResult };
-
-/** What the layer cannot start without: the gate's Vitest wrapper, from the tests layer, and the project's TypeScript. */
+/**
+ * What the layer cannot start without: the gate's Vitest wrapper from the tests layer, the project's TypeScript, and
+ * its tsconfig plan.
+ */
 function inputsOf(ctx: LayerContext): Inputs {
   const wrapper = ctx.artifacts.get("vitest-config");
   if (wrapper === undefined) {
@@ -557,9 +582,12 @@ function inputsOf(ctx: LayerContext): Inputs {
     );
   }
   const typescript = typescriptOf(ctx.cwd);
-  return "finding" in typescript
-    ? { stop: failed(typescript.finding) }
-    : { wrapper, ts: typescript.ts };
+  if ("finding" in typescript) return { stop: failed(typescript.finding) };
+  return {
+    wrapper,
+    ts: typescript.ts,
+    tsconfig: tsconfigPlan(ctx.cwd, ctx.outDir, typescript.ts),
+  };
 }
 
 /** Partitions `entries` for `--shard` and builds the shared metadata recorded in `partial.json`. */
@@ -666,7 +694,7 @@ async function runLocal(ctx: LayerContext): Promise<LayerResult> {
   const planned = shardPlan(ctx, found);
   return planned.entries.length === 0
     ? vacuousResult(ctx, planned.meta, found.vacuousReason)
-    : runStryker(ctx, inputs.ts, inputs.wrapper, planned.entries, planned.meta);
+    : runStryker(ctx, inputs, planned.entries, planned.meta);
 }
 
 async function run(ctx: LayerContext): Promise<LayerResult> {
