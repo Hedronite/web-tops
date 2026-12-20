@@ -221,8 +221,9 @@ function checkShard(
   );
 }
 
-function checkChanged(raw: Record<string, unknown>, file: string): Check<false> {
-  return raw["changed"] === false ? ok(false) : fail(`${file}: changed must be false`);
+function checkChanged(raw: Record<string, unknown>, file: string): Check<boolean> {
+  const value = raw["changed"];
+  return typeof value === "boolean" ? ok(value) : fail(`${file}: changed must be a boolean`);
 }
 
 function checkBase(raw: Record<string, unknown>, file: string): Check<string> {
@@ -244,7 +245,7 @@ function checkHeader(
   raw: Record<string, unknown>,
   file: string,
 ): Check<{
-  readonly changed: false;
+  readonly changed: boolean;
   readonly base: string;
   readonly max_tier: Tier;
   readonly only: string | null;
@@ -440,6 +441,12 @@ function metadataProblems(
       (partial) => partial.memberSetHash,
       expectedHash,
       "memberSetHash differs from the joining workspace",
+    ),
+    ...differing(
+      loaded,
+      (partial) => partial.changed,
+      expectations.options.changed === true,
+      "changed differs from the joining options",
     ),
   ];
 }

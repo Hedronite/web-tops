@@ -126,6 +126,49 @@ export function synthReport(
   };
 }
 
+/** Writes a truthful skipped report for a member left untouched by `--changed`. */
+export function synthSkippedReport(
+  member: WorkspaceMember,
+  base: string,
+  options: GateOptions,
+): RanReport {
+  const reason = `no files changed since ${base}`;
+  const layers = LAYER_IDS.map((id): LayerReport => ({
+    id,
+    gate: gateOf(id),
+    tier: 1,
+    required: requiredOf(member, id),
+    verdict: "skip",
+    reason,
+    findings: [],
+    metrics: {},
+    artifacts: [],
+    duration_ms: 0,
+  }));
+  return {
+    report_version: REPORT_VERSION,
+    protocol: member.config.protocol,
+    package: member.config.package,
+    class: member.config.class,
+    enforce: member.config.enforce,
+    enforced: member.config.enforce !== "advisory",
+    base,
+    max_tier: options.maxTier,
+    only: options.only ?? null,
+    keep_going: options.keepGoing,
+    subject: { package: member.package, root: member.root },
+    run: { sha: null, bun: null, node: null, tools: {}, seed: null },
+    passed: true,
+    crap_scope: "diff",
+    exit_code: 0,
+    counts: { in_range: 0, ran: 0, failed: 0, not_evaluated: 0, required_not_evaluated: 0 },
+    problems: [],
+    layers,
+    skipped: true,
+    skip_reason: reason,
+  };
+}
+
 function exitText(result: ExecResult): string {
   const code = result.code === null ? "no exit code" : String(result.code);
   return `exit ${code}`;

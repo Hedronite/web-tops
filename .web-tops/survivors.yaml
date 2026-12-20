@@ -245,8 +245,8 @@ survivors:
     original: "depth += weight(char, open, close)"
     replacement: "depth -= weight(char, open, close)"
     occurrence: 1
-    reason: depth starts at 0, every step adds one of -1, 0 or 1, and the only
-      read is depth === 0 to return the closing index. Negating each step gives
+    reason: depth starts at 0, every step adds one of -1, 0 or 1, and the only read
+      is depth === 0 to return the closing index. Negating each step gives
       -depth at every index, so -depth is 0 at exactly the indices where depth
       is 0; the returned index, and the -1 for an unclosed bracket, are the same
       for every input.
@@ -257,8 +257,8 @@ survivors:
     original: "lengthOf(found) < lengthOf(best)"
     replacement: "lengthOf(found) <= lengthOf(best)"
     occurrence: 1
-    reason: A tie needs two different records of equal length that both contain
-      one offset. Containing spans from analyzeFile are strictly nested, so they
+    reason: A tie needs two different records of equal length that both contain one
+      offset. Containing spans from analyzeFile are strictly nested, so they
       have different starts and different ends and different lengths; identical
       spans are the same record. The equality arm is unreachable, and the two
       comparisons take the same branch for every record set the function is
@@ -283,9 +283,9 @@ survivors:
     occurrence: 1
     reason: isNode narrows the unknown a Reflect.get returns to a syntax node
       without a cast. Every parent the walk gives it is either undefined (caught
-      by value !== null? no, by typeof value === "object") — a syntax node always
-      carries a numeric kind, and a plain object that is not a node never reaches
-      this guard, so the kind test can never turn a node away.
+      by value !== null? no, by typeof value === "object") — a syntax node
+      always carries a numeric kind, and a plain object that is not a node never
+      reaches this guard, so the kind test can never turn a node away.
     owner: web-platform
   - file: src/layers/coverage/glob.ts
     function: src/layers/coverage/glob.ts::splitTop
@@ -294,9 +294,10 @@ survivors:
     replacement: 'depth -= weight(char, "{", "}") + weight(char, "(", ")")'
     occurrence: 1
     reason: depth starts at 0, every step adds one of -2, -1, 0, 1 or 2, and the
-      only read is depth === 0 to split a comma. Negating every step gives -depth
-      at every index, so -depth is 0 at exactly the indices where depth is 0; the
-      same commas split and the same parts come out, for every text splitTop reads.
+      only read is depth === 0 to split a comma. Negating every step gives
+      -depth at every index, so -depth is 0 at exactly the indices where depth
+      is 0; the same commas split and the same parts come out, for every text
+      splitTop reads.
     owner: web-platform
   - file: src/baseline/ratchet.ts
     function: src/baseline/ratchet.ts::refusal
@@ -304,7 +305,29 @@ survivors:
     original: "breach.file === undefined"
     replacement: "false"
     occurrence: 1
-    reason: A finding with no file must omit the key under exactOptionalPropertyTypes;
-      keeping it as file undefined reaches completeFindings, whose placeOf maps
-      raw.file ?? null to the same null, so no caller can observe the mutant.
+    reason: A finding with no file must omit the key under
+      exactOptionalPropertyTypes; keeping it as file undefined reaches
+      completeFindings, whose placeOf maps raw.file ?? null to the same null, so
+      no caller can observe the mutant.
+    owner: web-platform
+  - file: src/workspace/changed.ts
+    function: src/workspace/changed.ts::isRecord
+    mutator: ConditionalExpression
+    original: "typeof value === \"object\""
+    replacement: "true"
+    occurrence: 1
+    reason: parseManifestText reads raw.name and requires a non-empty string, so a
+      primitive that passes the mutated typeof test cannot yield a manifest; it
+      falls back to gating all members exactly as isRecord rejecting it does.
+    owner: web-platform
+  - file: src/workspace/changed.ts
+    function: src/workspace/changed.ts::parseObject
+    mutator: BlockStatement
+    original: "{\n    return undefined;\n  }"
+    replacement: "{}"
+    occurrence: 1
+    reason: "When JSON.parse throws, raw is still undefined; returning undefined
+      from the catch and falling through to isRecord(raw) ? raw : undefined both
+      return undefined, so malformed JSON always takes the full-workspace
+      fallback."
     owner: web-platform

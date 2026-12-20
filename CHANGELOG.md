@@ -10,6 +10,21 @@ the config and report schemas accept `0.6.x` protocol ids, and a config naming `
 naming `Web-TOPS 0.6.0` and pointing at the `CHANGELOG.md "Protocol 0.6.0"` section.
 
 ### Changed
+- **Workspace-root `--changed` diff mode.** `webtops gate --changed [--base <ref>]` on a
+  `workspace-root` resolves its base via `--base` -> root `gates.mutation.base` -> `origin/main`,
+  fails closed with exit 2 on shallow clones, missing bases, no merge base or git inspection
+  failure, and diffs the working tree against the merge base plus untracked files (ignoring the
+  workspace's own report and `.web-tops/out` artifacts). Any changed path outside one member root
+  or any unreadable, duplicate or malformed member manifest falls back to gating every member.
+  Otherwise gated members are the directly changed ones plus deterministic reverse transitive
+  workspace dependencies over `dependencies`, `devDependencies`, `peerDependencies` and
+  `optionalDependencies` (including `workspace:`, `file:` and `link:` paths). Unchanged members
+  get valid skipped reports (`skipped: true`, `skip_reason: "no files changed since <base>"`,
+  `passed: true`, `exit_code: 0`, zero counts, every layer `skip`) and roll up without masking
+  failures; root install failure still fails every member as not skipped. `--changed` composes
+  with `--shard i/n` (partials carry `changed: true`, assigned unchanged members skip) and
+  `--join <dir>` (the join validates the `changed` flag and matches the unsharded aggregate); a
+  workspace-root `--join` now also accepts `--only <layer>` so joined options can be replayed.
 - **Workspace-root sharding and join.** `webtops gate --shard i/n` on a `workspace-root` now
   partitions discovered members deterministically by round-robin over sorted roots (1 to 6 shards),
   runs the single root install and gates only the assigned members, writing the version 1 partial
