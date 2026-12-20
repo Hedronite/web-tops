@@ -102,16 +102,19 @@ function localPackageDir(cwd: string, name: string, dir: string): boolean {
   }
 }
 
+function packageSpecifier(cwd: string, name: string, dir: string): string {
+  const entry = resolvePackageEntry(cwd, name);
+  if (entry === undefined) return name;
+  return localPackageDir(cwd, name, dir) ? name : entry;
+}
+
 /**
  * A package specifier a generated config or driver can load: the bare name when the project has a local
  * install, else the resolver's absolute entry path so a member reaches a root-hoisted tool without a local link.
  */
 export function moduleSpecifier(cwd: string, name: string): string {
   const pkg = resolvePackage(cwd, name);
-  if (pkg === undefined) return name;
-  const entry = resolvePackageEntry(cwd, name);
-  if (entry === undefined) return name;
-  return localPackageDir(cwd, name, pkg.dir) ? name : entry;
+  return pkg === undefined ? name : packageSpecifier(cwd, name, pkg.dir);
 }
 
 /** The same resolution for a map of driver tool keys to package names. */
