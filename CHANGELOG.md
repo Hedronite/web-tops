@@ -4,6 +4,11 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+### Protocol 0.6.0
+Protocol `0.6.0` is the frozen minor after `0.5.0`: every schema `$id` moves to `/schemas/web-tops/0.6/`,
+the config and report schemas accept `0.6.x` protocol ids, and a config naming `0.5.x` exits 2 with a message
+naming `Web-TOPS 0.6.0` and pointing at the `CHANGELOG.md "Protocol 0.6.0"` section.
+
 ## [0.6.0] - 2026-12-18
 Web-TOPS 0.6.0 implements protocol 0.5.0.
 

@@ -19,7 +19,7 @@ function scratch(): string {
   return dir;
 }
 
-const ROOT_CONFIG = `protocol: "0.5.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
+const ROOT_CONFIG = `protocol: "0.6.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
 
 function rootConfig() {
   const parsed = parseConfig(ROOT_CONFIG);
@@ -28,7 +28,7 @@ function rootConfig() {
 }
 
 function memberYaml(name: string, extra = ""): string {
-  return `protocol: "0.5.0"\nversion: "1.0.0"\npackage: ${name}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n${extra}`;
+  return `protocol: "0.6.0"\nversion: "1.0.0"\npackage: ${name}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n${extra}`;
 }
 
 function candidateOf(
@@ -68,12 +68,12 @@ describe("G2a-3a member config loading", () => {
     expect(bad.join("\n")).toContain("/package");
     writeFileSync(
       join(memberDir, "web-tops.yaml"),
-      memberYaml("pkg-a").replace('"0.5.0"', '"0.5.7"'),
+      memberYaml("pkg-a").replace('"0.6.0"', '"0.6.7"'),
     );
     const wrong: string[] = [];
     expect(memberStateFor(candidate, dir, rootConfig(), wrong)).toBeUndefined();
     expect(wrong.join("\n")).toContain(
-      'protocol "0.5.7" does not match workspace root protocol "0.5.0"',
+      'protocol "0.6.7" does not match workspace root protocol "0.6.0"',
     );
   });
 

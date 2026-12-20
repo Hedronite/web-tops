@@ -16,7 +16,7 @@ function protocolOf(doc: unknown): unknown {
 }
 
 const isLegacyProtocol = (id: unknown): id is string =>
-  typeof id === "string" && /^0\.4\.[0-9]+$/u.test(id);
+  typeof id === "string" && /^0\.5\.[0-9]+$/u.test(id);
 function protocolMessage(doc: unknown): (error: ErrorObject) => string | undefined {
   const id = protocolOf(doc);
   return (error) => {

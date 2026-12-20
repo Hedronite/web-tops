@@ -127,20 +127,20 @@ describe("G0c: check reads the protocol id by range", () => {
     [
       "protocol-below",
       [
-        'protocol "0.4.0" is no longer supported',
-        "Web-TOPS 0.5.0",
-        'CHANGELOG.md "Protocol 0.5.0"',
+        'protocol "0.5.0" is no longer supported',
+        "Web-TOPS 0.6.0",
+        'CHANGELOG.md "Protocol 0.6.0"',
       ],
     ],
-    ["protocol-above", ['protocol "0.6.0" is outside the range', "(0.5.0, 0.5.x)"]],
-    ["protocol-malformed", ['protocol "0.5" is outside the range', "(0.5.0, 0.5.x)"]],
+    ["protocol-above", ['protocol "0.7.0" is outside the range', "(0.6.0, 0.6.x)"]],
+    ["protocol-malformed", ['protocol "0.6" is outside the range', "(0.6.0, 0.6.x)"]],
   ])("%s says which id, and the range or the migration", async (name, expected) => {
     const { io: streams, out, err } = io();
     expect(await runCheckCli([`invalid/${name}.yaml`], streams)).toBe(2);
     expect(out()).toBe("");
     for (const text of expected) expect(err()).toContain(text);
   });
-  it("accepts a later patch of the minor: 0.5.7 exits 0", async () => {
+  it("accepts a later patch of the minor: 0.6.7 exits 0", async () => {
     const { io: streams, out } = io();
     expect(await runCheckCli(["valid/protocol-patch.yaml"], streams)).toBe(0);
     expect(out()).toContain("valid/protocol-patch.yaml: ok");

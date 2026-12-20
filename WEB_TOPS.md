@@ -1,6 +1,6 @@
 # Web-TOPS: Web Testing and Optimization Protocol Suite
 
-**Spec status:** 0.5.0 (frozen) · **Date:** 2026-12-18 · **Owner:** Hedronite
+**Spec status:** 0.6.0 (frozen) · **Date:** 2026-12-19 · **Owner:** Hedronite
 **Supersedes:** the TS-TOPS 0.1.0 sketch (renamed: the protocol covers the web stack, not only TypeScript)
 **Modeled on:** [Rust-TOPS](https://github.com/Hedronite/rust-tops) and [Go-TOPS](https://github.com/Hedronite/go-tops) 0.3.0
 
@@ -74,7 +74,7 @@ Schema (`schema/web-tops.schema.json` plus a gate-report schema), and per-class 
 
 | Item | Value |
 |---|---|
-| Protocol version | **0.5.0** (frozen) |
+| Protocol version | **0.6.0** (frozen) |
 | Package version | 0.6.0 (`@hedronite/web-tops`; compiled `dist/config`; published to npm via OIDC trusted publishing) |
 | TypeScript | **6.0.x** pinned (6.0.3 current); the gate runs the pin, and `erasableSyntaxOnly` needs 5.8 or later. See below |
 | Runtime | Bun ≥ 1.4 installs and runs `webtops`; Node `^22.23.4 \|\| ^24.15.0 \|\| >=26` runs the tools, in every class (where the pinned tools' engine ranges meet). The range is recorded in `web-tops.lock` (§10) and in `engines` of the kit's `package.json`, beside Bun |
@@ -1517,12 +1517,12 @@ Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any rele
 ```json
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://hedronite.com/schemas/web-tops/0.4/web-tops.schema.json",
+  "$id": "https://hedronite.com/schemas/web-tops/0.6/web-tops.schema.json",
   "type": "object",
   "required": ["protocol", "version", "package", "class"],
   "additionalProperties": false,
   "properties": {
-    "protocol": { "type": "string", "pattern": "^0\\.3\\.[0-9]+$" },
+    "protocol": { "type": "string", "pattern": "^0\\.6\\.[0-9]+$" },
     "version":  { "type": "string", "minLength": 1 },
     "package":  { "type": "string", "minLength": 1 },
     "class":    { "enum": ["ts-library", "ui-components", "astro-site", "web-app",

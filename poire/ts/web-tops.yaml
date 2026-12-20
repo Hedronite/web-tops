@@ -1,6 +1,6 @@
 # The TS-POIRE exemplars: class ts-library, enforce hard, same floors as the kit.
 # CRAP, mutation and laws are on. A layer the class does not map is off with the class as the reason.
-protocol: 0.5.0
+protocol: 0.6.0
 version: 0.2.0
 package: poire-ts
 class: ts-library

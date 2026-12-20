@@ -48,8 +48,8 @@ beforeEach(() => {
   vi.mocked(runWorkspaceGate).mockReset();
 });
 
-const ROOT_YAML = `protocol: "0.5.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
-const MEMBER_YAML = `protocol: "0.5.0"\nversion: "1.0.0"\npackage: pkg-a\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
+const ROOT_YAML = `protocol: "0.6.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
+const MEMBER_YAML = `protocol: "0.6.0"\nversion: "1.0.0"\npackage: pkg-a\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
 
 function project(): string {
   const dir = mkdtempSync(join(tmpdir(), "wt-wiring-"));
@@ -60,7 +60,7 @@ function project(): string {
 
 function webConfig(packageName: string, className: "workspace-root" | "ts-library"): WebTopsConfig {
   return {
-    protocol: "0.5.0",
+    protocol: "0.6.0",
     version: "1.0.0",
     package: packageName,
     class: className,
@@ -87,7 +87,7 @@ function discoveryFor(dir: string) {
     real: dir,
     config: webConfig("root-pkg", "workspace-root"),
     package: "root-pkg",
-    protocol: "0.5.0",
+    protocol: "0.6.0",
   };
   return { ok: true as const, root: rootConfig, members: [member] };
 }

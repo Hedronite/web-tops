@@ -29,10 +29,10 @@ const OPTIONS: GateOptions = {
 };
 
 function rootOf(dir: string, extra = "", enforce = "hard"): WorkspaceRoot {
-  const text = `protocol: "0.5.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: ${enforce}\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n${extra}`;
+  const text = `protocol: "0.6.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: ${enforce}\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n${extra}`;
   const parsed = parseConfig(text);
   if (!parsed.ok) throw new Error("fixture root config");
-  return { dir, real: dir, config: parsed.value, package: "root-pkg", protocol: "0.5.0" };
+  return { dir, real: dir, config: parsed.value, package: "root-pkg", protocol: "0.6.0" };
 }
 
 const RUN = { root: ".", sha: "abc123", bun: "1.4.4", node: "24.15.0", tools: { vitest: "5.1.0" } };
@@ -60,7 +60,7 @@ function memberOf(
   packageName: string,
   reportPath: string,
 ): WorkspaceMember {
-  const text = `protocol: "0.5.0"\nversion: "1.0.0"\npackage: ${packageName}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: ${reportPath}\n`;
+  const text = `protocol: "0.6.0"\nversion: "1.0.0"\npackage: ${packageName}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: ${reportPath}\n`;
   const parsed = parseConfig(text);
   if (!parsed.ok) throw new Error("fixture member config");
   const gateConfig = toGateConfig(parsed.value, { dependsOnAstro: false });
