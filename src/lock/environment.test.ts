@@ -34,6 +34,11 @@ describe("chromiumState", () => {
   function playwrightProject(revision: string | null): string {
     const dir = tempDir();
     put(dir, "node_modules/@playwright/test/package.json", JSON.stringify({ version: "1.65.1" }));
+    put(
+      dir,
+      "node_modules/playwright-core/package.json",
+      JSON.stringify({ name: "playwright-core", version: "1.65.1" }),
+    );
     if (revision !== null) {
       put(
         dir,

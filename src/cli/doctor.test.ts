@@ -144,6 +144,11 @@ describe("webtops doctor", () => {
     put(dir, "web-tops.lock", `node: "${NODE_RANGE}"\ntypescript: 6.0.3\n`);
     put(dir, "node_modules/typescript/package.json", JSON.stringify({ version: "6.0.3" }));
     put(dir, "node_modules/@playwright/test/package.json", JSON.stringify({ version: "1.65.1" }));
+    put(
+      dir,
+      "node_modules/playwright-core/package.json",
+      JSON.stringify({ name: "playwright-core", version: "1.65.1" }),
+    );
     if (revision !== null) {
       put(
         dir,

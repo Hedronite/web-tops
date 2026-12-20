@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { installedVersion } from "../lock/installed.ts";
 import type { Exec, ExecResult, RunDescription } from "./types.ts";
 
 /** What the run block of the report is made of (WEB_TOPS.md section 6.6): the SHA, the runtimes, the tool versions. */
@@ -57,30 +56,10 @@ async function answer(
   return text === "" ? undefined : text;
 }
 
-function readManifest(path: string): unknown {
-  try {
-    const manifest: unknown = JSON.parse(readFileSync(path, "utf8"));
-    return manifest;
-  } catch {
-    return undefined;
-  }
-}
-
-function versionField(manifest: unknown): unknown {
-  return typeof manifest === "object" && manifest !== null
-    ? Reflect.get(manifest, "version")
-    : undefined;
-}
-
-function versionOf(cwd: string, name: string): string | undefined {
-  const version = versionField(readManifest(join(cwd, NODE_MODULES, name, "package.json")));
-  return typeof version === "string" && version !== "" ? version : undefined;
-}
-
 function toolVersions(cwd: string, used: readonly string[]): Record<string, string> {
   return Object.fromEntries(
     used.flatMap((name): [string, string][] => {
-      const version = versionOf(cwd, name);
+      const version = installedVersion(cwd, name);
       return version === undefined ? [] : [[name, version]];
     }),
   );

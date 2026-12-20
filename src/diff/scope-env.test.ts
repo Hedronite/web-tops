@@ -103,6 +103,10 @@ function branchWithProbe(home: string): string {
     "playwright-fixture/node_modules/@playwright/test/package.json": JSON.stringify({
       version: "1.65.1",
     }),
+    "playwright-fixture/node_modules/playwright-core/package.json": JSON.stringify({
+      name: "playwright-core",
+      version: "1.65.1",
+    }),
     "playwright-fixture/node_modules/playwright-core/browsers.json": JSON.stringify({
       browsers: [{ name: "chromium", revision: "1234" }],
     }),
