@@ -9,6 +9,22 @@ Protocol `0.6.0` is the frozen minor after `0.5.0`: every schema `$id` moves to 
 the config and report schemas accept `0.6.x` protocol ids, and a config naming `0.5.x` exits 2 with a message
 naming `Web-TOPS 0.6.0` and pointing at the `CHANGELOG.md "Protocol 0.6.0"` section.
 
+### Changed
+- **Report `2.7.0`.** `schema/gate-report.schema.json` and `src/config/report.ts` add optional `skipped` and
+  `skip_reason` to workspace `members[]` entries and to a skipped unchanged member's own report. A skipped
+  member has `passed: true`, `exit_code: 0`, zero counts and every layer `skip`; `validateReport` refuses
+  `skip_reason` without `skipped: true`, a skipped member claiming any other state, and a skipped
+  workspace-root aggregate. Report fixtures and docs move to `2.7.0`; a skipped member summary is propagated
+  by `rollupWorkspace` and never masks a failing or required `not-evaluated` sibling.
+
+### Fixed
+- **Workspace-root W-40 conductor evidence.** The conductor writes its single root frozen-install result to
+  `.web-tops/out/workspace/install.json` and hands it to member laws as `workspaceInstall`; member hygiene
+  keeps its `step:install` skip finding, while W-40 judges the workspace root `bun.lock` (must exist and be
+  tracked) and the root install exit code. A missing/untracked root lock refuses `lockfile-missing` and a
+  nonzero root install refuses `install-failed`; member laws are re-enabled in the hoisted multi-package CLI
+  E2E with red plants for both.
+
 ## [0.6.0] - 2026-12-18
 Web-TOPS 0.6.0 implements protocol 0.5.0.
 

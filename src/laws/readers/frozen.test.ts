@@ -117,4 +117,88 @@ describe("frozenReader", () => {
     const readings = await frozenReader(inputFor([LAW], { tracked: ["bun.lock"] }));
     expect(readings[0]?.verdict).toBe("not-evaluated");
   });
+
+  it("refuses a member without a committed bun.lock even when its install passed", async () => {
+    const dir = project({ "out/install.json": '{"code":0}' });
+    const readings = await frozenReader(
+      inputFor([LAW], {
+        tracked: [],
+        artifacts: { "install-json": join(dir, "out/install.json") },
+      }),
+    );
+    expect(readings[0]).toMatchObject({
+      verdict: "refuse",
+      findings: [{ rule: "lockfile-missing" }],
+    });
+  });
+
+  it("reads the conductor's root lockfile and root install result when workspaceInstall is supplied", async () => {
+    const dir = project({ "out/root-install.json": '{"code":0}' });
+    const base = inputFor([LAW], { tracked: [] });
+    const readings = await frozenReader({
+      ...base,
+      ctx: {
+        ...base.ctx,
+        workspaceInstall: {
+          installPath: join(dir, "out", "root-install.json"),
+          lockfileTracked: true,
+        },
+      },
+    });
+    expect(readings).toEqual([{ law: "W-40", verdict: "pass", findings: [] }]);
+  });
+
+  it("refuses a root lockfile that is not tracked, even when the member tracks bun.lock", async () => {
+    const dir = project({ "out/root-install.json": '{"code":0}' });
+    const base = inputFor([LAW], { tracked: ["bun.lock"] });
+    const readings = await frozenReader({
+      ...base,
+      ctx: {
+        ...base.ctx,
+        workspaceInstall: {
+          installPath: join(dir, "out", "root-install.json"),
+          lockfileTracked: false,
+        },
+      },
+    });
+    expect(readings[0]).toMatchObject({
+      verdict: "refuse",
+      findings: [{ rule: "lockfile-missing", message: "bun.lock is not committed" }],
+    });
+  });
+
+  it("refuses a nonzero root install and ignores member artifacts when workspaceInstall is supplied", async () => {
+    const dir = project({
+      "out/root-install.json": '{"code":1}',
+      "out/member-install.json": '{"code":0}',
+    });
+    const base = inputFor([LAW], {
+      tracked: ["bun.lock"],
+      artifacts: { "install-json": join(dir, "out", "member-install.json") },
+    });
+    const readings = await frozenReader({
+      ...base,
+      ctx: {
+        ...base.ctx,
+        workspaceInstall: {
+          installPath: join(dir, "out", "root-install.json"),
+          lockfileTracked: true,
+        },
+      },
+    });
+    expect(readings[0]?.findings[0]?.message).toBe("bun install --frozen-lockfile exited 1");
+  });
+
+  it("is not evaluated when the conductor install artifact cannot be read", async () => {
+    const dir = project({});
+    const base = inputFor([LAW], { tracked: ["bun.lock"] });
+    const readings = await frozenReader({
+      ...base,
+      ctx: {
+        ...base.ctx,
+        workspaceInstall: { installPath: join(dir, "absent.json"), lockfileTracked: true },
+      },
+    });
+    expect(readings[0]?.verdict).toBe("not-evaluated");
+  });
 });

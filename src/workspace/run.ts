@@ -1,10 +1,11 @@
-import { resolve } from "node:path";
-import type { GateConfig, RunDescription } from "../gate/types.ts";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type { GateConfig, RunDescription, WorkspaceInstall } from "../gate/types.ts";
 import type { ExecResult } from "../gate/types.ts";
 import type { RanReport } from "../gate/runner.ts";
 import { describeRun } from "../gate/run-info.ts";
 import { writeReport } from "../report/write.ts";
-import { installReason, synthReport } from "./install.ts";
+import { installReason, synthReport, writeWorkspaceInstall } from "./install.ts";
 import { runMembers, type WorkspaceRunInput } from "./member-run.ts";
 import { rollupWorkspace } from "./rollup-summary.ts";
 import type { WorkspaceRoot } from "./types.ts";
@@ -62,13 +63,27 @@ async function installFailed(
   return finish(input, reports, await rootDescribe(input));
 }
 
+async function rootLockfileTracked(input: WorkspaceRunRequest): Promise<boolean> {
+  if (!existsSync(join(input.root.dir, "bun.lock"))) return false;
+  const listed = await input.exec("git", ["ls-files", "--error-unmatch", "--", "bun.lock"], {
+    cwd: input.root.dir,
+    env: input.env,
+  });
+  return listed.code === 0;
+}
+
 /** Runs one root install, then each member's gate in-process and rolls the reports into one aggregate. */
 export async function runWorkspaceGate(input: WorkspaceRunRequest): Promise<WorkspaceRunResult> {
   const installed = await input.exec("bun", ["install", "--frozen-lockfile"], {
     cwd: input.root.dir,
     env: input.env,
   });
+  const installPath = writeWorkspaceInstall(input.root.dir, installed.code);
   if (installed.code !== 0) return installFailed(input, installed);
-  const reports = await runMembers(input);
+  const workspaceInstall: WorkspaceInstall = {
+    installPath,
+    lockfileTracked: await rootLockfileTracked(input),
+  };
+  const reports = await runMembers({ ...input, workspaceInstall });
   return finish(input, reports, await rootDescribe(input));
 }

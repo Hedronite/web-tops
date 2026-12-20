@@ -74,6 +74,14 @@ export interface DiffNeeds {
 /** The diff of this run against the merge base (WEB_TOPS.md section 6.4), computed the first time a layer asks. */
 export type DiffProvider = (needs: DiffNeeds) => Promise<ScopeResult>;
 
+/** The workspace root conductor's single frozen install, handed to member layers. */
+export interface WorkspaceInstall {
+  /** Root `.web-tops/out/workspace/install.json` holding the root `bun install --frozen-lockfile` result. */
+  readonly installPath: string;
+  /** Whether the workspace root `bun.lock` exists and is tracked by git. */
+  readonly lockfileTracked: boolean;
+}
+
 export interface LayerContext {
   readonly cwd: string;
   readonly config: GateConfig;
@@ -102,6 +110,8 @@ export interface LayerContext {
   readonly testsJoinDir?: string;
   /** Per-run in-memory cache shared across layers in a single `runGate` call. */
   readonly runCache?: Map<string, unknown>;
+  /** The workspace root conductor's frozen install, when this member runs under a workspace-root. */
+  readonly workspaceInstall?: WorkspaceInstall;
   /** Opt-in SPA fallback to root `index.html` on extensionless static-server misses (enabled by `build-output` for `web-app`). */
   readonly spaFallback?: boolean;
   /** Registers deterministic teardown hooks drained when `runGate` completes. */

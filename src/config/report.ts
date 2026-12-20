@@ -28,7 +28,7 @@ export const VERDICTS = [
 ] as const;
 
 /** The report format's own version (WEB_TOPS.md section 6.6): it changes only when the report's shape does. */
-export const REPORT_VERSION = "2.6.0";
+export const REPORT_VERSION = "2.7.0";
 
 export type BuiltInLayerId = (typeof LAYER_IDS)[number];
 
@@ -307,6 +307,9 @@ export interface MemberSummary {
   readonly counts: GateReport["counts"];
   readonly layers: readonly MemberLayer[];
   readonly report_path: string;
+  /** True when `--changed` skipped this member as unchanged. */
+  readonly skipped?: boolean;
+  readonly skip_reason?: string;
 }
 
 export interface GateReport {
@@ -345,6 +348,9 @@ export interface GateReport {
   readonly crap_scope?: "all" | "diff";
   readonly exit_code?: 0 | 1 | 2 | 3 | 4;
   readonly problems?: readonly { readonly path: string; readonly message: string }[];
+  /** True only on a skipped unchanged member's own report; a workspace-root aggregate never carries it. */
+  readonly skipped?: boolean;
+  readonly skip_reason?: string;
   /** The pair trace W-42 read, when the render rig left one: the HTML report counts the same pairs. */
   readonly contrast?: ContrastBlock;
 }
@@ -610,6 +616,105 @@ function aggregateLayerListProblems(
   return report.layers.flatMap((layer, index) => aggregateLayerProblems(layer, index, members));
 }
 
+type SkippedLayer = { readonly verdict: Verdict };
+
+function zeroCounts(counts: GateReport["counts"]): boolean {
+  return Object.values(counts).every((value) => value === 0);
+}
+
+function skipReasonProblems(
+  pointer: string,
+  skipped: boolean | undefined,
+  reason: string | undefined,
+): readonly Problem[] {
+  const hasReason = reason !== undefined;
+  if (hasReason === (skipped === true)) return [];
+  return one(pointer, "skip_reason and skipped true must be given together");
+}
+
+function skippedStateProblems(
+  pointer: string,
+  passed: boolean | undefined,
+  exitCode: number | undefined,
+): Problem[] {
+  const problems: Problem[] = [];
+  if (passed !== true) {
+    problems.push(...one(`${pointer}/passed`, "a skipped member or report has passed true"));
+  }
+  if (exitCode !== 0) {
+    problems.push(...one(`${pointer}/exit_code`, "a skipped member or report has exit_code 0"));
+  }
+  return problems;
+}
+
+function skippedContentProblems(
+  pointer: string,
+  counts: GateReport["counts"],
+  layers: readonly SkippedLayer[],
+): Problem[] {
+  const problems: Problem[] = [];
+  if (!zeroCounts(counts)) {
+    problems.push(...one(`${pointer}/counts`, "a skipped member or report has zero counts"));
+  }
+  if (!layers.every((layer) => layer.verdict === "skip")) {
+    problems.push(...one(`${pointer}/layers`, "a skipped member or report has every layer skip"));
+  }
+  return problems;
+}
+
+function skippedShapeProblems(input: {
+  readonly pointer: string;
+  readonly passed: boolean | undefined;
+  readonly exitCode: number | undefined;
+  readonly counts: GateReport["counts"];
+  readonly layers: readonly SkippedLayer[];
+}): Problem[] {
+  return [
+    ...skippedStateProblems(input.pointer, input.passed, input.exitCode),
+    ...skippedContentProblems(input.pointer, input.counts, input.layers),
+  ];
+}
+
+function skippedMemberProblems(members: readonly MemberSummary[]): Problem[] {
+  return members.flatMap((member, index) => {
+    const pointer = `/members/${String(index)}`;
+    const shape =
+      member.skipped === true
+        ? skippedShapeProblems({
+            pointer,
+            passed: member.passed,
+            exitCode: member.exit_code,
+            counts: member.counts,
+            layers: member.layers,
+          })
+        : [];
+    return [
+      ...skipReasonProblems(`${pointer}/skip_reason`, member.skipped, member.skip_reason),
+      ...shape,
+    ];
+  });
+}
+
+function skippedReportProblems(report: GateReport): readonly Problem[] {
+  const reason = skipReasonProblems("/skip_reason", report.skipped, report.skip_reason);
+  if (report.skipped !== true) return reason;
+  const workspace =
+    report.class === "workspace-root"
+      ? one("/skipped", "a workspace-root report is not a skipped member")
+      : [];
+  return [
+    ...reason,
+    ...workspace,
+    ...skippedShapeProblems({
+      pointer: "",
+      passed: report.passed,
+      exitCode: report.exit_code,
+      counts: report.counts,
+      layers: report.layers,
+    }),
+  ];
+}
+
 function noProblems(report: GateReport): boolean {
   return (report.problems ?? []).length === 0;
 }
@@ -667,6 +772,7 @@ function workspaceChecks(report: GateReport): readonly Problem[] {
     ...duplicateMemberProblems(members, (member) => member.root, "root", "root"),
     ...duplicateMemberProblems(members, (member) => member.package, "package", "package"),
     ...memberPathProblems(members),
+    ...skippedMemberProblems(members),
     ...workspaceAggregateProblems(report, members),
   ];
 }
@@ -674,6 +780,7 @@ function workspaceChecks(report: GateReport): readonly Problem[] {
 const CHECKS: readonly ((report: GateReport) => readonly Problem[])[] = [
   duplicateLayers,
   workspaceChecks,
+  skippedReportProblems,
   findingCounts,
   lawsCounts,
   notEvaluatedCount,
@@ -681,7 +788,8 @@ const CHECKS: readonly ((report: GateReport) => readonly Problem[])[] = [
   failedCount,
   ranCount,
   enforcedFlag,
-  (report) => (report.class === "workspace-root" ? [] : passedFlag(report)),
+  (report) =>
+    report.class === "workspace-root" || report.skipped === true ? [] : passedFlag(report),
 ];
 
 function consistency(report: GateReport): readonly Problem[] {

@@ -303,7 +303,7 @@ There is one CRAP cap per class, the same for every author; there is no per-auth
 binds new and changed functions: under `ratchet` (§6.7) it applies to them, and the ratchet holds
 legacy functions at their baseline, so they must not get worse.
 All numbers except the caps are **proposed**.
-`workspace-root` is a conductor profile: its numbers are conductor sentinels and the root delegates to its member packages; the root owns no local layers, installs once at the root and each member runs under its own class profile, baseline and ratchet. Its report is `2.6.0` with a `members[]` summary per member, and the root refuses `baseline`, `--shard`, `--join` and `--join-tests`.
+`workspace-root` is a conductor profile: its numbers are conductor sentinels and the root delegates to its member packages; the root owns no local layers, installs once at the root and each member runs under its own class profile, baseline and ratchet. Its report is `2.7.0` with a `members[]` summary per member; a skipped unchanged member carries `skipped: true` and `skip_reason`, with `passed: true` and `exit_code: 0` only for that explicit state. The root refuses `baseline`, `--shard`, `--join` and `--join-tests`.
 The caps were measured in M2.5 over LuminosiTS and the kit, and kept. `ts-library` keeps 4: the kit
 meets it, and 162 of the 194 sampled library functions do (83.5 %), against 173 at 6.
 `ui-components` keeps 5: 90.9 % of its functions pass at 4, 93.5 % at 5 and 97.4 % at 6. `web-app`
@@ -566,7 +566,7 @@ the seed of the run being replayed, which runs those files in that run's order.
 From 0.3.0 the report is the source the baseline is projected from, so it carries:
 
 - `report_version`, the report format's own semver, separate from `protocol`; it was `1.0.0`
-  for the shape above, `2.0.0` once findings had one shape, `2.1.0` once a mutation survivor carried an optional `survivor` object, `2.2.0` once the report said `crap_scope`, and is `2.3.0` once the mutation layer carried a count for each Stryker status, was `2.4.0` once the report said how many laws were judged, and is `2.5.0` since the mutation layer says how long Stryker ran. It changes only when the report's shape does, so a protocol patch that leaves the report alone does not change it;
+  for the shape above, `2.0.0` once findings had one shape, `2.1.0` once a mutation survivor carried an optional `survivor` object, `2.2.0` once the report said `crap_scope`, and is `2.3.0` once the mutation layer carried a count for each Stryker status, was `2.4.0` once the report said how many laws were judged, `2.5.0` since the mutation layer says how long Stryker ran, `2.6.0` since the workspace-root report carried per-member summaries, and is `2.7.0` since a skipped unchanged member report or `members[]` entry may carry `skipped` and `skip_reason`. It changes only when the report's shape does, so a protocol patch that leaves the report alone does not change it;
 - on the mutation layer, where Stryker ran, `stryker_ms` and `budget_ms`: the elapsed time of the Stryker process alone
   and the time budget it ran under (§6.4), both in milliseconds, also on a run stopped at the budget. The layer's
   `duration_ms` is longer: it includes finding what to mutate. At a join the layer carries `shard_times`, a row for
@@ -611,6 +611,14 @@ prints `laws: N of M judged (class)`.
 `counts` gains `required_not_evaluated`. `failed` counts every verdict §3.3 marks as ending the
 run, a required `not-evaluated` included; `not_evaluated` counts every `not-evaluated`, and
 `required_not_evaluated` the required ones, so a required one is counted in all three.
+
+A skipped unchanged member is represented by optional `skipped: true` and `skip_reason` on its
+`members[]` entry, and by the same optional fields on the skipped member's own report. A skipped
+member has `passed: true`, `exit_code: 0`, zero counts and every built-in layer `skip` with a
+reason; a workspace-root aggregate is never itself skipped, `skip_reason` is refused without
+`skipped: true`, and the validator refuses a skipped member that claims a pass while carrying any
+other state. A skipped sibling never masks a failing or required `not-evaluated` member: every
+aggregate layer remains the worst verdict across all members.
 
 ### 6.7 Enforcement modes
 
@@ -1239,6 +1247,14 @@ baseline and ledgers inside the member. Duplicate directories or package names, 
 `workspace-root` classes, root/member path collisions and tracked member reports are refused with
 every problem listed before any install or layer runs. `gate --dry-run` prints the discovered
 members without installing or writing reports.
+
+The conductor runs `bun install --frozen-lockfile` once at the workspace root and writes its
+result to `.web-tops/out/workspace/install.json`. Each member's hygiene still records the
+`step:install` skip with reason `workspace-root installs once at root`, and its laws layer reads
+W-40 from the conductor's source: the workspace root `bun.lock` must exist and be tracked by git,
+and the root frozen install must have exited 0. A missing or untracked root `bun.lock` refuses W-40
+with `lockfile-missing`; a nonzero root install refuses it with `install-failed`; neither is
+reported as a member install pass or as `not-evaluated`.
 
 ---
 

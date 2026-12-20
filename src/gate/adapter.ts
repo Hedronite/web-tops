@@ -203,12 +203,18 @@ function hygieneSettings(config: WebTopsConfig, project: Project): HygieneSettin
   };
 }
 
-/** Gate 3's floor is the config's, else the class profile's (WEB_TOPS.md section 5.2); `check` has already refused a class with no profile. */
-function floorFor(config: WebTopsConfig, coverage: CoverageConfig | undefined): number {
+/** The class profile, refusing a class validation should already have refused with no profile. */
+function profileOrThrow(config: WebTopsConfig): Profile {
   const profile = profileFor(config.class);
   if (profile === undefined) {
     throw new Error(`class ${config.class} has no launch profile`);
   }
+  return profile;
+}
+
+/** Gate 3's floor is the config's, else the class profile's (WEB_TOPS.md section 5.2); `check` has already refused a class with no profile. */
+function floorFor(config: WebTopsConfig, coverage: CoverageConfig | undefined): number {
+  const profile = profileOrThrow(config);
   return coverage?.lines_floor ?? profile.linesFloor;
 }
 
@@ -223,11 +229,7 @@ function crapConfig(config: WebTopsConfig): Gates["crap"] {
 
 /** The class profile's CRAP cap (section 5.2); `check` has already refused a class with no profile. */
 function classCap(config: WebTopsConfig): number {
-  const profile = profileFor(config.class);
-  if (profile === undefined) {
-    throw new Error(`class ${config.class} has no launch profile`);
-  }
-  return profile.crapCap;
+  return profileOrThrow(config).crapCap;
 }
 
 function capOf(config: WebTopsConfig): number {
@@ -248,11 +250,7 @@ function crapSettings(config: WebTopsConfig): CrapSettings {
 }
 
 function profileOf(config: WebTopsConfig): Profile {
-  const profile = profileFor(config.class);
-  if (profile === undefined) {
-    throw new Error(`class ${config.class} has no launch profile`);
-  }
-  return profile;
+  return profileOrThrow(config);
 }
 
 function mutationOf(config: WebTopsConfig): Gates["mutation"] {

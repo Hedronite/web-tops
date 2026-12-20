@@ -194,7 +194,7 @@ describe("G2a-3b workspace rollup", () => {
       options: OPTIONS,
       run: { root: ".", sha: null, bun: null, node: null, tools: {} },
     });
-    expect(report.report_version).toBe("2.6.0");
+    expect(report.report_version).toBe("2.7.0");
     expect(report.class).toBe("workspace-root");
     expect(memberList(report).map((one) => one.root)).toEqual(["packages/a", "packages/b"]);
     expect(memberList(report).map((one) => one.passed)).toEqual([true, false]);

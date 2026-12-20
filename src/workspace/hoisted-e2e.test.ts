@@ -261,15 +261,10 @@ function missingToolRedPlant(fixture: Fixture, member: string): void {
   renameSync(hidden, join(fixture.root, "node_modules", "typescript"));
 }
 
-function disableLawsForConductor(fixture: Fixture): void {
-  for (const member of fixture.members) {
-    const yamlPath = join(member, "web-tops.yaml");
-    const yaml = readFileSync(yamlPath, "utf8").replace(
-      "laws:\n  select: default\n  ack_ledger: .web-tops/acks.yaml",
-      'laws:\n  enabled: false\n  reason: "member laws proven before the conductor; the conductor skips member install"',
-    );
-    put(member, "web-tops.yaml", yaml);
-  }
+function expectMemberLawRefusal(member: string, rule: string): void {
+  const report = readFileSync(join(member, ".web-tops", "report.json"), "utf8");
+  expect(report).toContain(`"rule": "${rule}"`);
+  expect(report).toContain('"verdict": "refuse"');
 }
 
 describe("real hoisted multi-package CLI E2E", () => {
@@ -293,11 +288,22 @@ describe("real hoisted multi-package CLI E2E", () => {
 
     missingToolRedPlant(fixture, a);
 
-    disableLawsForConductor(fixture);
-    git(fixture.root, ["add", "."]);
-    git(fixture.root, ["commit", "-q", "-m", "conductor fixture"]);
     const rootResult = expectCli(fixture, fixture.root, ["gate", "--max-tier", "1"]);
     expect(rootResult.stdout).toContain("gate passed");
     expect(existsSync(join(fixture.root, ".web-tops", "report.json"))).toBe(true);
+
+    const lockfile = join(fixture.root, "bun.lock");
+    const hiddenLockfile = join(fixture.root, ".bun.lock.hidden");
+    git(fixture.root, ["rm", "--cached", "-q", "bun.lock"]);
+    const untrackedLock = cli(fixture, fixture.root, ["gate", "--max-tier", "1", "--only", "laws"]);
+    git(fixture.root, ["add", "bun.lock"]);
+    expect(untrackedLock.status).not.toBe(0);
+    expectMemberLawRefusal(a, "lockfile-missing");
+
+    renameSync(lockfile, hiddenLockfile);
+    const missingLock = cli(fixture, fixture.root, ["gate", "--max-tier", "1", "--only", "laws"]);
+    renameSync(hiddenLockfile, lockfile);
+    expect(missingLock.status).not.toBe(0);
+    expectMemberLawRefusal(a, "lockfile-missing");
   }, 300_000);
 });

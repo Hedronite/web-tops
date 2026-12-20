@@ -278,6 +278,13 @@
       "items": {
         "$ref": "#/$defs/member"
       }
+    },
+    "skipped": {
+      "type": "boolean",
+      "description": "True only on a skipped unchanged member's report; never on a workspace-root aggregate."
+    },
+    "skip_reason": {
+      "$ref": "#/$defs/reason"
     }
   },
   "$defs": {
@@ -1058,6 +1065,13 @@
         "report_path": {
           "type": "string",
           "minLength": 1
+        },
+        "skipped": {
+          "type": "boolean",
+          "description": "True when --changed skipped this member as unchanged; passed is true and exit_code is 0 only for such a member."
+        },
+        "skip_reason": {
+          "$ref": "#/$defs/reason"
         }
       }
     }

@@ -24,6 +24,13 @@ export interface WorkspaceRollupInput {
   readonly problems?: readonly ReportProblem[];
 }
 
+function skippedFields(report: RanReport): { skipped?: boolean; skip_reason?: string } {
+  const fields: { skipped?: boolean; skip_reason?: string } = {};
+  if (report.skipped !== undefined) fields.skipped = report.skipped;
+  if (report.skip_reason !== undefined) fields.skip_reason = report.skip_reason;
+  return fields;
+}
+
 function memberSummary(member: WorkspaceMember, report: RanReport): MemberSummary {
   const passed = report.passed ?? report.exit_code === 0;
   return {
@@ -37,6 +44,7 @@ function memberSummary(member: WorkspaceMember, report: RanReport): MemberSummar
     counts: report.counts,
     layers: report.layers.map(memberLayer),
     report_path: member.reportPathRelative,
+    ...skippedFields(report),
   };
 }
 
