@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { resolvePackageEntry } from "../lock/resolve.ts";
 import type { Ts } from "./types.ts";
 import { ComplexityError } from "./types.ts";
 
@@ -16,16 +16,18 @@ function looksLikeTypeScript(value: unknown): value is Ts {
 }
 
 /**
- * The project's own pinned TypeScript, read from `dir/node_modules` (WEB_TOPS.md section 3.1: tools
- * come from `node_modules`, not from the kit). Throws `ComplexityError` when it is not installed.
+ * The project's own pinned TypeScript, read from `dir` or an ancestor `node_modules` (WEB_TOPS.md section 3.1:
+ * tools come from `node_modules`, not from the kit). Throws `ComplexityError` when it is not installed.
  */
 export function loadTypeScript(dir: string): Ts {
-  const require = createRequire(join(dir, "package.json"));
-  try {
-    const loaded: unknown = require(MODULE);
-    if (looksLikeTypeScript(loaded)) return loaded;
-  } catch {
-    // not installed under dir: the error below says so
+  const entry = resolvePackageEntry(dir, MODULE);
+  if (entry !== undefined) {
+    try {
+      const loaded: unknown = createRequire(entry)(entry);
+      if (looksLikeTypeScript(loaded)) return loaded;
+    } catch {
+      // unusable module: the error below says so
+    }
   }
   throw new ComplexityError(`typescript is not installed under ${dir}/node_modules`, dir);
 }

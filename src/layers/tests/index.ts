@@ -1,8 +1,9 @@
 import { randomInt } from "node:crypto";
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { join, relative } from "node:path";
+import { resolvePackage, resolvePackageEntry } from "../../lock/resolve.ts";
 import type { RawFinding } from "../../report/findings.ts";
 import type { ExecResult, Layer, LayerContext, LayerResult } from "../../gate/types.ts";
 import { COVERAGE_INCLUDE, excludesOf } from "../coverage/scope.ts";
@@ -17,6 +18,7 @@ import {
   records,
   failFinding,
   relativeTo,
+  resolveTool,
   runTool,
   str,
   tail,
@@ -41,12 +43,24 @@ function projectConfig(cwd: string): string | undefined {
  * config imports the file this resolves to (R44). The bare name is the fallback, for a hoisted install.
  */
 function viteUrl(cwd: string): string {
+  const vitest = resolvePackage(cwd, "vitest");
+  if (vitest === undefined) return "vite";
   try {
-    const vitest = realpathSync(join(cwd, "node_modules", "vitest", "package.json"));
-    return pathToFileURL(createRequire(vitest).resolve("vite")).href;
+    return pathToFileURL(createRequire(vitest.manifestPath).resolve("vite")).href;
   } catch {
     return "vite";
   }
+}
+
+/**
+ * The coverage provider arguments for a project: the resolver's absolute entry for a hoisted or local
+ * `@vitest/coverage-v8`, or Vitest's built-in v8 provider name when the package is not found.
+ */
+export function coverageProviderArgs(cwd: string): readonly string[] {
+  const provider = resolvePackageEntry(cwd, "@vitest/coverage-v8");
+  return provider === undefined
+    ? ["--coverage.provider=v8"]
+    : ["--coverage.provider=custom", `--coverage.customProviderModule=${provider}`];
 }
 
 /**
@@ -232,7 +246,7 @@ function vitestArgs(
     "run",
     `--config=${relative(ctx.cwd, configPath)}`,
     "--coverage",
-    "--coverage.provider=v8",
+    ...coverageProviderArgs(ctx.cwd),
     `--coverage.include=${COVERAGE_INCLUDE}`,
     "--coverage.reporter=json",
     "--coverage.reporter=lcov",
@@ -403,14 +417,34 @@ async function runWhole(ctx: LayerContext): Promise<LayerResult> {
   return finish(directory, withRunFailure(judge(read.report, ctx.cwd), result), seed);
 }
 
+function joinOnly(ctx: LayerContext): boolean {
+  return ctx.joinDir !== undefined || ctx.testsJoinDir !== undefined;
+}
+
+function toolProblem(ctx: LayerContext): LayerResult | undefined {
+  if (resolveTool(ctx.cwd, { package: "vitest", bin: "vitest" }) === undefined) {
+    return failedResult(
+      failFinding(
+        "vitest",
+        "tool-missing",
+        "vitest is not installed in node_modules (package vitest)",
+      ),
+    );
+  }
+  if (resolvePackageEntry(ctx.cwd, "@vitest/coverage-v8") === undefined) {
+    return failedResult(
+      failFinding("vitest", "tool-missing", "@vitest/coverage-v8 is not installed in node_modules"),
+    );
+  }
+  return undefined;
+}
+
 /** The whole suite in one run; under `--shard` this shard's files, and under `--join` the shards' results. */
 async function run(ctx: LayerContext): Promise<LayerResult> {
-  if (ctx.shard !== undefined) {
-    return runShard(ctx, kitOf(ctx), ctx.shard);
-  }
-  return ctx.joinDir === undefined && ctx.testsJoinDir === undefined
-    ? runWhole(ctx)
-    : runJoin(ctx, kitOf(ctx), ctx.testsJoinDir);
+  if (joinOnly(ctx)) return runJoin(ctx, kitOf(ctx), ctx.testsJoinDir);
+  const problem = toolProblem(ctx);
+  if (problem !== undefined) return problem;
+  return ctx.shard === undefined ? runWhole(ctx) : runShard(ctx, kitOf(ctx), ctx.shard);
 }
 
 export const testsLayer: Layer = {

@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ExecResult, LayerContext } from "../../gate/types.ts";
+import { resolvePackageEntry } from "../../lock/resolve.ts";
 import type { ExportEntry } from "./exports.ts";
 
 export interface MeasuredEntry {
@@ -20,24 +21,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function readMainField(pkgJsonPath: string): string {
-  const raw: unknown = JSON.parse(readFileSync(pkgJsonPath, "utf8"));
-  return isRecord(raw) && typeof raw["main"] === "string" ? raw["main"] : "index.js";
-}
-
-function resolveMainUrl(pkgDir: string, pkgJsonPath: string): string | undefined {
-  try {
-    const entry = join(realpathSync(pkgDir), readMainField(pkgJsonPath));
-    return existsSync(entry) ? pathToFileURL(entry).href : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function packageEntryUrl(cwd: string, pkgName: string): string | undefined {
-  const pkgDir = join(cwd, "node_modules", pkgName);
-  const pkgJsonPath = join(pkgDir, "package.json");
-  return existsSync(pkgJsonPath) ? resolveMainUrl(pkgDir, pkgJsonPath) : undefined;
+  const entry = resolvePackageEntry(cwd, pkgName);
+  return entry === undefined ? undefined : pathToFileURL(entry).href;
 }
 
 function runnerScript(

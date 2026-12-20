@@ -1,5 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { resolvePackageEntry } from "../../lock/resolve.ts";
 import { parseFacts, type EslintRead, type Runner } from "../../census/eslint.ts";
 
 /** The linter option the reader judges beside the rules: W-35 needs unused directives at `error`. */
@@ -16,7 +18,7 @@ const TIMEOUT_MS = 5 * 60 * 1000;
 function script(): string {
   return `
 import { readFileSync } from "node:fs";
-const { ESLint } = await import("eslint");
+const { ESLint } = await import(process.env.WEBTOPS_ESLINT_ENTRY);
 const files = JSON.parse(readFileSync(process.env.WEBTOPS_LAWS_FILES, "utf8"));
 const eslint = new ESLint({ cwd: process.cwd() });
 const NAMED = { off: 0, warn: 1, error: 2 };
@@ -78,13 +80,25 @@ function problem(result: { code: number | null; stderr: string; failure?: string
  * ESLint that is not installed, is the answer `ok: false`.
  */
 export async function askEslint(runner: Runner, files: readonly string[]): Promise<EslintRead> {
+  const entry = resolvePackageEntry(runner.cwd, "eslint");
+  if (entry === undefined) {
+    return {
+      ok: false,
+      message:
+        "ESLint could not be asked about the project's files (not installed in node_modules)",
+    };
+  }
   const folder = join(runner.outDir, "laws");
   mkdirSync(folder, { recursive: true });
   const list = join(folder, "eslint-files.json");
   writeFileSync(list, JSON.stringify(files));
   const result = await runner.exec("node", ["--input-type=module", "-e", script()], {
     cwd: runner.cwd,
-    env: { ...runner.env, WEBTOPS_LAWS_FILES: list },
+    env: {
+      ...runner.env,
+      WEBTOPS_ESLINT_ENTRY: pathToFileURL(entry).href,
+      WEBTOPS_LAWS_FILES: list,
+    },
     timeoutMs: TIMEOUT_MS,
   });
   const failed = result.failure !== undefined || result.code !== 0;

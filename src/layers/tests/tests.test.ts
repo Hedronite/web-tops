@@ -201,7 +201,10 @@ describe("G4a tests: zero tests, .only and .skip each fail", () => {
       expect.arrayContaining([
         "run",
         "--coverage",
-        "--coverage.provider=v8",
+        "--coverage.provider=custom",
+        expect.stringMatching(
+          /^--coverage\.customProviderModule=.*\/@vitest\/coverage-v8\/.*index\.js$/u,
+        ),
         "--coverage.include=src/**/*.{ts,tsx}",
         "--coverage.reporter=json",
         "--coverage.reporter=lcov",

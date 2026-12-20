@@ -161,10 +161,63 @@ export function resolvePackageBin(cwd: string, spec: BinSpec): string | undefine
   return relativeBin === undefined ? undefined : containedFile(pkg.dir, relativeBin);
 }
 
-function specifierOf(name: string, subpath: string): string | undefined {
-  if (subpath === ".") return name;
+const EXPORT_CONDITIONS = ["import", "node", "default", "require"] as const;
+
+function rootExport(exports: unknown, key: string): unknown {
+  return key === "." ? exports : undefined;
+}
+
+function recordExport(exports: Readonly<Record<string, unknown>>, key: string): unknown {
+  return Object.keys(exports).some((name) => name.startsWith("."))
+    ? ownValue(exports, key)
+    : rootExport(exports, key);
+}
+
+function exportValue(exports: unknown, key: string): unknown {
+  return isRecord(exports) ? recordExport(exports, key) : undefined;
+}
+
+function targetPath(value: unknown): string | undefined {
+  return typeof value === "string" && value.startsWith("./") ? value : undefined;
+}
+
+function pickedCondition(value: Readonly<Record<string, unknown>>): unknown {
+  for (const condition of EXPORT_CONDITIONS) {
+    const entry = ownValue(value, condition);
+    if (entry !== undefined) return entry;
+  }
+  return undefined;
+}
+
+function exportPath(value: unknown): string | undefined {
+  if (typeof value === "string") return targetPath(value);
+  if (!isRecord(value)) return undefined;
+  return exportPath(pickedCondition(value));
+}
+
+function mainEntry(pkg: ResolvedPackage): string | undefined {
+  const main = pkg.manifest["main"];
+  return typeof main === "string" ? containedFile(pkg.dir, main) : undefined;
+}
+
+function exportKey(clean: string): string {
+  return clean === "." ? "." : `./${clean}`;
+}
+
+function fallbackEntry(pkg: ResolvedPackage, clean: string): string | undefined {
+  const target = exportPath(exportValue(pkg.manifest["exports"], exportKey(clean)));
+  if (target !== undefined) return containedFile(pkg.dir, target);
+  return clean === "." ? mainEntry(pkg) : undefined;
+}
+
+function cleanSubpath(subpath: string): string | undefined {
+  if (subpath === ".") return ".";
   const clean = subpath.startsWith("./") ? subpath.slice(2) : subpath;
-  return clean.split("/").every(validLeaf) ? `${name}/${clean}` : undefined;
+  return clean.split("/").every(validLeaf) ? clean : undefined;
+}
+
+function specifierOf(name: string, clean: string): string {
+  return clean === "." ? name : `${name}/${clean}`;
 }
 
 function entryPath(manifestPath: string, specifier: string): string | undefined {
@@ -175,18 +228,22 @@ function entryPath(manifestPath: string, specifier: string): string | undefined 
   }
 }
 
-function containedEntry(root: string, path: string | undefined): string | undefined {
-  const target = path === undefined ? undefined : canonicalFile(path);
+function containedEntry(root: string, path: string): string | undefined {
+  const target = canonicalFile(path);
   return target !== undefined && isInside(root, target) ? target : undefined;
+}
+
+function entryFor(pkg: ResolvedPackage, clean: string): string | undefined {
+  const target = entryPath(pkg.manifestPath, specifierOf(pkg.name, clean));
+  return target === undefined ? fallbackEntry(pkg, clean) : containedEntry(pkg.dir, target);
 }
 
 /** Resolves a package entry or exported subpath, contained in the package's real directory. */
 export function resolvePackageEntry(cwd: string, name: string, subpath = "."): string | undefined {
   const pkg = resolvePackage(cwd, name);
   if (pkg === undefined) return undefined;
-  const specifier = specifierOf(pkg.name, subpath);
-  if (specifier === undefined) return undefined;
-  return containedEntry(pkg.dir, entryPath(pkg.manifestPath, specifier));
+  const clean = cleanSubpath(subpath);
+  return clean === undefined ? undefined : entryFor(pkg, clean);
 }
 
 function linkTarget(link: string): string | undefined {
