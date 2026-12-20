@@ -107,6 +107,9 @@ const WAIT = new Int32Array(new SharedArrayBuffer(4));
 const BUILT_JS = join(ROOT, "dist/config/index.js");
 const BUILT_TYPES = join(ROOT, "dist/config/index.d.ts");
 const BUILT_PLUGIN = join(ROOT, "packages/eslint-plugin-webtops/dist/index.js");
+const RENDER_SRC = join(ROOT, "src/layers/render");
+const RENDER_OUT = join(ROOT, "dist/render");
+const RENDER_HELPERS = ["colour", "frames", "motion", "region", "settle", "walk"] as const;
 const FRESH_MS = 30_000;
 
 function isLockTaken(error: unknown): boolean {
@@ -130,8 +133,26 @@ function hasTsSpecifier(text: string): boolean {
   return /(?:from|import\()\s*["'][^"']*\.ts["']/u.test(text);
 }
 
+/** Every compiled render helper exists, is not stale against its source .ts, and imports no .ts. */
+function renderFresh(): boolean {
+  return RENDER_HELPERS.every((name) => {
+    const built = join(RENDER_OUT, `${name}.js`);
+    const source = join(RENDER_SRC, `${name}.ts`);
+    if (!existsSync(built)) return false;
+    try {
+      return (
+        statSync(built).mtimeMs >= statSync(source).mtimeMs &&
+        !hasTsSpecifier(readFileSync(built, "utf8"))
+      );
+    } catch {
+      return false;
+    }
+  });
+}
+
 function builtRecently(): boolean {
   if (![BUILT_JS, BUILT_TYPES, BUILT_PLUGIN].every((path) => existsSync(path))) return false;
+  if (!renderFresh()) return false;
   if (Date.now() - statSync(BUILT_JS).mtimeMs > FRESH_MS) return false;
   return !hasTsSpecifier(readFileSync(BUILT_TYPES, "utf8"));
 }
