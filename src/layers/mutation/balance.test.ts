@@ -419,6 +419,16 @@ function project(files: Readonly<Record<string, string>> = {}): string {
       bin: { stryker: "bin/stryker.js" },
     }),
     "node_modules/@stryker-mutator/core/bin/stryker.js": "",
+    "node_modules/@stryker-mutator/typescript-checker/package.json": JSON.stringify({
+      name: "@stryker-mutator/typescript-checker",
+      main: "index.js",
+    }),
+    "node_modules/@stryker-mutator/typescript-checker/index.js": "export {};\n",
+    "node_modules/@stryker-mutator/vitest-runner/package.json": JSON.stringify({
+      name: "@stryker-mutator/vitest-runner",
+      main: "index.js",
+    }),
+    "node_modules/@stryker-mutator/vitest-runner/index.js": "export {};\n",
     ...files,
   });
 }

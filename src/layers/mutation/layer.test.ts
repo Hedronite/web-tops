@@ -96,10 +96,23 @@ function fakeExec(
   return { calls, exec };
 }
 
-/** A project with the probe's sources, TypeScript, and (unless `strykerInstalled` is false) a Stryker the layer can resolve. */
-function project(id: string, files: readonly string[], strykerInstalled = true): string {
-  const dir = mkdtempSync(join(tmpdir(), "webtops-mutation-"));
-  dirs.push(dir);
+/** Stub one Stryker plugin package the layer resolves explicitly. */
+function putPlugin(dir: string, name: string): void {
+  put(
+    dir,
+    `node_modules/@stryker-mutator/${name}/package.json`,
+    JSON.stringify({ name: `@stryker-mutator/${name}`, main: "index.js" }),
+  );
+  put(dir, `node_modules/@stryker-mutator/${name}/index.js`, "export {};\n");
+}
+
+/** Writes the probe sources, TypeScript and Stryker into an existing project directory. */
+function setupProject(
+  dir: string,
+  id: string,
+  files: readonly string[],
+  strykerInstalled: boolean,
+): void {
   mkdirSync(join(dir, "node_modules"), { recursive: true });
   symlinkSync(join(root, "node_modules", "typescript"), join(dir, "node_modules", "typescript"));
   if (strykerInstalled) {
@@ -110,10 +123,19 @@ function project(id: string, files: readonly string[], strykerInstalled = true):
     );
     put(dir, "node_modules/@stryker-mutator/core/bin/stryker.js", "");
   }
+  putPlugin(dir, "typescript-checker");
+  putPlugin(dir, "vitest-runner");
   for (const file of files) {
     put(dir, file, sourceOf(id, file));
   }
   put(dir, ".web-tops/out/tests/vitest.config.mjs", "export default {};\n");
+}
+
+/** A project with the probe's sources, TypeScript, and (unless `strykerInstalled` is false) a Stryker the layer can resolve. */
+function project(id: string, files: readonly string[], strykerInstalled = true): string {
+  const dir = mkdtempSync(join(tmpdir(), "webtops-mutation-"));
+  dirs.push(dir);
+  setupProject(dir, id, files, strykerInstalled);
   return dir;
 }
 
@@ -187,6 +209,28 @@ describe("G7a the layer runs Stryker on the gate's wrapper and reads its report"
     const dir = project(NO_COVERAGE, PRICE);
     const result = await mutationLayer.run(contextFor(dir, fakeExec(PRICE, undefined).exec));
     expect(result.metrics).toBeUndefined();
+  });
+
+  it("writes ignore patterns and a generated tsconfig when tsconfig extends outside the member", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "webtops-mutation-outside-"));
+    dirs.push(parent);
+    put(parent, "tsconfig.base.json", JSON.stringify({ compilerOptions: { strict: true } }));
+    const dir = join(parent, "packages", "app");
+    mkdirSync(dir, { recursive: true });
+    setupProject(dir, NO_COVERAGE, PRICE, true);
+    const tsconfigText = JSON.stringify({ extends: "../../tsconfig.base.json", include: ["src"] });
+    put(dir, "tsconfig.json", tsconfigText);
+    const run = fakeExec(PRICE, recorded(NO_COVERAGE));
+    await mutationLayer.run(contextFor(dir, run.exec));
+    const written: unknown = generated(dir, run);
+    expect(Reflect.get(Object(written), "tsconfigFile")).toBe(
+      ".web-tops/out/mutation/tsconfig.json",
+    );
+    expect(Reflect.get(Object(written), "ignorePatterns")).toEqual([
+      "/tsconfig.json",
+      "/.web-tops/out/mutation/tsconfig.json",
+    ]);
+    expect(readFileSync(join(dir, "tsconfig.json"), "utf8")).toBe(tsconfigText);
   });
 
   it("starts Stryker from node_modules under node, with the generated config and the gate's wrapper", async () => {
@@ -413,6 +457,20 @@ describe("G7a what cannot be judged fails, and says why", () => {
     expect(result.findings[0]).toMatchObject({ rule: "tool-missing", tool: "stryker" });
     expect(run.calls.some((call) => call.command === "node")).toBe(false);
   });
+
+  it.each(["typescript-checker", "vitest-runner"])(
+    "fails closed with plugins-missing before starting Stryker when %s cannot be resolved",
+    async (name) => {
+      const dir = project(NO_COVERAGE, PRICE);
+      rmSync(join(dir, `node_modules/@stryker-mutator/${name}`), { recursive: true, force: true });
+      const run = fakeExec(PRICE, recorded(NO_COVERAGE));
+      const result = await mutationLayer.run(contextFor(dir, run.exec));
+      expect(result.verdict).toBe("fail");
+      expect(result.findings[0]).toMatchObject({ rule: "plugins-missing", tool: "stryker" });
+      expect(result.findings[0]?.message).toContain(`@stryker-mutator/${name}`);
+      expect(run.calls.some((call) => call.command === "node")).toBe(false);
+    },
+  );
 
   it("fails with the output when Stryker exits non-zero and wrote no report", async () => {
     const dir = project(NO_COVERAGE, PRICE);
