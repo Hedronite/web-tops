@@ -134,7 +134,13 @@ export function fakeBuiltins(
   );
 }
 
-export function cfg(overrides: Partial<GateConfig> = {}): GateConfig {
+type CfgOverrides = Partial<Omit<GateConfig, "tests" | "coverage">> & {
+  readonly tests?: Partial<GateConfig["tests"]>;
+  readonly coverage?: Partial<GateConfig["coverage"]>;
+};
+
+export function cfg(overrides: CfgOverrides = {}): GateConfig {
+  const { tests, coverage, ...rest } = overrides;
   return {
     protocol: PROTOCOL,
     package: "fixture",
@@ -145,11 +151,11 @@ export function cfg(overrides: Partial<GateConfig> = {}): GateConfig {
     custom: [],
     optionalLayers: [],
     hygiene: { steps: {}, auditFailOn: "high" },
-    tests: { shuffle: true },
-    coverage: { linesFloor: 85, exclude: [] },
+    tests: { shuffle: true, ...tests },
+    coverage: { linesFloor: 85, include: ["src/**/*.{ts,tsx}"], exclude: [], ...coverage },
     crap: { cap: 4, scope: "diff", nullishDiscount: true },
     mutation: { scope: "diff", maxSurvivors: 0, timeBudgetMinutes: 30 },
-    ...overrides,
+    ...rest,
   };
 }
 

@@ -178,6 +178,65 @@ describe.skipIf(insideStryker)("webtops law-diff on a real repository", () => {
     SLOW,
   );
   it(
+    "refuses commits that narrow coverage/tests includes or add test excludes without the label",
+    () => {
+      const dir = tempDir();
+      symlinkSync(join(REPO, "node_modules"), join(dir, "node_modules"));
+      const base = [
+        'protocol: "' + PROTOCOL + '"',
+        'version: "1"',
+        "package: fixture",
+        "class: ts-library",
+        "gates:",
+        "  tests:",
+        "    include:",
+        '      - "src/**/*.test.ts"',
+        "    exclude:",
+        '      - "src/generated/**"',
+        "  coverage:",
+        "    include:",
+        '      - "src/**/*.{ts,tsx}"',
+        "",
+      ].join("\n");
+      put(dir, {
+        ".gitignore": "node_modules\n.web-tops\n",
+        "package.json": '{ "type": "module" }\n',
+        "tsconfig.json": tsconfig(true),
+        "src/a.ts": "export const a: number = 1;\n",
+        "src/a.test.ts": "export {};\n",
+        "eslint.config.js": eslintConfig(""),
+        "web-tops.yaml": base,
+      });
+      git(dir, "init", "-q", "-b", "main");
+      git(dir, "add", "-A");
+      git(dir, "commit", "-q", "-m", "base");
+      git(dir, "switch", "-q", "-c", "feature");
+      put(dir, {
+        "web-tops.yaml": base
+          .replace('"src/**/*.test.ts"', '"src/only.test.ts"')
+          .replace('"src/generated/**"', '"src/generated/**"\n      - "src/**/*.spec.ts"')
+          .replace('"src/**/*.{ts,tsx}"', '"src/**/*.ts"'),
+      });
+      git(dir, "add", "-A");
+      git(dir, "commit", "-q", "-m", "weaken scope");
+      const refused = lawDiff(dir);
+      expect(refused.err).toBe("");
+      expect(refused.status).toBe(1);
+      for (const surface of [
+        "weakened: gates.coverage.include",
+        "weakened: gates.tests.include",
+        "weakened: gates.tests.exclude",
+      ]) {
+        expect(refused.out).toContain(surface);
+      }
+      expect(refused.out).toContain("not excused");
+      const excused = lawDiff(dir, "--label-present");
+      expect(excused.status).toBe(0);
+    },
+    SLOW,
+  );
+
+  it(
     "refuses a commit that loosens budgets.page_js_bytes without the protocol-change label",
     () => {
       const dir = tempDir();

@@ -151,6 +151,12 @@
             },
             "shuffle": {
               "type": "boolean"
+            },
+            "include": {
+              "$ref": "#/$defs/relativeGlobs"
+            },
+            "exclude": {
+              "$ref": "#/$defs/relativeGlobs"
             }
           },
           "unevaluatedProperties": false
@@ -184,6 +190,9 @@
                   }
                 }
               }
+            },
+            "include": {
+              "$ref": "#/$defs/relativeGlobs"
             }
           },
           "unevaluatedProperties": false
@@ -559,6 +568,19 @@
         }
       },
       "unevaluatedProperties": false
+    },
+    "relGlob": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:$|/)).*\\S.*$"
+    },
+    "relativeGlobs": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/relGlob"
+      }
     },
     "relPath": {
       "type": "string",

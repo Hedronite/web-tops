@@ -169,6 +169,38 @@ describe("what a config grants", () => {
     expect(settingsOf(config(excluded)).globs).toEqual(["src/gen/**", "src/legacy/**"]);
   });
 
+  it("lists the effective scope glob sets, with defaults and extra test exclusions", () => {
+    expect(settingsOf(config()).sets).toEqual([
+      {
+        name: "gates.coverage.include",
+        loosens: "removed",
+        entries: ["src/**/*.{ts,tsx}"],
+      },
+      {
+        name: "gates.tests.include",
+        loosens: "removed",
+        entries: ["**/*.{test,spec}.?(c|m)[jt]s?(x)"],
+      },
+      {
+        name: "gates.tests.exclude",
+        loosens: "added",
+        entries: ["**/node_modules/**", "**/.git/**"],
+      },
+    ]);
+    const scoped = config(
+      'gates:\n  coverage:\n    include: ["*.ts"]\n  tests:\n    include: ["test/**/*.ts"]\n    exclude: ["src/**/*.spec.ts"]\n',
+    );
+    expect(settingsOf(scoped).sets).toEqual([
+      { name: "gates.coverage.include", loosens: "removed", entries: ["*.ts"] },
+      { name: "gates.tests.include", loosens: "removed", entries: ["test/**/*.ts"] },
+      {
+        name: "gates.tests.exclude",
+        loosens: "added",
+        entries: ["**/node_modules/**", "**/.git/**", "src/**/*.spec.ts"],
+      },
+    ]);
+  });
+
   it("makes not shuffling the tests weaker, and takes a moved ledger or baseline for review, not for better or worse", () => {
     expect(rank("gates:\n  tests: { shuffle: false }\n", "gates.tests.shuffle")).toBe(0);
     expect(shown("gates:\n  tests: { shuffle: false }\n", "gates.tests.shuffle")).toBe("off");

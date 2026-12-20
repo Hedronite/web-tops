@@ -1,6 +1,7 @@
 import { mapsStep, profileFor } from "../config/profiles.ts";
 import { exemptSelectors } from "../config/rendered.ts";
 import { requiredLayers } from "../config/required.ts";
+import { coverageScopeOf, testsScopeOf } from "../config/scope-defaults.ts";
 import { LAYER_IDS } from "../config/report.ts";
 import type { LayerKey, Profile, Project } from "../config/profiles.ts";
 import type { SizeLimitLayer, Switch, ThemesLayer, WebTopsConfig } from "../config/types.ts";
@@ -220,7 +221,7 @@ function floorFor(config: WebTopsConfig, coverage: CoverageConfig | undefined): 
 
 function coverageSettings(config: WebTopsConfig): CoverageSettings {
   const coverage = config.gates?.coverage;
-  return { linesFloor: floorFor(config, coverage), exclude: coverage?.exclude ?? [] };
+  return { linesFloor: floorFor(config, coverage), ...coverageScopeOf(coverage) };
 }
 
 function crapConfig(config: WebTopsConfig): Gates["crap"] {
@@ -281,7 +282,8 @@ function mutationSettings(config: WebTopsConfig): MutationSettings {
 }
 
 function testsSettings(config: WebTopsConfig): TestsSettings {
-  return { shuffle: config.gates?.tests?.shuffle ?? true };
+  const tests = config.gates?.tests;
+  return { shuffle: tests?.shuffle ?? true, ...testsScopeOf(tests) };
 }
 
 function togglesOf(config: WebTopsConfig, project: Project): Record<string, Toggle> {

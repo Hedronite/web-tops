@@ -237,12 +237,18 @@ export interface CoverageExclusion {
 export interface TestsSettings {
   /** `gates.tests.shuffle`. */
   readonly shuffle: boolean;
+  /** `gates.tests.include`: gate-owned test discovery globs when configured. */
+  readonly include?: readonly string[];
+  /** `gates.tests.exclude`: extra test exclusions added on top of the Vitest defaults. */
+  readonly exclude?: readonly string[];
 }
 
-/** Gate 3 settings from `gates.coverage`, with the class floor filled in by the adapter. */
+/** Gate 3 settings from `gates.coverage`, with the class floor and include defaults filled in by the adapter. */
 export interface CoverageSettings {
   /** `gates.coverage.lines_floor`, else the class profile's floor (WEB_TOPS.md section 5.2). */
   readonly linesFloor: number;
+  /** `gates.coverage.include`: measured source globs, defaulting to the class source glob. */
+  readonly include?: readonly string[];
   /** `gates.coverage.exclude`: reasoned exclusions beyond the defaults of section 6.1. */
   readonly exclude: readonly CoverageExclusion[];
 }

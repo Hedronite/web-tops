@@ -38,7 +38,10 @@ const noteOf = (settings: Snapshot["settings"]): string | undefined =>
 describe("the note of the settings surface", () => {
   it("is what is not compared, alone, when the settings were compared", () => {
     expect(
-      noteOf({ state: "ok", value: { values: new Map(), globs: [], config: bareConfig() } }),
+      noteOf({
+        state: "ok",
+        value: { values: new Map(), globs: [], sets: [], config: bareConfig() },
+      }),
     ).toBe(notCompared());
   });
 

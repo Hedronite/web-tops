@@ -24,9 +24,15 @@ gates:
     enabled: true
     runner: vitest
     shuffle: true
+    include:
+      - "**/*.{test,spec}.?(c|m)[jt]s?(x)"
+    exclude:
+      - "src/**/*.spec.ts"
   coverage:
     enabled: true
     lines_floor: 85
+    include:
+      - "src/**/*.{ts,tsx}"
     exclude:
       - { glob: "src/generated/**", reason: "written by the schema compiler" }
   crap:

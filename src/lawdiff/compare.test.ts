@@ -3,8 +3,18 @@ import { describe, expect, it } from "vitest";
 import { parseConfig } from "../config/validate.ts";
 import type { WebTopsConfig } from "../config/types.ts";
 import { compareSnapshots, weakenedCount } from "./compare.ts";
+import { settingsOf as settingsFromConfig } from "./settings.ts";
 import { compareProfiles, profileNote } from "./profile.ts";
-import type { Cruise, Part, Profile, ProjectSets, Ranked, Snapshot, Surface } from "./types.ts";
+import type {
+  Cruise,
+  GlobSet,
+  Part,
+  Profile,
+  ProjectSets,
+  Ranked,
+  Snapshot,
+  Surface,
+} from "./types.ts";
 
 const absent: Part<never> = { state: "absent" };
 const none = new Map<string, string>();
@@ -43,8 +53,16 @@ const minimalConfig = (): WebTopsConfig => {
 
 const settingsOf = (key: string, value: Ranked, globs: string[] = []): Snapshot["settings"] => ({
   state: "ok",
-  value: { values: new Map([[key, value]]), globs, config: minimalConfig() },
+  value: { values: new Map([[key, value]]), globs, sets: [], config: minimalConfig() },
 });
+
+function configured(extra = ""): Snapshot["settings"] {
+  const read = parseConfig(
+    'protocol: "' + PROTOCOL + '"\nversion: "1"\npackage: fixture\nclass: ts-library\n' + extra,
+  );
+  if (!read.ok) throw new Error("fixture config");
+  return { state: "ok", value: settingsFromConfig(read.value) };
+}
 
 const snapshot = (extra: Partial<Snapshot> = {}): Snapshot => ({
   tracked: ["a.ts"],
@@ -144,6 +162,80 @@ describe("every surface of the diff", () => {
       ["weakened", "src/**"],
       ["strengthened", "old/**"],
     ]);
+  });
+
+  it("weakens when coverage or tests includes are narrowed/removed and when test excludes are added", () => {
+    const base = snapshot({ settings: configured() });
+    const head = snapshot({
+      settings: configured(
+        'gates:\n  coverage:\n    include: ["src/**/*.ts"]\n  tests:\n    include: ["src/**/*.test.ts"]\n    exclude: ["src/**/*.spec.ts"]\n',
+      ),
+    });
+    const surface = compareSnapshots(base, head, none)[2];
+    expect(surface?.items.map((item) => [item.what, item.change, item.where])).toEqual([
+      ["gates.coverage.include", "strengthened", "src/**/*.ts"],
+      ["gates.coverage.include", "weakened", "src/**/*.{ts,tsx}"],
+      ["gates.tests.include", "strengthened", "src/**/*.test.ts"],
+      ["gates.tests.include", "weakened", "**/*.{test,spec}.?(c|m)[jt]s?(x)"],
+      ["gates.tests.exclude", "weakened", "src/**/*.spec.ts"],
+    ]);
+    expect(surface?.items.filter((item) => item.change === "weakened")).toHaveLength(3);
+    const removed = snapshot({
+      settings: configured(
+        'gates:\n  coverage:\n    include: ["src/**/*.{ts,tsx}"]\n  tests:\n    include: ["src/**/*.test.ts"]\n',
+      ),
+    });
+    const custom = snapshot({
+      settings: configured(
+        'gates:\n  coverage:\n    include: ["src/**/*.{ts,tsx}", "tools/**/*.ts"]\n  tests:\n    include: ["src/**/*.test.ts", "test/**/*.ts"]\n',
+      ),
+    });
+    const dropped = compareSnapshots(custom, removed, none)[2];
+    expect(dropped?.items.map((item) => [item.what, item.change, item.where])).toEqual([
+      ["gates.coverage.include", "weakened", "tools/**/*.ts"],
+      ["gates.tests.include", "weakened", "test/**/*.ts"],
+    ]);
+  });
+
+  it("strengthens when includes gain entries and test excludes are dropped", () => {
+    const base = snapshot({
+      settings: configured(
+        'gates:\n  coverage:\n    include: ["src/**/*.ts"]\n  tests:\n    include: ["src/**/*.test.ts"]\n    exclude: ["src/generated/**"]\n',
+      ),
+    });
+    const head = snapshot({
+      settings: configured(
+        'gates:\n  coverage:\n    include: ["src/**/*.ts", "lib/**/*.ts"]\n  tests:\n    include: ["src/**/*.test.ts", "test/**/*.ts"]\n',
+      ),
+    });
+    const surface = compareSnapshots(base, head, none)[2];
+    expect(surface?.items.map((item) => [item.what, item.change, item.where])).toEqual([
+      ["gates.coverage.include", "strengthened", "lib/**/*.ts"],
+      ["gates.tests.include", "strengthened", "test/**/*.ts"],
+      ["gates.tests.exclude", "strengthened", "src/generated/**"],
+    ]);
+    expect(weakenedCount(surface === undefined ? [] : [surface])).toBe(0);
+  });
+
+  it("handles a glob set present at one ref only and counts each compared entry", () => {
+    const partial = (sets: readonly GlobSet[]): Snapshot["settings"] => ({
+      state: "ok",
+      value: { values: new Map([["enforce", strong]]), globs: [], sets, config: minimalConfig() },
+    });
+    const base = snapshot({
+      settings: partial([{ name: "gates.tests.exclude", loosens: "added", entries: ["a/**"] }]),
+    });
+    const head = snapshot({ settings: partial([]) });
+    const surface = compareSnapshots(base, head, none)[2];
+    expect(surface?.compared).toBe(2);
+    expect(surface?.items.map((item) => [item.what, item.change, item.where])).toEqual([
+      ["gates.tests.exclude", "strengthened", "a/**"],
+    ]);
+    const added = snapshot({
+      settings: partial([{ name: "gates.tests.exclude", loosens: "added", entries: ["a/**"] }]),
+    });
+    const adding = compareSnapshots(head, added, none)[2];
+    expect(adding?.items.map((item) => [item.change, item.where])).toEqual([["weakened", "a/**"]]);
   });
 
   it("says how many files and rules were compared, and weakens on a tracked file ESLint no longer reaches", () => {
