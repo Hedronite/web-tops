@@ -3,9 +3,12 @@ import { join, resolve, sep } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
 import { runLockCli } from "../cli/lock.ts";
+import { MUTATION_TOOLS } from "../lock/candidates.ts";
 import { parseLock } from "../lock/format.ts";
 import { NODE_RANGE, TOOL_PINS } from "../lock/pins.ts";
-import { runInit } from "./run.ts";
+import type { DropIn } from "./profile.ts";
+import { loadProfile } from "./profile.ts";
+import { pinTools, runInit } from "./run.ts";
 import { fakeHost, madeDirs, put, tempDir } from "./test-support.ts";
 
 afterAll(() => {
@@ -122,5 +125,35 @@ describe("init locks declared installed pinned runtime dependencies", () => {
     install(dir, "fast-check", TOOL_PINS["fast-check"]);
     expect(runInit({ className: "workspace-root", dir, force: false }).code).toBe(0);
     expect(lockOf(dir)).toEqual({ webtops: pkg.version, node: NODE_RANGE });
+  });
+});
+
+describe("init pins Stryker tools when its written config leaves mutation enabled", () => {
+  function enabledProfile(): DropIn {
+    const loaded = loadProfile("ts-library");
+    if (!loaded.ok) throw new Error(loaded.error);
+    const disabled = { ...loaded.profile.disabled };
+    delete disabled["mutation"];
+    return { ...loaded.profile, disabled };
+  }
+
+  it("leaves Stryker out of a profile that writes mutation disabled", () => {
+    const loaded = loadProfile("ts-library");
+    if (!loaded.ok) throw new Error(loaded.error);
+    const pins = pinTools(loaded.profile, false, tempDir());
+    if (typeof pins === "string") throw new Error(pins);
+    for (const tool of MUTATION_TOOLS) {
+      expect(pins.lock[tool]).toBeUndefined();
+      expect(pins.install.some((entry) => entry.startsWith(`${tool}@`))).toBe(false);
+    }
+  });
+
+  it("pins and installs all three Stryker tools at their exact versions when mutation is enabled", () => {
+    const pins = pinTools(enabledProfile(), false, tempDir());
+    if (typeof pins === "string") throw new Error(pins);
+    for (const tool of MUTATION_TOOLS) {
+      expect(pins.lock[tool]).toBe(TOOL_PINS[tool]);
+      expect(pins.install).toContain(`${tool}@${TOOL_PINS[tool]}`);
+    }
   });
 });

@@ -71,10 +71,61 @@ export interface PublintReport {
   readonly errors: readonly string[];
 }
 
-/** What attw said: its exit code and each problem with the entry point it names. The laws layer reads this as `attw-json`. */
+export interface AttwProblem {
+  readonly kind: string;
+  readonly entrypoint: string;
+  readonly resolutionKind?: string;
+}
+
+/** What attw said: its exit code and each active problem with the entry point it names. The laws layer reads this as `attw-json`. */
 export interface AttwReport {
   readonly code: number | null;
-  readonly problems: readonly { readonly kind: string; readonly entrypoint: string }[];
+  readonly problems: readonly AttwProblem[];
+}
+
+export type AttwProfile = "strict" | "esm-only";
+
+const PROFILE_IGNORES: Partial<Readonly<Record<AttwProfile, readonly string[]>>> = {
+  "esm-only": ["node10", "node16-cjs"],
+};
+
+const ASSET_EXTENSIONS = [
+  "css",
+  "json",
+  "svg",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "avif",
+  "ico",
+  "woff",
+  "woff2",
+  "ttf",
+  "otf",
+  "eot",
+  "wasm",
+  "map",
+  "txt",
+  "md",
+  "html",
+  "htm",
+  "xml",
+  "yaml",
+  "yml",
+] as const;
+
+const ASSET_ENTRYPOINT = new RegExp(`\\.(?:${ASSET_EXTENSIONS.join("|")})$`, "iu");
+
+/** The attw profile the kit runs: esm-only for an ESM-only package, else attw's strict default. */
+export function attwProfile(esmOnly: boolean): AttwProfile {
+  return esmOnly ? "esm-only" : "strict";
+}
+
+/** Whether an attw entrypoint is a non-JS/TS static asset, which attw cannot type-check and the kit skips. */
+export function isAssetEntrypoint(entrypoint: string): boolean {
+  return ASSET_ENTRYPOINT.test(entrypoint);
 }
 
 interface Part<T> {
@@ -106,35 +157,102 @@ function entrypointOf(entry: unknown): string {
   return isRecord(entry) ? str(entry["entrypoint"], "?") : "?";
 }
 
-function attwProblemList(problems: unknown): AttwReport["problems"] {
+function kindOf(entry: unknown, fallback: string): string {
+  return isRecord(entry) ? str(entry["kind"], fallback) : fallback;
+}
+
+function resolutionKindOf(entry: unknown): { readonly resolutionKind?: string } {
+  if (!isRecord(entry)) {
+    return {};
+  }
+  const resolutionKind = entry["resolutionKind"];
+  return typeof resolutionKind === "string" ? { resolutionKind } : {};
+}
+
+function problemOf(entry: unknown, group: string): AttwProblem {
+  return {
+    kind: kindOf(entry, group),
+    entrypoint: entrypointOf(entry),
+    ...resolutionKindOf(entry),
+  };
+}
+
+function attwProblemList(problems: unknown): readonly AttwProblem[] {
   if (!isRecord(problems)) {
     return [];
   }
   return Object.entries(problems).flatMap(([kind, entries]) =>
-    arrayOf(entries).map((entry) => ({ kind, entrypoint: entrypointOf(entry) })),
+    arrayOf(entries).map((entry) => problemOf(entry, kind)),
   );
 }
 
-function attwProblems(result: ExecResult): RawFinding[] {
+function resolutionIgnored(profile: AttwProfile, resolutionKind: string | undefined): boolean {
+  if (resolutionKind === undefined) {
+    return false;
+  }
+  const ignored = PROFILE_IGNORES[profile];
+  return ignored !== undefined && ignored.includes(resolutionKind);
+}
+
+function problemActive(problem: AttwProblem, profile: AttwProfile): boolean {
+  if (resolutionIgnored(profile, problem.resolutionKind)) {
+    return false;
+  }
+  return !isAssetEntrypoint(problem.entrypoint);
+}
+
+function problemFinding(problem: AttwProblem): RawFinding {
+  return failFinding("attw", `attw:${problem.kind}`, `entrypoint ${problem.entrypoint}`);
+}
+
+function emptyProblemsFinding(result: ExecResult): RawFinding {
+  return failFinding(
+    "attw",
+    "attw-failed",
+    `attw exited ${String(result.code)} with no listed problems`,
+  );
+}
+
+function failedAttwPart(result: ExecResult, parsed: boolean, head: RawFinding): Part<AttwReport> {
+  const failure = parsed
+    ? emptyProblemsFinding(result)
+    : exitFinding("attw", "attw-failed", "attw", result, "stderr");
+  return { findings: [head, failure], report: { code: result.code, problems: [] } };
+}
+
+function groupedProblems(value: unknown): readonly AttwProblem[] {
+  return attwProblemList(isRecord(value) ? value["problems"] : undefined);
+}
+
+function activeAttwReport(
+  result: ExecResult,
+  active: readonly AttwProblem[],
+  head: RawFinding,
+): Part<AttwReport> {
+  return {
+    findings: [head, ...active.map(problemFinding)],
+    report: { code: active.length === 0 ? 0 : result.code, problems: active },
+  };
+}
+
+function activeAttwProblems(
+  result: ExecResult,
+  profile: AttwProfile,
+  head: RawFinding,
+): Part<AttwReport> {
   const value = parseJson(result.stdout);
   if (value === undefined) {
-    return [exitFinding("attw", "attw-failed", "attw", result, "stderr")];
+    return failedAttwPart(result, false, head);
   }
-  const found = attwProblemList(isRecord(value) ? value["problems"] : undefined).map((problem) =>
-    failFinding("attw", `attw:${problem.kind}`, `entrypoint ${problem.entrypoint}`),
-  );
-  return found.length > 0
-    ? found
-    : [
-        failFinding(
-          "attw",
-          "attw-failed",
-          `attw exited ${String(result.code)} with no listed problems`,
-        ),
-      ];
+  const problems = groupedProblems(value);
+  if (problems.length === 0) {
+    return failedAttwPart(result, true, head);
+  }
+  const active = problems.filter((problem) => problemActive(problem, profile));
+  return activeAttwReport(result, active, head);
 }
 
-function attwProfile(esmOnly: boolean): RawFinding {
+function attwProfileFinding(esmOnly: boolean): RawFinding {
   return {
     tool: "attw",
     rule: "attw-profile",
@@ -145,25 +263,21 @@ function attwProfile(esmOnly: boolean): RawFinding {
   };
 }
 
-function attwReport(result: ExecResult): AttwReport {
-  const value = result.code === 0 ? undefined : parseJson(result.stdout);
-  return {
-    code: result.code,
-    problems: attwProblemList(isRecord(value) ? value["problems"] : undefined),
-  };
+function attwArgs(file: string, esmOnly: boolean): string[] {
+  return [file, "--format", "json", ...(esmOnly ? ["--profile", "esm-only"] : [])];
 }
 
 async function attwPart(step: StepContext, file: string): Promise<Part<AttwReport>> {
   const esmOnly = isEsmOnly(step);
-  const profile = esmOnly ? ["--profile", "esm-only"] : [];
-  const head = attwProfile(esmOnly);
-  const outcome = await ran(step, "attw", [file, "--format", "json", ...profile]);
+  const head = attwProfileFinding(esmOnly);
+  const outcome = await ran(step, "attw", attwArgs(file, esmOnly));
   if ("failed" in outcome) {
     return { findings: [head, ...outcome.failed.findings] };
   }
   const { result } = outcome;
-  const found = result.code === 0 ? [] : attwProblems(result);
-  return { findings: [head, ...found], report: attwReport(result) };
+  return result.code === 0
+    ? { findings: [head], report: { code: 0, problems: [] } }
+    : activeAttwProblems(result, attwProfile(esmOnly), head);
 }
 
 /** Writes a tool's report beside the other artifacts of the layer, and names it, or names nothing when the tool gave none. */

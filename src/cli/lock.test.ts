@@ -343,6 +343,39 @@ describe("webtops lock --update", () => {
   });
 });
 
+describe("webtops lock: Stryker pins follow gates.mutation.enabled", () => {
+  const MUTATION_ON =
+    'protocol: "0.6.0"\nclass: ts-library\ngates:\n  mutation:\n    scope: diff\n';
+  const MUTATION_OFF =
+    'protocol: "0.6.0"\nclass: ts-library\ngates:\n  mutation:\n    enabled: false\n    reason: off\n';
+
+  function configProject(config: string): string {
+    const dir = project();
+    put(dir, "web-tops.yaml", config);
+    put(dir, "package.json", JSON.stringify({ devDependencies: { eslint: "9.39.5" } }));
+    for (const tool of STRYKER) install(dir, tool, "10.1.1");
+    return dir;
+  }
+
+  it("fails verify when mutation is enabled and the lock omits the three Stryker pins, and update adds them", async () => {
+    const dir = configProject(MUTATION_ON);
+    const failed = await cli(["--verify"], dir);
+    expect(failed.code).toBe(2);
+    for (const tool of STRYKER) expect(failed.err).toContain(tool);
+    expect((await cli(["--update"], dir)).code).toBe(0);
+    const lock = lockOf(dir);
+    for (const tool of STRYKER) expect(lock[tool]).toBe("10.1.1");
+    expect((await cli(["--verify"], dir)).code).toBe(0);
+  });
+
+  it("does not require or add Stryker pins when mutation is disabled, even when installed", async () => {
+    const dir = configProject(MUTATION_OFF);
+    expect((await cli(["--verify"], dir)).code).toBe(0);
+    expect((await cli(["--update"], dir)).code).toBe(0);
+    for (const tool of STRYKER) expect(lockOf(dir)[tool]).toBeUndefined();
+  });
+});
+
 describe("webtops lock --verify: a pinned, installed tool the lock does not name (W-41)", () => {
   it("fails, naming the tool, and says where it is pinned", async () => {
     const dir = project();

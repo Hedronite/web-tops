@@ -6,18 +6,25 @@ import { exitCodeOf, notEvaluated, readingOf } from "./reading.ts";
 interface Problem {
   readonly kind: string;
   readonly entrypoint: string;
+  readonly resolutionKind?: string;
 }
 
-/** What gate 1 kept of attw: its exit code and each problem with the entry point it names. */
+/** What gate 1 kept of attw: its exit code and each active problem with the entry point it names. */
 export interface AttwResult {
   readonly code: number | null;
   readonly problems: readonly Problem[];
 }
 
 function problemOf(item: unknown): Problem[] {
-  return isRecord(item)
-    ? [{ kind: str(item["kind"], "?"), entrypoint: str(item["entrypoint"], "?") }]
-    : [];
+  if (!isRecord(item)) {
+    return [];
+  }
+  const problem: Problem = {
+    kind: str(item["kind"], "?"),
+    entrypoint: str(item["entrypoint"], "?"),
+  };
+  const resolutionKind = item["resolutionKind"];
+  return [typeof resolutionKind === "string" ? { ...problem, resolutionKind } : problem];
 }
 
 export function readAttw(text: string | undefined): AttwResult | undefined {

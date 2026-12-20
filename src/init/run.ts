@@ -1,7 +1,7 @@
 import { ownValue } from "../config/own.ts";
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { declaredNames } from "../lock/candidates.ts";
+import { declaredNames, MUTATION_TOOLS } from "../lock/candidates.ts";
 import { serializeLock } from "../lock/format.ts";
 import { resolvePackage } from "../lock/resolve.ts";
 import { NODE_RANGE, TOOL_PINS } from "../lock/pins.ts";
@@ -133,8 +133,14 @@ function addRuntimePins(lock: Map<string, string>, dir: string): void {
   }
 }
 
+/** The pinned tools a class's written config installs: its profile tools, plus mutation's three pins when mutation is not written off. */
+export function profilePinnedTools(profile: DropIn, astro: boolean): readonly string[] {
+  const mapped = [...profile.tools, ...conditionalTools(profile, astro)];
+  return profile.disabled["mutation"] === undefined ? [...mapped, ...MUTATION_TOOLS] : mapped;
+}
+
 /** The lock's tool pins and the install line for them (web-tops first, for the presets the importers name), or the tool that has no pin. */
-function pinTools(
+export function pinTools(
   profile: DropIn,
   astro: boolean,
   dir: string,
@@ -144,7 +150,7 @@ function pinTools(
     ["node", NODE_RANGE],
   ]);
   const install: string[] = [`@hedronite/web-tops@${pkg.version}`];
-  for (const tool of [...profile.tools, ...conditionalTools(profile, astro)]) {
+  for (const tool of profilePinnedTools(profile, astro)) {
     const version: unknown = ownValue(TOOL_PINS, tool);
     if (typeof version !== "string")
       return `profiles/${profile.class}.yaml pins ${tool}, which has no exact version`;

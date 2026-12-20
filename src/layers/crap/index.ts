@@ -6,7 +6,7 @@ import { scoreFile, type CrapRow } from "../../crap/score.ts";
 import { changedRanges, touched } from "../../crap/scope.ts";
 import type { Layer, LayerContext, LayerResult } from "../../gate/types.ts";
 import type { RawFinding } from "../../report/findings.ts";
-import { excludesOf, inScope } from "../coverage/scope.ts";
+import { inConfiguredScope } from "../coverage/scope.ts";
 import { trackedFiles } from "../coverage/tracked.ts";
 import { failFinding, isRecord, parseJson, readOutput, relativeTo } from "../hygiene/tooling.ts";
 import { ratchetHeld } from "../../baseline/state.ts";
@@ -59,8 +59,7 @@ function typescriptOf(cwd: string): { readonly ts: Ts } | { readonly finding: Ra
   try {
     return { ts: loadTypeScript(cwd) };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "typescript could not be loaded";
-    return { finding: failFinding("webtops", "typescript-missing", message) };
+    return { finding: failFinding("webtops", "typescript-missing", String(error)) };
   }
 }
 
@@ -113,9 +112,8 @@ function scoreOne(ctx: LayerContext, inputs: Inputs, file: string): Scored {
 
 /** Every scored function of the tracked files in scope, and a finding for each file the counter could not read. */
 function scoreAll(ctx: LayerContext, inputs: Inputs): { rows: CrapRow[]; findings: RawFinding[] } {
-  const excludes = excludesOf(ctx.config);
   const outcomes = inputs.files
-    .filter((file) => inScope(file, excludes))
+    .filter((file) => inConfiguredScope(ctx.config, file))
     .map((file) => scoreOne(ctx, inputs, file));
   return {
     rows: outcomes.flatMap((outcome) => ("rows" in outcome ? outcome.rows : [])),
