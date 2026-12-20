@@ -44,6 +44,7 @@
   },
   "files": [
     "dist/config",
+    "dist/render",
     "src",
     "!src/**/*.test.ts",
     "!src/**/test-support*.ts",
@@ -66,7 +67,7 @@
     "lint": "eslint .",
     "test": "vitest run --coverage --sequence.shuffle",
     "format:check": "prettier --check .",
-    "build": "tsc -p packages/eslint-plugin-webtops/tsconfig.build.json && tsc -p tsconfig.config.build.json && node scripts/rewrite-dts.mjs dist/config",
+    "build": "tsc -p packages/eslint-plugin-webtops/tsconfig.build.json && tsc -p tsconfig.config.build.json && tsc -p tsconfig.render.build.json && node scripts/rewrite-dts.mjs dist/config",
     "tarball:gate": "bunx vitest run src/packaging/tarball-gate.test.ts"
   },
   "dependencies": {

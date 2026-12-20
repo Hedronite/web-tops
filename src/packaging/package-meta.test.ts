@@ -62,6 +62,7 @@ describe("G3a-2: @hedronite/web-tops public package metadata", () => {
     expect(list).toEqual(
       expect.arrayContaining([
         "dist/config",
+        "dist/render",
         "!src/**/*.test.ts",
         "!src/**/test-support*.ts",
         "packages/eslint-plugin-webtops/dist",

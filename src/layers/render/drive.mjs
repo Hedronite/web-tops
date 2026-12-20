@@ -4,12 +4,40 @@
 // transform or opacity animation does not make a settled page disagree with itself.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, sep } from "node:path";
 import process from "node:process";
-import { URL } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 import pixelmatch from "pixelmatch";
 import { PNG } from "pngjs";
 import {
+  ACTIVITY_RECORDER,
+  MOTION_STEPS,
+  READ_ACTIVITY,
+  WATCH_SHEETS,
+  trailingActivity,
+} from "./activity.mjs";
+
+const sourcePath = fileURLToPath(import.meta.url);
+const INSTALLED = sourcePath.split(sep).includes("node_modules");
+const helpers = INSTALLED
+  ? await Promise.all([
+      import("../../../dist/render/walk.js"),
+      import("../../../dist/render/frames.js"),
+      import("../../../dist/render/region.js"),
+      import("../../../dist/render/motion.js"),
+      import("../../../dist/render/colour.js"),
+      import("../../../dist/render/settle.js"),
+    ])
+  : await Promise.all([
+      import("./walk.ts"),
+      import("./frames.ts"),
+      import("./region.ts"),
+      import("./motion.ts"),
+      import("./colour.ts"),
+      import("./settle.ts"),
+    ]);
+const [walk, frames, region, motion, colour, settle] = helpers;
+const {
   reachedStep,
   FOCUS_MAX_TABS,
   blockOf,
@@ -23,18 +51,11 @@ import {
   record,
   walksFocus,
   whereOf,
-} from "./walk.ts";
-import { blockedFor, continuesStep, nextFramePlan, offsetBy } from "./frames.ts";
-import {
-  attributeCluster,
-  changedBoxes,
-  changedPixels,
-  cropOf,
-  scaleOf,
-  viewportClip,
-  viewportOf,
-} from "./region.ts";
-import {
+} = walk;
+const { blockedFor, continuesStep, nextFramePlan, offsetBy } = frames;
+const { attributeCluster, changedBoxes, changedPixels, cropOf, scaleOf, viewportClip, viewportOf } =
+  region;
+const {
   cappedFact,
   changedSteps,
   colorScheme,
@@ -49,16 +70,9 @@ import {
   ownRises,
   settlesEarly,
   stepsOf,
-} from "./motion.ts";
-import { pairWithBackground, sentinelFor, tokensOf } from "./colour.ts";
-import { agreedFacts, disagreement, nextStable, ready, singlesOf, statusOf } from "./settle.ts";
-import {
-  ACTIVITY_RECORDER,
-  MOTION_STEPS,
-  READ_ACTIVITY,
-  WATCH_SHEETS,
-  trailingActivity,
-} from "./activity.mjs";
+} = motion;
+const { pairWithBackground, sentinelFor, tokensOf } = colour;
+const { agreedFacts, disagreement, nextStable, ready, singlesOf, statusOf } = settle;
 
 const request = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const projectLoad = createRequire(join(request.cwd, "package.json"));

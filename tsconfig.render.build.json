@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist/render",
+    "rootDir": "src/layers/render",
+    "declaration": false,
+    "rewriteRelativeImportExtensions": true,
+    "types": ["node"]
+  },
+  "include": [
+    "src/layers/render/colour.ts",
+    "src/layers/render/frames.ts",
+    "src/layers/render/motion.ts",
+    "src/layers/render/region.ts",
+    "src/layers/render/settle.ts",
+    "src/layers/render/walk.ts"
+  ]
+}
