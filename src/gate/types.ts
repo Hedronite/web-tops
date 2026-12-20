@@ -316,6 +316,8 @@ export interface GateOptions {
   /** `--only`: one layer id. */
   readonly only?: string;
   readonly base?: string;
+  /** `--changed`: gate only workspace members affected by changes since `base`. */
+  readonly changed?: boolean;
   /** `--shard i/n`: partition mutation entries across `count` jobs (`1 <= index <= count <= 6`). */
   readonly shard?: ShardSpec;
   /** `--join <dir>`: directory of shard partial mutation artifacts to unify. */

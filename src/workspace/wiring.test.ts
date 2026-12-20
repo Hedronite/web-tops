@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -195,6 +195,55 @@ describe("G2a-3b workspace-root refusals", () => {
     expect(await h.run(["--join", "shards"])).toBe(0);
     const second = vi.mocked(runWorkspaceGate).mock.calls[1];
     expect(second?.[0].options.join).toBe("shards");
+    expect(await h.run(["--join", "shards", "--only", "tests"])).toBe(0);
+    const third = vi.mocked(runWorkspaceGate).mock.calls[2];
+    expect(third?.[0].options).toMatchObject({ join: "shards", only: "tests" });
+  });
+
+  it("passes --changed to the conductor and refuses it on non-workspace classes", async () => {
+    const dir = project();
+    const h = harness(dir);
+    vi.mocked(discoverWorkspace).mockResolvedValue(discoveryFor(dir));
+    vi.mocked(runWorkspaceGate).mockResolvedValue({
+      report: fakeReport(),
+      exitCode: 0,
+      problems: [],
+    });
+    expect(await h.run(["--changed"])).toBe(0);
+    const first = vi.mocked(runWorkspaceGate).mock.calls[0];
+    expect(first?.[0].options.changed).toBe(true);
+    const lib = harness(project(), {
+      loadConfig: () => Promise.resolve({ ok: true, config: cfg() }),
+    });
+    expect(await lib.run(["--changed"])).toBe(2);
+    expect(lib.io.stderr()).toContain("--changed is only for workspace-root");
+    const joinOnly = harness(project(), {
+      loadConfig: () => Promise.resolve({ ok: true, config: cfg() }),
+    });
+    expect(await joinOnly.run(["--join", "shards", "--only", "tests"])).toBe(2);
+    expect(joinOnly.io.stderr()).toContain("--join and --only cannot be used together");
+    const only = harness(project(), {
+      loadConfig: () => Promise.resolve({ ok: true, config: cfg() }),
+    });
+    expect(await only.run(["--dry-run", "--only", "tests"])).toBe(0);
+    const join = harness(project(), {
+      loadConfig: () => Promise.resolve({ ok: true, config: cfg() }),
+    });
+    expect(await join.run(["--dry-run", "--join", "shards"])).toBe(0);
+  });
+
+  it("allows an ordinary non-workspace run through the non-workspace refusal", async () => {
+    const lib = harness(project(), {
+      loadConfig: () => Promise.resolve({ ok: true, config: cfg() }),
+    });
+    expect(await lib.run(["--dry-run"])).toBe(0);
+  });
+
+  it("refuses a nested gate run with the named reason", async () => {
+    const dir = project();
+    const nested = harness(dir, { env: { WEBTOPS_GATE_ROOTS: realpathSync(dir) } });
+    expect(await nested.run(["--changed"])).toBe(2);
+    expect(nested.io.stderr()).toContain('refused "gate --changed": it was started by a gate run');
   });
 
   it("prints join structural problems with exit 2 and no stdout report", async () => {

@@ -271,6 +271,21 @@ describe("G2b shard partial writing and reading", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("accepts changed true partials and refuses a changed option mismatch", () => {
+    const dir = tempWorkspaceDir();
+    const files = writePair(dir, { changed: true }, { changed: true });
+    expect(readShardReports(expectations(dir, { options: { ...OPTIONS, changed: true } })).ok).toBe(
+      true,
+    );
+    expect(readShardReports(expectations(dir))).toEqual({
+      ok: false,
+      problems: [
+        `${files.first}: changed differs from the joining options`,
+        `${files.second}: changed differs from the joining options`,
+      ],
+    });
+  });
+
   it("accepts nullable run identity values, a positive seed and max_tier 3", () => {
     const dir = tempWorkspaceDir();
     const run = { sha: null, bun: null, node: null, tools: {}, seed: 3 };
@@ -389,7 +404,7 @@ describe("G2b shard partial writing and reading", () => {
       (base) => ({ ...base, shard: 2 }),
       "shard number does not match its filename",
     ],
-    ["changed", (base) => ({ ...base, changed: true }), "changed must be false"],
+    ["changed", (base) => ({ ...base, changed: "yes" }), "changed must be a boolean"],
     ["base", (base) => ({ ...base, base: "" }), "base must be a non-empty string"],
     ["max_tier", (base) => ({ ...base, max_tier: 4 }), "max_tier must be 0..3"],
     ["only", (base) => ({ ...base, only: 3 }), "only must be null or a non-empty string"],

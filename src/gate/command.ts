@@ -344,12 +344,22 @@ function nestedRefusal(
     : `refused "${["gate", ...argv].join(" ")}": it was started by a gate run over this project (named in ${GATE_ROOTS}), whose .web-tops/out it would delete`;
 }
 
+function nonWorkspaceRefusal(options: GateOptions, io: Io): number | undefined {
+  if (options.join !== undefined && options.only !== undefined) {
+    return fail(io, 2, ["--join and --only cannot be used together"]);
+  }
+  if (options.changed === true) return fail(io, 2, ["--changed is only for workspace-root"]);
+  return undefined;
+}
+
 async function codeGate(
   options: GateOptions,
   config: GateConfig,
   io: Io,
   deps: GateDeps,
 ): Promise<number> {
+  const refusal = nonWorkspaceRefusal(options, io);
+  if (refusal !== undefined) return refusal;
   const prepared = await resolveRun(options, config, io, deps);
   return typeof prepared === "number" ? prepared : conclude(prepared, io, deps);
 }
@@ -392,7 +402,7 @@ export async function gateCommand(
   io: Io,
   deps: GateDeps,
 ): Promise<number> {
-  const parsed = parseGateArgs(argv);
+  const parsed = parseGateArgs(argv, true);
   if (!parsed.ok) return parseFailure(argv, io, deps, parsed.error);
   const nested = nestedRefusal(argv, parsed.options, deps);
   if (nested !== undefined) return fail(io, 2, [nested]);

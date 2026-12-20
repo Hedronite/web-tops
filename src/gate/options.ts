@@ -18,6 +18,7 @@ interface Draft {
   json: boolean;
   dryRun: boolean;
   all: boolean;
+  changed: boolean;
 }
 
 /** Reads the value that follows a flag (`--flag=value` or the next argument). */
@@ -33,11 +34,12 @@ const TIERS: ReadonlyMap<string, Tier> = new Map<string, Tier>([
   ["3", 3],
 ]);
 
-const SWITCHES: ReadonlyMap<string, "keepGoing" | "json" | "dryRun" | "all"> = new Map([
+const SWITCHES: ReadonlyMap<string, "keepGoing" | "json" | "dryRun" | "all" | "changed"> = new Map([
   ["--keep-going", "keepGoing"],
   ["--json", "json"],
   ["--dry-run", "dryRun"],
   ["--all", "all"],
+  ["--changed", "changed"],
 ] as const);
 
 const maxTier: ValuedFlag = (draft, take) => {
@@ -176,6 +178,7 @@ function optionsOf(draft: Draft): GateOptions {
   return {
     maxTier: draft.maxTier,
     ...optionalOf(draft),
+    ...(draft.changed ? { changed: true } : {}),
     keepGoing: draft.keepGoing,
     json: draft.json,
     dryRun: draft.dryRun,
@@ -193,20 +196,34 @@ const shardJoinTests = (draft: Draft): string | undefined =>
   draft.joinTests !== undefined && draft.shard !== undefined
     ? "--join-tests and --shard cannot be used together"
     : undefined;
-const joinOnly = (draft: Draft): string | undefined =>
-  draft.only === undefined ? undefined : "--join and --only cannot be used together";
-function joinConflict(draft: Draft): string | undefined {
+function joinStructuralConflict(draft: Draft): string | undefined {
   const both = shardJoinTests(draft);
   if (both !== undefined) return both;
-  if (draft.join === undefined) {
-    return loneJoinTests(draft);
-  }
-  if (draft.shard !== undefined) return "--join and --shard cannot be used together";
-  return joinOnly(draft);
+  if (draft.join === undefined) return loneJoinTests(draft);
+  return draft.shard !== undefined ? "--join and --shard cannot be used together" : undefined;
 }
 
-export function parseGateArgs(argv: readonly string[]): ParsedOptions {
-  const draft: Draft = { maxTier: 1, keepGoing: false, json: false, dryRun: false, all: false };
+function joinOnlyConflict(draft: Draft, allowJoinOnly: boolean | undefined): string | undefined {
+  return draft.only === undefined || allowJoinOnly
+    ? undefined
+    : "--join and --only cannot be used together";
+}
+
+function joinConflict(draft: Draft, allowJoinOnly: boolean | undefined): string | undefined {
+  const structural = joinStructuralConflict(draft);
+  if (structural !== undefined) return structural;
+  return draft.join === undefined ? undefined : joinOnlyConflict(draft, allowJoinOnly);
+}
+
+export function parseGateArgs(argv: readonly string[], allowJoinOnly?: boolean): ParsedOptions {
+  const draft: Draft = {
+    maxTier: 1,
+    keepGoing: false,
+    json: false,
+    dryRun: false,
+    all: false,
+    changed: false,
+  };
   const queue = [...argv];
   for (let argument = queue.shift(); argument !== undefined; argument = queue.shift()) {
     const [flag, inline] = split(argument);
@@ -215,7 +232,7 @@ export function parseGateArgs(argv: readonly string[]): ParsedOptions {
       return { ok: false, error };
     }
   }
-  const conflict = joinConflict(draft);
+  const conflict = joinConflict(draft, allowJoinOnly);
   return conflict === undefined
     ? { ok: true, options: optionsOf(draft) }
     : { ok: false, error: conflict };

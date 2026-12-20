@@ -58,7 +58,10 @@ function prepareOut(memberDir: string): string {
   return outDir;
 }
 
-async function runMember(input: WorkspaceRunInput, member: WorkspaceMember): Promise<RanReport> {
+export async function runMember(
+  input: WorkspaceRunInput,
+  member: WorkspaceMember,
+): Promise<RanReport> {
   const config = derivedConfig(member);
   const tools = recordTools(input.exec);
   const report = await runGate({

@@ -5,8 +5,14 @@ import type { ExecResult } from "../gate/types.ts";
 import type { RanReport } from "../gate/runner.ts";
 import { describeRun } from "../gate/run-info.ts";
 import { writeReport } from "../report/write.ts";
-import { installReason, synthReport, writeWorkspaceInstall } from "./install.ts";
-import { runMembers, type WorkspaceRunInput } from "./member-run.ts";
+import { changedMemberRoots, type ChangedResult } from "./changed.ts";
+import {
+  installReason,
+  synthReport,
+  synthSkippedReport,
+  writeWorkspaceInstall,
+} from "./install.ts";
+import { runMember, runMembers, type WorkspaceRunInput } from "./member-run.ts";
 import { rollupWorkspace, workspaceBase } from "./rollup-summary.ts";
 import {
   memberSetHash,
@@ -96,7 +102,70 @@ function rootInstall(input: WorkspaceRunRequest): Promise<ExecResult> {
   });
 }
 
+function changedOf(input: WorkspaceRunRequest): Promise<ChangedResult | undefined> {
+  if (input.options.changed !== true) return Promise.resolve(undefined);
+  const base = workspaceBase(input.options, input.root);
+  return changedMemberRoots(input.exec, input.root, base, input.members);
+}
+
+async function failureResult(
+  input: WorkspaceRunRequest,
+  problems: readonly string[],
+  path: string,
+): Promise<WorkspaceRunResult> {
+  return {
+    report: failedReport(input, problems, await rootDescribe(input), path),
+    exitCode: 2,
+    problems,
+  };
+}
+
+async function selectedMemberReports(
+  input: WorkspaceRunRequest,
+  members: WorkspaceRunInput["members"],
+  active: ReadonlySet<string>,
+  workspaceInstall: WorkspaceInstall,
+  base: string,
+): Promise<readonly RanReport[]> {
+  const reports: RanReport[] = [];
+  const selected = { ...input, workspaceInstall };
+  for (const member of members) {
+    if (active.has(member.root)) {
+      reports.push(await runMember(selected, member));
+    } else {
+      const skipped = synthSkippedReport(member, base, input.options);
+      writeReport(member.reportPath, skipped);
+      reports.push(skipped);
+    }
+  }
+  return reports;
+}
+
+function activeOf(changed: ChangedResult | undefined): ReadonlySet<string> | undefined {
+  return changed !== undefined && changed.ok ? changed.active : undefined;
+}
+
+function wholeReports(
+  input: WorkspaceRunRequest,
+  active: ReadonlySet<string> | undefined,
+  workspaceInstall: WorkspaceInstall,
+): Promise<readonly RanReport[]> {
+  if (active === undefined) return runMembers({ ...input, workspaceInstall });
+  return selectedMemberReports(
+    input,
+    input.members,
+    active,
+    workspaceInstall,
+    workspaceBase(input.options, input.root),
+  );
+}
+
 async function runWorkspaceWhole(input: WorkspaceRunRequest): Promise<WorkspaceRunResult> {
+  const changed = await changedOf(input);
+  if (changed !== undefined && !changed.ok) {
+    return failureResult(input, changed.problems, "/changed");
+  }
+  const selected = activeOf(changed);
   const installed = await rootInstall(input);
   const installPath = writeWorkspaceInstall(input.root.dir, installed.code);
   if (installed.code !== 0) return installFailed(input, installed);
@@ -104,7 +173,7 @@ async function runWorkspaceWhole(input: WorkspaceRunRequest): Promise<WorkspaceR
     installPath,
     lockfileTracked: await rootLockfileTracked(input),
   };
-  const reports = await runMembers({ ...input, workspaceInstall });
+  const reports = await wholeReports(input, selected, workspaceInstall);
   return finish(input, reports, await rootDescribe(input));
 }
 
@@ -123,7 +192,7 @@ function shardPartial(
     version: 1,
     shard: spec.index,
     shards: spec.count,
-    changed: false,
+    changed: input.options.changed === true,
     base: workspaceBase(input.options, input.root),
     max_tier: input.options.maxTier,
     only: input.options.only ?? null,
@@ -134,25 +203,44 @@ function shardPartial(
   };
 }
 
+async function shardReports(
+  input: WorkspaceRunRequest,
+  members: WorkspaceRunInput["members"],
+  installed: ExecResult,
+  installPath: string,
+  active: ReadonlySet<string> | undefined,
+  base: string,
+): Promise<readonly RanReport[]> {
+  if (installed.code !== 0) return syntheticReports(input, members, installed);
+  const workspaceInstall: WorkspaceInstall = {
+    installPath,
+    lockfileTracked: await rootLockfileTracked(input),
+  };
+  if (active === undefined) return runMembers({ ...input, members, workspaceInstall });
+  return selectedMemberReports(input, members, active, workspaceInstall, base);
+}
+
 async function runWorkspaceShard(
   input: WorkspaceRunRequest,
   spec: ShardSpec,
 ): Promise<WorkspaceRunResult> {
+  const base = workspaceBase(input.options, input.root);
+  const changed = await changedOf(input);
+  if (changed !== undefined && !changed.ok) {
+    return failureResult(input, changed.problems, "/changed");
+  }
   const installed = await rootInstall(input);
   const installPath = writeWorkspaceInstall(input.root.dir, installed.code);
   const members = shardMembers(input.members, spec);
   const run = await rootDescribe(input);
-  const reports =
-    installed.code === 0
-      ? await runMembers({
-          ...input,
-          members,
-          workspaceInstall: {
-            installPath,
-            lockfileTracked: await rootLockfileTracked(input),
-          },
-        })
-      : syntheticReports(input, members, installed);
+  const reports = await shardReports(
+    input,
+    members,
+    installed,
+    installPath,
+    activeOf(changed),
+    base,
+  );
   const partial = shardPartial(input, spec, members, reports, run);
   writeShardPartial(input.root.dir, partial);
   const report = rollupWorkspace({
@@ -165,10 +253,11 @@ async function runWorkspaceShard(
   return { report, exitCode: shardExit(installed, reports), partial, problems: [] };
 }
 
-function failedJoinReport(
+function failedReport(
   input: WorkspaceRunRequest,
   problems: readonly string[],
   run: RunDescription,
+  path: string,
 ): RanReport {
   const reason = problems.join();
   const reports = input.members.map((member) => synthReport(member, reason, input.options));
@@ -178,7 +267,7 @@ function failedJoinReport(
     reports,
     options: input.options,
     run,
-    problems: problems.map((message) => ({ path: "/join", message })),
+    problems: problems.map((message) => ({ path, message })),
   });
 }
 
@@ -196,7 +285,7 @@ async function runWorkspaceJoin(
   });
   if (!checked.ok) {
     return {
-      report: failedJoinReport(input, checked.problems, run),
+      report: failedReport(input, checked.problems, run, "/join"),
       exitCode: 2,
       problems: checked.problems,
     };
