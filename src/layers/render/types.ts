@@ -1,8 +1,13 @@
-/** One theme a cell is rendered in: how the project switches it (WEB_TOPS.md section 9) and the scheme. */
+/** One theme a cell is rendered in: how the project switches it (WEB_TOPS.md section 9), its value and resolved id. */
 export interface CellTheme {
   readonly mechanism: "attribute" | "class" | "media";
   readonly name: string;
+  /** The DOM attribute/class value, or the media scheme for `media`. */
   readonly scheme: string;
+  /** The distinct resolved scheme id used in findings, report cell keys and W-42 traces. */
+  readonly id?: string;
+  /** The Playwright color scheme emulated beside the DOM value when the scheme object names one. */
+  readonly colorScheme?: "light" | "dark";
 }
 
 /** One cell of the render matrix: a route at a width, with or without reduced motion, in a scheme. */

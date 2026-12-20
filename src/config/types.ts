@@ -56,9 +56,19 @@ export interface RenderedLayer extends LayerConfig {
   readonly exempt?: readonly ExemptSelector[];
 }
 
+/** One object scheme in `layers.themes.schemes`: its DOM value, browser color scheme and optional stable id. */
+export interface ThemeSchemeObject {
+  readonly value: string;
+  readonly color_scheme: "light" | "dark";
+  readonly id?: string;
+}
+
+/** A theme scheme as configured: a plain DOM/media scheme string, or a dual DOM + color-scheme object. */
+export type ThemeSchemeEntry = string | ThemeSchemeObject;
+
 export interface ThemesLayer extends LayerConfig {
   readonly switch?: { readonly mechanism: "attribute" | "class" | "media"; readonly name: string };
-  readonly schemes?: readonly string[];
+  readonly schemes?: readonly ThemeSchemeEntry[];
   readonly tokens?: readonly string[];
 }
 

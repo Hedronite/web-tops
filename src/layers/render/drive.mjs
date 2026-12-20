@@ -38,6 +38,7 @@ import {
   cappedFact,
   changedSteps,
   colorScheme,
+  colorSchemeOf,
   drawnAndColoured,
   judgedChange,
   launchArgsOf,
@@ -1450,6 +1451,9 @@ const tokenTraceInPage = (page, sentinels) =>
     return traces;
   }, sentinels);
 
+/** The distinct scheme id a cell is recorded under in reports and W-42 traces. */
+const themeLabel = (theme) => (theme === null ? "default" : (theme.id ?? theme.scheme));
+
 /**
  * The contrast trace (WEB_TOPS.md sections 7 and 9): every text node, focus ring and UI boundary with the nearest
  * painted background behind it, read from the untouched page; a project's tokens are then traced with one adopted
@@ -1460,7 +1464,7 @@ async function contrastOf(page, cell, tokens) {
   const culori = await import("culori");
   const sentinels = tokens.map((token, index) => ({ token, colour: sentinelFor(index) }));
   const traces = sentinels.length === 0 ? {} : await withSentinels(page, sentinels);
-  const theme = cell.theme === null ? "default" : cell.theme.scheme;
+  const theme = themeLabel(cell.theme);
   const clause = (one) => ({ ...one, theme, route: cell.route });
   return {
     contrast: {
@@ -1702,6 +1706,8 @@ async function renderOnce(browser, cell, request) {
     await motionScripts(context, cell);
     await context.addInitScript(FOCUS_HELPERS);
     const page = await context.newPage();
+    const scheme = colorSchemeOf(cell.theme);
+    if (scheme !== undefined) await page.emulateMedia({ colorScheme: scheme });
     const response = await page.goto(cell.url, { waitUntil: "load", timeout: SETTLE.timeoutMs });
     const outcome = await settleTo(page, started);
     await ensureThemeOnPage(page, cell.theme);
@@ -1744,7 +1750,7 @@ async function renderCell(browser, cell, origin) {
     width: cell.width,
     height: cell.height,
     reducedMotion: cell.reducedMotion,
-    theme: cell.theme === null ? null : cell.theme.scheme,
+    theme: cell.theme === null ? null : themeLabel(cell.theme),
     status: first.status,
     agreed,
     renders: facts,

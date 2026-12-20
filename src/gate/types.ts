@@ -1,4 +1,4 @@
-import type { EssentialMotion } from "../config/types.ts";
+import type { EssentialMotion, ThemeSchemeEntry } from "../config/types.ts";
 import type { ExemptSelector } from "../config/types.ts";
 import type { ScopeResult } from "../diff/types.ts";
 import type { ClassName } from "../config/profiles.ts";
@@ -173,7 +173,7 @@ export interface RenderedSettings {
 export interface ThemesSettings {
   readonly mechanism: "attribute" | "class" | "media";
   readonly name: string;
-  readonly schemes: readonly string[];
+  readonly schemes: readonly ThemeSchemeEntry[];
   /** `layers.themes.tokens`: the custom properties a sentinel render traces (W-42), when the project declares them. */
   readonly tokens?: readonly string[];
 }
