@@ -17,7 +17,7 @@ function scratch(): string {
 }
 
 function memberYaml(name: string): string {
-  return `protocol: "0.5.0"\nversion: "1.0.0"\npackage: ${name}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
+  return `protocol: "0.6.0"\nversion: "1.0.0"\npackage: ${name}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
 }
 
 function workspace(workspaces: unknown, rootExtra = ""): string {
@@ -25,7 +25,7 @@ function workspace(workspaces: unknown, rootExtra = ""): string {
   writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "root-pkg", workspaces }));
   writeFileSync(
     join(dir, "web-tops.yaml"),
-    `protocol: "0.5.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n${rootExtra}`,
+    `protocol: "0.6.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n${rootExtra}`,
   );
   return dir;
 }
@@ -47,7 +47,7 @@ describe("G2a-3a workspace discovery", () => {
     if (!found.ok) return;
     expect(found.members.map((one) => one.root)).toEqual(["apps/z", "packages/a", "packages/b"]);
     expect(found.root.package).toBe("root-pkg");
-    expect(found.root.protocol).toBe("0.5.0");
+    expect(found.root.protocol).toBe("0.6.0");
     expect(found.members[1]?.package).toBe("pkg-a");
   });
 
@@ -109,7 +109,7 @@ describe("G2a-3a workspace discovery", () => {
     const dir = workspace(["packages/*"], "").replace("x", "x");
     writeFileSync(
       join(dir, "web-tops.yaml"),
-      `protocol: "0.5.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: packages/a/.web-tops/report.json\n`,
+      `protocol: "0.6.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: packages/a/.web-tops/report.json\n`,
     );
     member(dir, "packages/a", "pkg-a");
     const found = await discoverWorkspace(dir);
@@ -201,7 +201,7 @@ describe("G2a-3a workspace discovery", () => {
     expect(invalid.ok).toBe(false);
     if (!invalid.ok) {
       expect(invalid.problems).toEqual([
-        'workspace member .: /protocol: protocol "nope" is outside the range this webtops supports (0.5.0, 0.5.x)',
+        'workspace member .: /protocol: protocol "nope" is outside the range this webtops supports (0.6.0, 0.6.x)',
       ]);
     }
   });
@@ -214,7 +214,7 @@ describe("G2a-3a workspace discovery", () => {
       const dir = workspace(["packages/*"]);
       writeFileSync(
         join(dir, "web-tops.yaml"),
-        `protocol: "0.5.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: ${reportPath}\n`,
+        `protocol: "0.6.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: ${reportPath}\n`,
       );
       member(dir, "packages/a", "pkg-a");
       const found = await discoverWorkspace(dir);
@@ -228,7 +228,7 @@ describe("G2a-3a workspace discovery", () => {
 
   it("refuses collisions with each non-report root output", async () => {
     const rootYaml = (tail = "", baseline = ".web-tops/baseline.json"): string =>
-      `protocol: "0.5.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: ${baseline}\nreport:\n  path: .web-tops/report.json\n${tail}`;
+      `protocol: "0.6.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: ${baseline}\nreport:\n  path: .web-tops/report.json\n${tail}`;
     const cases = [
       {
         yaml: rootYaml("", "packages/a/.web-tops/baseline.json"),

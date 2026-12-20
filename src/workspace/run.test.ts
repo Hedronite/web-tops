@@ -35,7 +35,7 @@ const OPTIONS: GateOptions = {
 
 function webConfig(name: string, mode: "workspace-root" | "ts-library"): WebTopsConfig {
   return {
-    protocol: "0.5.0",
+    protocol: "0.6.0",
     version: "1.0.0",
     package: name,
     class: mode,
@@ -47,7 +47,7 @@ function webConfig(name: string, mode: "workspace-root" | "ts-library"): WebTops
 
 function gateConfig(name: string, mode: "workspace-root" | "ts-library"): GateConfig {
   return {
-    protocol: "0.5.0",
+    protocol: "0.6.0",
     package: name,
     class: mode,
     enforce: "hard",
@@ -85,7 +85,7 @@ function memberAt(dir: string, name: string, pkg: string): WorkspaceMember {
 }
 
 function memberYaml(name: string): string {
-  return `protocol: "0.5.0"\nversion: "1.0.0"\npackage: ${name}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
+  return `protocol: "0.6.0"\nversion: "1.0.0"\npackage: ${name}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
 }
 
 function workspace(): Fixture {
@@ -102,7 +102,7 @@ function workspace(): Fixture {
   }
   return {
     dir,
-    root: { dir, real: dir, config: root, package: "root-pkg", protocol: "0.5.0" },
+    root: { dir, real: dir, config: root, package: "root-pkg", protocol: "0.6.0" },
     rootConfig: gateConfig("root-pkg", "workspace-root"),
     members,
   };
@@ -149,7 +149,7 @@ function fakeReport(passed: boolean): RanReport {
   };
   return {
     report_version: "2.6.0",
-    protocol: "0.5.0",
+    protocol: "0.6.0",
     package: "root-pkg",
     class: "workspace-root",
     enforce: "hard",

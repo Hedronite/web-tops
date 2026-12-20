@@ -3,7 +3,7 @@
  * protocol ids it accepts: a patch of this minor. A new minor changes `PROTOCOL_MINOR` and both
  * schemas' `$id` and `protocol` pattern together; a test holds them equal.
  */
-export const PROTOCOL_MINOR = "0.5";
+export const PROTOCOL_MINOR = "0.6";
 
 /** The id this kit writes (init) and reports (gate). */
 export const PROTOCOL = `${PROTOCOL_MINOR}.0`;
