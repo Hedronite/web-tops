@@ -54,10 +54,18 @@ export interface RuleSetting {
 /** The effective settings of every rule, for each file ESLint reaches. */
 export type Rules = ReadonlyMap<string, ReadonlyMap<string, RuleSetting>>;
 
-/** The settings of a `web-tops.yaml`: a ranked value each, and the coverage exclusions by glob. */
+/** A glob list of the gate config and which direction loosens it: an added exclusion, or a removed inclusion. */
+export interface GlobSet {
+  readonly name: string;
+  readonly loosens: "added" | "removed";
+  readonly entries: readonly string[];
+}
+
+/** The settings of a `web-tops.yaml`: a ranked value each, coverage exclusions, and scoped glob sets. */
 export interface Settings {
   readonly values: ReadonlyMap<string, Ranked>;
   readonly globs: readonly string[];
+  readonly sets: readonly GlobSet[];
   readonly config: WebTopsConfig;
 }
 

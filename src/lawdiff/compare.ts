@@ -11,15 +11,63 @@ import { defaultSecretlint, nestedDefault } from "./secretlint.ts";
 import { compareToolConfig } from "./toolconfig.ts";
 import { compareTools } from "./tools.ts";
 import { notCompared } from "./settings.ts";
-import type { Cruise, Part, Ranked, Settings, Snapshot, Surface, ToolConfig } from "./types.ts";
+import type {
+  Cruise,
+  GlobSet,
+  Item,
+  Part,
+  Ranked,
+  Settings,
+  Snapshot,
+  Surface,
+  ToolConfig,
+} from "./types.ts";
 
 const unionSize = <T>(left: ReadonlyMap<string, T>, right: ReadonlyMap<string, T>): number =>
   new Set([...left.keys(), ...right.keys()]).size;
 
+const setNamed = (sets: readonly GlobSet[], name: string): GlobSet | undefined =>
+  sets.find((set) => set.name === name);
+
+const setNames = (base: readonly GlobSet[], head: readonly GlobSet[]): readonly string[] => [
+  ...new Set([...base.map((set) => set.name), ...head.map((set) => set.name)]),
+];
+
+const entriesOf = (set: GlobSet | undefined): readonly string[] => set?.entries ?? [];
+
+function loosensOf(before: GlobSet | undefined, after: GlobSet | undefined): "added" | "removed" {
+  if (after !== undefined) return after.loosens;
+  if (before !== undefined) return before.loosens;
+  return "added";
+}
+
+function scopeSetItems(base: Settings, head: Settings): readonly Item[] {
+  return setNames(base.sets, head.sets).flatMap((name) => {
+    const before = setNamed(base.sets, name);
+    const after = setNamed(head.sets, name);
+    return compareSets(name, entriesOf(before), entriesOf(after), loosensOf(before, after));
+  });
+}
+
+function scopeSetCompared(base: Settings, head: Settings): number {
+  return setNames(base.sets, head.sets).reduce((total, name) => {
+    const before = entriesOf(setNamed(base.sets, name));
+    const after = entriesOf(setNamed(head.sets, name));
+    return total + new Set([...before, ...after]).size;
+  }, 0);
+}
+
 function settingsOutcome(base: Settings, head: Settings): Outcome {
   return {
-    items: [...compareBudgetSettings(base, head), ...compareGlobs(base.globs, head.globs)],
-    compared: unionSize(base.values, head.values) + new Set([...base.globs, ...head.globs]).size,
+    items: [
+      ...compareBudgetSettings(base, head),
+      ...compareGlobs(base.globs, head.globs),
+      ...scopeSetItems(base, head),
+    ],
+    compared:
+      unionSize(base.values, head.values) +
+      new Set([...base.globs, ...head.globs]).size +
+      scopeSetCompared(base, head),
   };
 }
 

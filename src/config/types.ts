@@ -94,9 +94,15 @@ export interface Gates {
     readonly dependency_cruiser?: Switch;
     readonly audit?: Switch & { readonly fail_on?: "low" | "moderate" | "high" | "critical" };
   };
-  readonly tests?: Switch & { readonly runner?: "vitest"; readonly shuffle?: boolean };
+  readonly tests?: Switch & {
+    readonly runner?: "vitest";
+    readonly shuffle?: boolean;
+    readonly include?: readonly string[];
+    readonly exclude?: readonly string[];
+  };
   readonly coverage?: Switch & {
     readonly lines_floor?: number;
+    readonly include?: readonly string[];
     readonly exclude?: readonly Exclusion[];
   };
   readonly crap?: Switch & {

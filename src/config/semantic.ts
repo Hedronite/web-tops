@@ -6,6 +6,7 @@ import { readProject } from "./project.ts";
 import { LAYER_IDS } from "./report.ts";
 import { checkLimits, checkSkipPrivate } from "./semantic-profile.ts";
 import type { Exemption, LayerConfig, Problem, RenderedLayer, WebTopsConfig } from "./types.ts";
+import { relativeGlobProblem } from "./relative-glob.ts";
 import { contractProblems } from "./theme-contract.ts";
 
 export interface SemanticContext {
@@ -136,6 +137,42 @@ function checkRenderedWidths(config: WebTopsConfig): readonly Problem[] {
     },
   ];
 }
+function scopeGlobProblems(
+  globs: readonly string[] | undefined,
+  pointer: string,
+): readonly Problem[] {
+  if (globs === undefined) return [];
+  return globs.flatMap((glob, index) => {
+    const problem = relativeGlobProblem(glob);
+    return problem === undefined
+      ? []
+      : [{ pointer: `${pointer}/${String(index)}`, message: `${glob}: ${problem}` }];
+  });
+}
+
+function coverageGlobs(config: WebTopsConfig): readonly string[] | undefined {
+  const coverage = config.gates?.coverage;
+  return coverage?.include;
+}
+
+function testsGlobs(config: WebTopsConfig): readonly string[] | undefined {
+  const tests = config.gates?.tests;
+  return tests?.include;
+}
+
+function testsExcludeGlobs(config: WebTopsConfig): readonly string[] | undefined {
+  const tests = config.gates?.tests;
+  return tests?.exclude;
+}
+
+function checkRelativeGlobs(config: WebTopsConfig): readonly Problem[] {
+  return [
+    ...scopeGlobProblems(coverageGlobs(config), "/gates/coverage/include"),
+    ...scopeGlobProblems(testsGlobs(config), "/gates/tests/include"),
+    ...scopeGlobProblems(testsExcludeGlobs(config), "/gates/tests/exclude"),
+  ];
+}
+
 function checkCustomIds(config: WebTopsConfig): readonly Problem[] {
   const seen = new Set<string>(LAYER_IDS);
   return (config.layers?.custom ?? []).flatMap((layer, index) => {
@@ -205,6 +242,7 @@ export function runSemanticChecks(
     ...checkSkipPrivate(config, project),
     ...checkCustomIds(config),
     ...checkRenderedWidths(config),
+    ...checkRelativeGlobs(config),
     ...contractProblems(config),
     ...checkBaseline(config, context.cwd),
   ];

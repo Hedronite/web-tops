@@ -1,7 +1,8 @@
 import { ownValue } from "../config/own.ts";
 import { profileFor } from "../config/profiles.ts";
+import { coverageIncludesOf, testsExcludesOf, testsIncludesOf } from "../config/scope-defaults.ts";
 import type { WebTopsConfig } from "../config/types.ts";
-import type { Ranked, Settings } from "./types.ts";
+import type { GlobSet, Ranked, Settings } from "./types.ts";
 import { budgetEntriesOf } from "./budgets.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -132,6 +133,19 @@ function globsOf(config: WebTopsConfig): string[] {
   });
 }
 
+/** The effective scoped glob sets: coverage includes, test includes, and test excludes atop Vitest defaults. */
+function globSetsOf(config: WebTopsConfig): readonly GlobSet[] {
+  return [
+    {
+      name: "gates.coverage.include",
+      loosens: "removed",
+      entries: coverageIncludesOf(config),
+    },
+    { name: "gates.tests.include", loosens: "removed", entries: testsIncludesOf(config) },
+    { name: "gates.tests.exclude", loosens: "added", entries: testsExcludesOf(config) },
+  ];
+}
+
 /** What the settings surface leaves out, said in its note. */
 export function notCompared(): string {
   return "not compared: gates.tests.runner, the hygiene format tool and ESLint config path, mutation engine, base and time budget, toolchain, custom layers, report.path; an .eslintignore file, which ESLint 10 does not read (flat config only)";
@@ -238,5 +252,6 @@ export function settingsOf(config: WebTopsConfig): Settings {
       ...contractEntries(config),
     ]),
     globs: globsOf(config),
+    sets: globSetsOf(config),
   };
 }

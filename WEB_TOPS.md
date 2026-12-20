@@ -335,11 +335,16 @@ Coverage counts `.ts` and `.tsx` modules. `.astro` components are judged by `ast
 - Excluded by default: `*.d.ts`, test files (`*.test.*`, `*.spec.*`), generated code, `.astro/`
   type output, config files. Anything
   else is excluded only by an explicit, reasoned entry in `web-tops.yaml` (`gates.coverage.exclude`, §9).
+- `gates.coverage.include` (a non-empty relative glob list, defaulting to the class source globs;
+  `src/**/*.{ts,tsx}` for the launch classes) selects the measured source files. `gates.tests.include`
+  selects test discovery and `gates.tests.exclude` adds exclusions on top of Vitest's default excludes;
+  their relative globs refuse absolute paths and `..` escapes (§9).
 - An empty or missing profile fails.
 - A coverage hint (`v8 ignore`, `istanbul ignore`, `c8 ignore`) removes lines from the profile,
   so the floor never sees them. The suppression census (§6.7) counts each one.
 - The gate, not the project's Vitest config, chooses what is measured. It passes
-  `--coverage.include` (the class source globs; `src/**/*.{ts,tsx}` for the launch classes),
+  `--coverage.include` (the effective `gates.coverage.include` globs, defaulting to the class source globs;
+  `src/**/*.{ts,tsx}` for the launch classes),
   `--coverage.exclude` (the defaults above plus `gates.coverage.exclude`; a test helper that is
   not a `*.test.*` file needs a reasoned entry there),
   `--coverage.reporter=json --coverage.reporter=lcov` and
@@ -1124,8 +1129,11 @@ gates:
   tests:
     runner: vitest
     shuffle: true
+    # include: ["**/*.{test,spec}.?(c|m)[jt]s?(x)"]   # optional relative globs; defaults to Vitest discovery
+    # exclude: ["src/**/*.spec.ts"]                   # optional extra exclusions on top of Vitest defaults
   coverage:
     lines_floor: 85
+    # include: ["src/**/*.{ts,tsx}"]                  # optional measured source globs
     exclude:
       - { glob: "src/generated/**", reason: "written by the schema compiler" }
   crap:
@@ -1205,6 +1213,12 @@ chooses which laws run and `enabled: false` turns the layer off.
 - `format.tool` is `prettier` or `biome`. Without the key, the gate reads the one formatter config
   in the repo; none or both is `refuse`.
 - `audit.fail_on`: `low`, `moderate`, `high` or `critical`. `tests.runner`: `vitest`.
+- `gates.coverage.include`, `gates.tests.include` and `gates.tests.exclude` take non-empty arrays of
+  unique relative globs. `check` refuses absolute paths, drive or backslash prefixes, and any path
+  segment that resolves to `..` (including inside `{a,b}` or `?(a|b)` alternatives). Coverage includes
+  default to the class source globs; test includes default to Vitest's test discovery; configured test
+  exclusions are added on top of Vitest's default excludes (including `**/node_modules/**`) rather than
+  replacing them.
 - `laws.select`: `default` (the judged set) or `all`.
 - Under `hard`, a gate or step the class (and, for `astro_check`, the project) maps at tier 1 or below cannot be switched off, except
   `crap`, `mutation`, build output and `laws`, the layers that land after the first CLI release;
@@ -1322,7 +1336,7 @@ disabled, a lowered severity, or an `allows`, `allowMessageIds` or `.secretlinti
 (W-48) ignore lists, `entry` and `project` patterns, rule levels and issue types, where an added ignore or exclude, a
 widened `entry`, a narrowed `project`, a rule turned down or off, or a plugin turned off is weaker, and anything it cannot
 read as data (a knip config written as code) is `changed`, for review; the `include`, `exclude`, `files`, `references` and program of each checked tsconfig project and
-its W-04 flags; the gate's switches, floors, caps, effective byte budgets (`budgets.*` ceilings and maps, `layers.size_limit.default_bytes` and `entries`, and declared `routes`), coverage exclusions, exemption and shuffling; the law catalog; the
+its W-04 flags; the gate's switches, floors, caps, effective byte budgets (`budgets.*` ceilings and maps, `layers.size_limit.default_bytes` and `entries`, and declared `routes`), coverage exclusions, coverage/test include lists (removing or narrowing an include is weaker), test exclusion lists (adding an entry is weaker), exemption and shuffling; the law catalog; the
 class profile; and the tool versions of `web-tops.lock` and `package.json`, where a removed or unpinned tool is weaker and
 a new version is listed as `changed`, for review. The base is asked about the head's files as well as its own, and a
 renamed file is held to the path it came from. A surface that cannot be read at a ref is weaker, never a pass. The
@@ -1357,7 +1371,7 @@ required checks are only missing, with nothing red to say why. Every join has ex
 | Command | Behavior |
 |---|---|
 | `init --class <c>` | Writes the drop-in set (§4). Refuses to overwrite without `--force` |
-| `check` | Validates `web-tops.yaml` against the JSON Schema, plus semantic checks: the protocol id lies in the range this `webtops` supports (the schema does not pin it to one constant), class has a profile, `crap.cap ≥ 1`, `ts-library` keeps `unexplained_survivors_max = 0`, `advisory` has an `exemption` whose `until` has not passed (UTC, through that day; §9), under `ratchet` the baseline exists, is clean and is no looser than the merge base's copy (§6.7), under `hard` no gate or step the class maps at tier 1 or below is off except `crap`, `mutation`, build output and `laws` (§9), and no coverage floor below, nor CRAP cap or survivors limit above, the class profile's (§5.2), `skip_private` only for a `"private": true` package |
+| `check` | Validates `web-tops.yaml` against the JSON Schema, plus semantic checks: the protocol id lies in the range this `webtops` supports (the schema does not pin it to one constant), class has a profile, `crap.cap ≥ 1`, `ts-library` keeps `unexplained_survivors_max = 0`, `advisory` has an `exemption` whose `until` has not passed (UTC, through that day; §9), under `ratchet` the baseline exists, is clean and is no looser than the merge base's copy (§6.7), under `hard` no gate or step the class maps at tier 1 or below is off except `crap`, `mutation`, build output and `laws` (§9), and no coverage floor below, nor CRAP cap or survivors limit above, the class profile's (§5.2), `skip_private` only for a `"private": true` package, and configured coverage/test globs relative with no path escapes |
 | `gate` | Runs enabled layers at or below `--max-tier` (default 1). `--base`, `--keep-going`, `--json`, `--all` (judge every function, not the diff's), `--only <layer>`, `--shard i/n` (run hygiene, shard `i`'s test files and shard `i`'s mutants, §6.4; the other layers wait for the join), `--join <dir>` (recursively collects all `*.json` under `<dir>`, so pass a dedicated directory such as `.web-tops/out/shards`; unifies shard partials and judges ledger once), `--join-tests <dir>` (the shards' test folders, one directory each; with `--join` the join reads them, and alone it needs `--only <layer>`; refused with `--shard`), `--dry-run` (refused in CI). Refused with exit 2 when started by a gate run over the same project, unless `--dry-run` (§3.1). For `workspace-root`, discovers members from root `package.json` `workspaces`, installs once at the root, runs each member in-process and writes the aggregate report with `members[]`; `--shard i/n` gates only shard `i`'s round-robin members and writes `.web-tops/out/workspace/shard-<i>.json`, `--join <dir>` validates and rolls all shard partials into the same aggregate report (exiting 2 on incomplete or corrupt shards), and `--changed` with `--base` gates only changed members plus their reverse workspace dependents while marking unchanged members skipped with a truthful `skip_reason`; refuses `--join-tests` with exit 2. On other classes `--changed` exits 2 |
 | `baseline` | Writes `.web-tops/baseline.json` from the last report, after a passing run made at `HEAD` on a clean tree; the only writer. Refused under `hard`, and for a result looser than the baseline already there. `workspace-root` has no baseline: each member owns its own |
 | `laws [list \| explain W-NN \| sync]` | The law catalog (§8.3): `list [--class <c>] [--required] [--json]`, one law explained, and §8.2 regenerated from the files (`sync --check` fails on drift) |
