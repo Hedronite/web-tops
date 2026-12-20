@@ -22,7 +22,7 @@ function sum(lines: readonly string[], prefix: string): number {
 
 function recordOf(chunk: string): LcovRecord {
   const lines = chunk.split("\n");
-  return { file: (lines[0] ?? "").trim(), found: sum(lines, "LF:"), hit: sum(lines, "LH:") };
+  return { file: String(lines[0]).trim(), found: sum(lines, "LF:"), hit: sum(lines, "LH:") };
 }
 
 /** The records of an LCOV profile. A record without `LF` and `LH` counts as a file with no lines. */

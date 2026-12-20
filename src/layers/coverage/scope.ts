@@ -29,7 +29,25 @@ export function excludesOf(config: GateConfig): string[] {
   return [...DEFAULT_COVERAGE_EXCLUDES, ...config.coverage.exclude.map((entry) => entry.glob)];
 }
 
-/** A tracked file is in scope when the include selects it and no exclusion does. */
-export function inScope(file: string, excludes: readonly string[]): boolean {
-  return matchesGlob(file, COVERAGE_INCLUDE) && !excludes.some((glob) => matchesGlob(file, glob));
+/** The configured coverage includes, defaulting to the class source globs (section 6.1). */
+export function includesOf(config: GateConfig): readonly string[] {
+  return config.coverage.include ?? [COVERAGE_INCLUDE];
+}
+
+/** A tracked file is in scope when an include selects it and no exclusion does. */
+export function inScope(
+  file: string,
+  excludes: readonly string[],
+  includes?: readonly string[],
+): boolean {
+  const selected = includes ?? [COVERAGE_INCLUDE];
+  return (
+    selected.some((glob) => matchesGlob(file, glob)) &&
+    !excludes.some((glob) => matchesGlob(file, glob))
+  );
+}
+
+/** The configured coverage scope test, includes and reasoned/default exclusions together. */
+export function inConfiguredScope(config: GateConfig, file: string): boolean {
+  return inScope(file, excludesOf(config), includesOf(config));
 }

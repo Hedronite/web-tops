@@ -6,7 +6,7 @@ import { join, relative } from "node:path";
 import { resolvePackage, resolvePackageEntry } from "../../lock/resolve.ts";
 import type { RawFinding } from "../../report/findings.ts";
 import type { ExecResult, Layer, LayerContext, LayerResult } from "../../gate/types.ts";
-import { COVERAGE_INCLUDE, excludesOf } from "../coverage/scope.ts";
+import { excludesOf, includesOf } from "../coverage/scope.ts";
 import { runJoin, runShard, type TestsKit } from "./modes.ts";
 import {
   arrayOf,
@@ -63,6 +63,107 @@ export function coverageProviderArgs(cwd: string): readonly string[] {
     : ["--coverage.provider=custom", `--coverage.customProviderModule=${provider}`];
 }
 
+/** The gate-owned test scope passed into the generated Vitest config. */
+export interface KitScope {
+  readonly include?: readonly string[] | undefined;
+  readonly exclude?: readonly string[] | undefined;
+}
+
+/** Resolves `vitest/config` from the installed Vitest, or falls back to the bare specifier. */
+function vitestConfigUrl(cwd: string): string {
+  const vitest = resolvePackage(cwd, "vitest");
+  if (vitest === undefined) return "vitest/config";
+  try {
+    return pathToFileURL(createRequire(vitest.manifestPath).resolve("vitest/config")).href;
+  } catch {
+    return "vitest/config";
+  }
+}
+
+const scopeConstants = (scope: KitScope, configUrl: string): readonly string[] => [
+  `const scopeInclude = ${JSON.stringify(scope.include ?? null)};`,
+  `const scopeExclude = ${JSON.stringify(scope.exclude ?? null)};`,
+  `const vitestConfigUrl = ${JSON.stringify(configUrl)};`,
+];
+
+function scopeApply(other?: string): readonly string[] {
+  const sources =
+    other === undefined
+      ? "configDefaults.exclude ?? [], scopeExclude"
+      : `${other}, configDefaults.exclude ?? [], scopeExclude`;
+  return [
+    "  const scope = {};",
+    "  if (scopeInclude !== null) scope.include = scopeInclude;",
+    "  if (scopeExclude !== null) {",
+    "    const { configDefaults } = await import(/* @vite-ignore */ vitestConfigUrl);",
+    `    const listed = [].concat(${sources});`,
+    "    scope.exclude = [...new Set(listed.map(String))];",
+    "  }",
+  ];
+}
+
+const isScoped = (scope: KitScope): boolean =>
+  scope.include !== undefined || scope.exclude !== undefined;
+
+/** The minimal generated config for a project that has no Vitest config of its own. */
+function bareKitConfig(scope: KitScope, cachePath: string, configUrl: string): string {
+  if (!isScoped(scope)) {
+    return `export default { test: { fsModuleCachePath: ${JSON.stringify(cachePath)} } };\n`;
+  }
+  return [
+    ...scopeConstants(scope, configUrl),
+    `const cachePath = ${JSON.stringify(cachePath)};`,
+    "export default async function config() {",
+    ...scopeApply(),
+    "  return { test: { ...scope, fsModuleCachePath: cachePath } };",
+    "}",
+    "",
+  ].join("\n");
+}
+
+function projectKitConfig(
+  project: string,
+  vite: string,
+  setupPath: string,
+  onFailurePath: string,
+  cachePath: string,
+  scope: KitScope,
+  configUrl: string,
+): string {
+  const scoped = isScoped(scope);
+  const declarations = scoped ? scopeConstants(scope, configUrl) : [];
+  const apply = scoped ? scopeApply("otherTest.exclude ?? []") : [];
+  const existing = scoped ? "...scope, " : "";
+  return [
+    'import { writeFileSync } from "node:fs";',
+    'import { relative, resolve, sep } from "node:path";',
+    `const viteUrl = ${JSON.stringify(vite)};`,
+    `const project = ${JSON.stringify(project)};`,
+    `const setupPath = ${JSON.stringify(setupPath)};`,
+    `const onFailurePath = ${JSON.stringify(onFailurePath)};`,
+    `const cachePath = ${JSON.stringify(cachePath)};`,
+    ...declarations,
+    "export default async function config(env) {",
+    // A dynamic import by variable, so Vite's config loader does not bundle Vite into the kit config.
+    "  const { loadConfigFromFile } = await import(/* @vite-ignore */ viteUrl);",
+    "  const loaded = await loadConfigFromFile(env, project);",
+    "  const { test = {}, ...rest } = loaded?.config ?? {};",
+    "  const { coverage = {}, ...otherTest } = test;",
+    "  const { thresholds, ...otherCoverage } = coverage;",
+    ...apply,
+    // The join asks whether a run whose tests fail would still report coverage (`reportsOnFailure`).
+    '  writeFileSync(onFailurePath, coverage.reportOnFailure ? "true" : "false");',
+    // Vitest does not instrument setup files, so gate 3 is told which files they are (G4-4).
+    "  const root = resolve(rest.root ?? process.cwd());",
+    "  const listed = [].concat(otherTest.setupFiles ?? []).map((entry) =>",
+    '    relative(process.cwd(), resolve(root, String(entry))).split(sep).join("/"));',
+    "  writeFileSync(setupPath, JSON.stringify(listed));",
+    `  return { ...rest, test: { ...otherTest, ${existing}coverage: otherCoverage, fsModuleCachePath: cachePath } };`,
+    "}",
+    "",
+  ].join("\n");
+}
+
 /**
  * The config the gate runs Vitest with. The kit judges the floor itself (gate 3), so it loads the project's
  * own config, whichever form it takes, and removes `test.coverage.thresholds` whole: a glob key, `100: true`,
@@ -74,36 +175,12 @@ function kitConfig(
   setupPath: string,
   onFailurePath: string,
   cachePath: string,
+  scope: KitScope,
+  configUrl: string,
 ): string {
-  if (project === undefined) {
-    return `export default { test: { fsModuleCachePath: ${JSON.stringify(cachePath)} } };\n`;
-  }
-  return [
-    'import { writeFileSync } from "node:fs";',
-    'import { relative, resolve, sep } from "node:path";',
-    `const viteUrl = ${JSON.stringify(vite)};`,
-    `const project = ${JSON.stringify(project)};`,
-    `const setupPath = ${JSON.stringify(setupPath)};`,
-    `const onFailurePath = ${JSON.stringify(onFailurePath)};`,
-    `const cachePath = ${JSON.stringify(cachePath)};`,
-    "export default async function config(env) {",
-    // A dynamic import by variable, so Vite's config loader does not bundle Vite into the kit config.
-    "  const { loadConfigFromFile } = await import(/* @vite-ignore */ viteUrl);",
-    "  const loaded = await loadConfigFromFile(env, project);",
-    "  const { test = {}, ...rest } = loaded?.config ?? {};",
-    "  const { coverage = {}, ...otherTest } = test;",
-    "  const { thresholds, ...otherCoverage } = coverage;",
-    // The join asks whether a run whose tests fail would still report coverage (`reportsOnFailure`).
-    '  writeFileSync(onFailurePath, coverage.reportOnFailure ? "true" : "false");',
-    // Vitest does not instrument setup files, so gate 3 is told which files they are (G4-4).
-    "  const root = resolve(rest.root ?? process.cwd());",
-    "  const listed = [].concat(otherTest.setupFiles ?? []).map((entry) =>",
-    '    relative(process.cwd(), resolve(root, String(entry))).split(sep).join("/"));',
-    "  writeFileSync(setupPath, JSON.stringify(listed));",
-    "  return { ...rest, test: { ...otherTest, coverage: otherCoverage, fsModuleCachePath: cachePath } };",
-    "}",
-    "",
-  ].join("\n");
+  return project === undefined
+    ? bareKitConfig(scope, cachePath, configUrl)
+    : projectKitConfig(project, vite, setupPath, onFailurePath, cachePath, scope, configUrl);
 }
 
 /** Beside the gate's config: whether the project's `coverage.reportOnFailure` is set, once the config has loaded. */
@@ -117,16 +194,25 @@ const reportsOnFailure = (directory: string): boolean =>
  * `kitConfig`), and returns its path. Anything else that runs Vitest for the gate, such as the diff engine's
  * per-test-file coverage run, uses this config, so a project's thresholds and coverage scope never decide it.
  */
-export function writeKitConfig(cwd: string, directory: string): string {
+export function writeKitConfig(cwd: string, directory: string, scope: KitScope = {}): string {
   const configPath = join(directory, "vitest.config.mjs");
   const setupPath = join(directory, "setup-files.json");
   const onFailurePath = join(directory, REPORT_ON_FAILURE);
   const cachePath = join(directory, "module-cache");
   writeFileSync(setupPath, "[]");
   writeFileSync(onFailurePath, "false");
+  const configUrl = scope.exclude === undefined ? "" : vitestConfigUrl(cwd);
   writeFileSync(
     configPath,
-    kitConfig(projectConfig(cwd), viteUrl(cwd), setupPath, onFailurePath, cachePath),
+    kitConfig(
+      projectConfig(cwd),
+      viteUrl(cwd),
+      setupPath,
+      onFailurePath,
+      cachePath,
+      scope,
+      configUrl,
+    ),
   );
   return configPath;
 }
@@ -235,7 +321,7 @@ function shuffleArgs(seed: number | undefined): string[] {
 }
 
 /** One `vitest run`: the gate, not the project's config, chooses what is measured and where it is written (section 6.1). */
-function vitestArgs(
+export function vitestArgs(
   ctx: LayerContext,
   seed: number | undefined,
   jsonPath: string,
@@ -247,7 +333,7 @@ function vitestArgs(
     `--config=${relative(ctx.cwd, configPath)}`,
     "--coverage",
     ...coverageProviderArgs(ctx.cwd),
-    `--coverage.include=${COVERAGE_INCLUDE}`,
+    ...includesOf(ctx.config).map((glob) => `--coverage.include=${glob}`),
     "--coverage.reporter=json",
     "--coverage.reporter=lcov",
     `--coverage.reportsDirectory=${reports}`,
@@ -382,7 +468,7 @@ export const TESTS_TIMEOUT_MS = 20 * 60 * 1000;
 export function kitOf(ctx: LayerContext): TestsKit {
   return {
     timeoutMs: TESTS_TIMEOUT_MS,
-    config: (directory) => writeKitConfig(ctx.cwd, directory),
+    config: (directory) => writeKitConfig(ctx.cwd, directory, ctx.config.tests),
     args: (seed, json, config) => vitestArgs(ctx, seed, json, config),
     read: (path, result) => readReport(ctx.cwd, path, result),
     judge: (report) => judge(report, ctx.cwd),
@@ -399,7 +485,7 @@ async function runWhole(ctx: LayerContext): Promise<LayerResult> {
   mkdirSync(directory, { recursive: true });
   const seed = seedFor(ctx);
   const jsonPath = join(directory, "vitest.json");
-  const configPath = writeKitConfig(ctx.cwd, directory);
+  const configPath = writeKitConfig(ctx.cwd, directory, ctx.config.tests);
   const result = await runTool(
     ctx,
     "vitest",

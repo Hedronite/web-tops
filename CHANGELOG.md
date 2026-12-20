@@ -10,14 +10,17 @@ the config and report schemas accept `0.6.x` protocol ids, and a config naming `
 naming `Web-TOPS 0.6.0` and pointing at the `CHANGELOG.md "Protocol 0.6.0"` section.
 
 ### Added
-- **Configurable coverage and test scope (config and law-diff).** Optional
-  `gates.coverage.include`, `gates.tests.include` and `gates.tests.exclude` accept non-empty unique
-  relative glob lists in `schema/web-tops.schema.json`. Semantic validation refuses absolute paths,
-  drive/backslash prefixes and any `..` segment, including escapes built through `{a,b}` / `?(a|b)`
-  glob alternatives. Coverage includes default to the class source globs, test includes to Vitest's
-  defaults, and configured test exclusions merge on top of Vitest's default exclusions. `law-diff`
-  reports narrowed or removed coverage/test includes and added test exclusions as weakening requiring
-  `protocol-change`; gate runtime wiring follows in G3b.
+- **Configurable coverage and test scope.** Optional `gates.coverage.include`,
+  `gates.tests.include` and `gates.tests.exclude` accept non-empty unique relative glob lists in
+  `schema/web-tops.schema.json`. Semantic validation refuses absolute paths, drive/backslash prefixes
+  and any `..` segment, including escapes built through `{a,b}` / `?(a|b)` glob alternatives.
+  Coverage includes default to the class source globs and flow through every Vitest invocation, the
+  coverage layer, diff scope, CRAP/mutation scope and mutation shards. Test includes and exclusions
+  override test discovery in the generated Vitest config; configured test exclusions merge on top of
+  Vitest's defaults and existing project exclusions, and survive shard configs and sharded joins.
+  Real-Vitest E2E covers root-only packages, `test/`-only and non-`src` packages, co-located failing
+  `*.spec.ts` excluded packages, and sharded test list/join parity. `law-diff` reports narrowed or
+  removed coverage/test includes and added test exclusions as weakening requiring `protocol-change`.
 
 ### Changed
 - **Workspace-root `--changed` diff mode.** `webtops gate --changed [--base <ref>]` on a
