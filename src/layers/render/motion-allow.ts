@@ -1,4 +1,5 @@
 import type { EssentialMotion } from "../../config/types.ts";
+import { resolvePackageEntry } from "../../lock/resolve.ts";
 /** The selector probe: the page function that asks the browser to parse one selector, and its argument. */
 export type SelectorProbe = (selector: string) => Promise<string>;
 /** One invalid entry, worded as the config error the gate prints: the entry, and the engine's own message. */
@@ -17,8 +18,10 @@ const checked = async (
 };
 /** Load the Chromium probe lazily: its module carries the browser closures and is not a published .ts source. */
 async function probeIn(cwd: string, selector: string): Promise<string> {
+  const entry = resolvePackageEntry(cwd, "@playwright/test");
+  if (entry === undefined) return "";
   const { engineProbe } = await import("./motion-probe.mjs");
-  return engineProbe(cwd, selector);
+  return engineProbe(entry, selector);
 }
 /**
  * The invalid `motion_allow` selectors, each checked once by the browser engine before any motion window opens

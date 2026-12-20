@@ -11,6 +11,7 @@ import {
   records,
   relativeTo,
   resolveTool,
+  moduleSpecifier,
   tail,
 } from "../hygiene/tooling.ts";
 import { passes } from "./passes.ts";
@@ -77,7 +78,7 @@ function writeRequest(context: LayerContext, inventory: DistInventory): string {
   const path = join(directory, "request.json");
   const request = {
     cwd: context.cwd,
-    tool: "html-validate",
+    tool: moduleSpecifier(context.cwd, "html-validate"),
     distDir: inventory.distDir,
     files: inventory.pages.map((page) => page.file),
     passes: passes(),

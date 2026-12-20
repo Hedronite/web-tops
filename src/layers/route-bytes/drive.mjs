@@ -2,11 +2,13 @@
 // the project's own copy, named by the request: a tool the project installs, not a dependency of the kit.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import process from "node:process";
 
 const request = JSON.parse(readFileSync(process.argv[2], "utf8"));
-const load = createRequire(join(request.cwd, "package.json"));
+const projectLoad = createRequire(join(request.cwd, "package.json"));
+const load = (tool) =>
+  isAbsolute(tool) ? createRequire(import.meta.url)(tool) : projectLoad(tool);
 const { chromium } = load(request.tool);
 
 // A script the page asked for, or anything served as JavaScript (a module preload, a worker's script).

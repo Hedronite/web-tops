@@ -2,7 +2,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LayerContext } from "../../gate/types.ts";
 import type { RawFinding } from "../../report/findings.ts";
-import { failFinding, launchFailure, parseJson, records } from "../hygiene/tooling.ts";
+import {
+  failFinding,
+  launchFailure,
+  moduleSpecifier,
+  parseJson,
+  records,
+} from "../hygiene/tooling.ts";
 
 export const ROUTE_TIMEOUT_MS = 300_000;
 
@@ -79,7 +85,7 @@ function writeRequest(context: LayerContext, urls: readonly string[]): string {
   const path = join(directory, "request.json");
   const request = {
     cwd: context.cwd,
-    tool: PLAYWRIGHT(),
+    tool: moduleSpecifier(context.cwd, PLAYWRIGHT()),
     viewport: { width: 1280, height: 720 },
     urls,
   };

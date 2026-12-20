@@ -1,5 +1,4 @@
 import { createRequire } from "node:module";
-import { join } from "node:path";
 /**
  * The selector probe: the page expression that asks the browser to parse one selector, and its argument.
  * This lives beside the browser-injected closures because it launches Chromium; the Node-side decision code stays
@@ -17,10 +16,10 @@ const memberOf = (value, key) =>
     : undefined;
 const isLaunchable = (value) => carries(value, "launch");
 const isPlaywright = (value) => isLaunchable(memberOf(value, "chromium"));
-/** Ask the browser installed for `cwd` whether it parses one selector. */
-export async function engineProbe(cwd, selector) {
-  const load = createRequire(join(cwd, "package.json"));
-  const loaded = load("@playwright/test");
+/** Ask the browser the resolved Playwright entry names whether it parses one selector. */
+export async function engineProbe(entry, selector) {
+  const load = createRequire(import.meta.url);
+  const loaded = load(entry);
   // No Playwright or no browser: the rendered layer's environment check owns that, not the config.
   if (!isPlaywright(loaded)) return "";
   const browser = await loaded.chromium.launch();

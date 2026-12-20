@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { resolvePackage } from "../../lock/resolve.ts";
 import type { LayerContext } from "../../gate/types.ts";
 import type { RawFinding } from "../../report/findings.ts";
 import { failFinding, isRecord, launchFailure, parseJson } from "../hygiene/tooling.ts";
@@ -13,9 +14,7 @@ export type Rendered =
 
 /** The first tool package the project has not installed, else undefined. */
 export const missingTool = (cwd: string): string | undefined =>
-  Object.values(toolPackages()).find(
-    (name) => !existsSync(join(cwd, "node_modules", name, "package.json")),
-  );
+  Object.values(toolPackages()).find((name) => resolvePackage(cwd, name) === undefined);
 
 function isCellAnswer(value: unknown): value is CellAnswer {
   return (

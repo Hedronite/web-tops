@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LayerContext } from "../../gate/types.ts";
+import { moduleSpecifiers } from "../hygiene/tooling.ts";
 import type { EssentialMotion, ExemptSelector } from "../../config/types.ts";
 import type { Cell, CellTheme, SettleSettings } from "./types.ts";
 /** The packages the driver loads from the project: its own Playwright, as axe and route-bytes do. */
@@ -63,7 +64,7 @@ export function driverRequest(
 ): DriverRequest {
   return {
     cwd: context.cwd,
-    tools: toolPackages(),
+    tools: moduleSpecifiers(context.cwd, toolPackages()),
     settle,
     report,
     motionAllow: motionAllowOf(context),

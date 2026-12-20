@@ -4,7 +4,7 @@
 // transform or opacity animation does not make a settled page disagree with itself.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import process from "node:process";
 import { URL } from "node:url";
 import pixelmatch from "pixelmatch";
@@ -60,7 +60,9 @@ import {
 } from "./activity.mjs";
 
 const request = JSON.parse(readFileSync(process.argv[2], "utf8"));
-const load = createRequire(join(request.cwd, "package.json"));
+const projectLoad = createRequire(join(request.cwd, "package.json"));
+const load = (tool) =>
+  isAbsolute(tool) ? createRequire(import.meta.url)(tool) : projectLoad(tool);
 const { chromium } = load(request.tools.playwright);
 
 /** Optional args for parity runs (e.g. SwiftShader or Metal); empty launches default Chromium. */

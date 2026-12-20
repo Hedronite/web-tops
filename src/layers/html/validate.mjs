@@ -3,12 +3,14 @@
 // `.htmlvalidateignore` of the project is read: none of them can turn a rule off or skip a page.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import process from "node:process";
 
 const request = JSON.parse(readFileSync(process.argv[2], "utf8"));
 // The project's own copy, named by the request: it is a tool the project installs, not a dependency of the kit.
-const load = createRequire(join(request.cwd, "package.json"));
+const projectLoad = createRequire(join(request.cwd, "package.json"));
+const load = (tool) =>
+  isAbsolute(tool) ? createRequire(import.meta.url)(tool) : projectLoad(tool);
 const { HtmlValidate, StaticConfigLoader } = load(request.tool);
 
 async function runPass({ law, config }) {

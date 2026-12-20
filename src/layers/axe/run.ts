@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LayerContext } from "../../gate/types.ts";
+import { resolvePackage } from "../../lock/resolve.ts";
 import type { RawFinding } from "../../report/findings.ts";
 import {
   arrayOf,
@@ -8,6 +9,7 @@ import {
   launchFailure,
   parseJson,
   records,
+  moduleSpecifiers,
   str,
 } from "../hygiene/tooling.ts";
 import { axeOptions, toolPackages, viewport } from "./options.ts";
@@ -108,7 +110,7 @@ function writeRequest(context: LayerContext, urls: readonly string[]): string {
   const path = join(directory, "request.json");
   const request = {
     cwd: context.cwd,
-    tools: toolPackages(),
+    tools: moduleSpecifiers(context.cwd, toolPackages()),
     options: axeOptions(),
     viewport: viewport(),
     urls,
@@ -119,9 +121,7 @@ function writeRequest(context: LayerContext, urls: readonly string[]): string {
 
 /** The first tool package the project has not installed. */
 export const missingTool = (cwd: string): string | undefined =>
-  Object.values(toolPackages()).find(
-    (name) => !existsSync(join(cwd, "node_modules", name, "package.json")),
-  );
+  Object.values(toolPackages()).find((name) => resolvePackage(cwd, name) === undefined);
 
 /** The first lines of what the driver wrote: Playwright says what is wrong first and prints its advice after. */
 const first = (text: string): string => text.trim().split("\n").slice(0, 4).join("\n");
