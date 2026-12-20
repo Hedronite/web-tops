@@ -4,6 +4,7 @@ import { catalogSeverity } from "../../acks/severity.ts";
 import { utcDate } from "../../survivors/dates.ts";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
+import { resolvePackage, resolvePackageBin, resolvePackageEntry } from "../../lock/resolve.ts";
 import type { RawFinding } from "../../report/findings.ts";
 import type { Tool } from "../../report/types.ts";
 import type { ExecResult, HygieneSettings, LayerContext } from "../../gate/types.ts";
@@ -75,29 +76,52 @@ export function parseJson(text: string | undefined): unknown {
   }
 }
 
-function binField(manifest: unknown): unknown {
-  return isRecord(manifest) ? manifest["bin"] : undefined;
-}
-
-/** A string `bin` names the one executable; an object names one per command. */
-function pickBin(bin: unknown, name: string): string | undefined {
-  if (typeof bin === "string") {
-    return bin;
+function localBinPath(cwd: string, packageName: string, resolved: string): string {
+  try {
+    const local = join(cwd, "node_modules", packageName);
+    return join(local, relative(realpathSync(local), resolved));
+  } catch {
+    return resolved;
   }
-  const entry = isRecord(bin) ? ownValue(bin, name) : undefined;
-  return typeof entry === "string" ? entry : undefined;
 }
 
-/** The executable file of an installed tool, or undefined when its package is not in `node_modules`. */
+/**
+ * The executable file of an installed tool, resolved through ancestor `node_modules`. A local package keeps its
+ * project-relative path; an ancestor-hoisted package returns its resolved absolute path.
+ */
 export function resolveTool(cwd: string, spec: ToolSpec): string | undefined {
-  const directory = join(cwd, "node_modules", spec.package);
-  const manifest = parseJson(readOutput(join(directory, "package.json")));
-  const relativeBin = pickBin(binField(manifest), spec.bin);
-  if (relativeBin === undefined) {
-    return undefined;
+  const entry = resolvePackageBin(cwd, spec);
+  return entry === undefined ? undefined : localBinPath(cwd, spec.package, entry);
+}
+
+function localPackageDir(cwd: string, name: string, dir: string): boolean {
+  try {
+    return realpathSync(join(cwd, "node_modules", name)) === dir;
+  } catch {
+    return false;
   }
-  const entry = join(directory, relativeBin);
-  return existsSync(entry) ? entry : undefined;
+}
+
+/**
+ * A package specifier a generated config or driver can load: the bare name when the project has a local
+ * install, else the resolver's absolute entry path so a member reaches a root-hoisted tool without a local link.
+ */
+export function moduleSpecifier(cwd: string, name: string): string {
+  const pkg = resolvePackage(cwd, name);
+  if (pkg === undefined) return name;
+  const entry = resolvePackageEntry(cwd, name);
+  if (entry === undefined) return name;
+  return localPackageDir(cwd, name, pkg.dir) ? name : entry;
+}
+
+/** The same resolution for a map of driver tool keys to package names. */
+export function moduleSpecifiers(
+  cwd: string,
+  packages: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> {
+  return Object.fromEntries(
+    Object.entries(packages).map(([key, name]) => [key, moduleSpecifier(cwd, name)]),
+  );
 }
 
 /** The files the ack ledger the config names covers for W-28 today: the ledger's entries for it that have not expired. */

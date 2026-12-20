@@ -1,16 +1,18 @@
-import { realpathSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { resolvePackage } from "../../lock/resolve.ts";
 
 /** The gate's own config, which the shard's config sits beside and imports. */
 const KIT_CONFIG = "./vitest.config.mjs";
 
 /** Where `vitest/node` is, resolved as the installed Vitest resolves itself; the bare name for a hoisted install. */
 export function vitestNodeUrl(cwd: string): string {
+  const vitest = resolvePackage(cwd, "vitest");
+  if (vitest === undefined) return "vitest/node";
   try {
-    const vitest = realpathSync(join(cwd, "node_modules", "vitest", "package.json"));
-    return pathToFileURL(createRequire(vitest).resolve("vitest/node")).href;
+    return pathToFileURL(createRequire(vitest.manifestPath).resolve("vitest/node")).href;
   } catch {
     return "vitest/node";
   }

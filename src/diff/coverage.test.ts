@@ -1,9 +1,17 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import type { Exec } from "../gate/types.ts";
 import { COVERAGE_INCLUDE, DEFAULT_COVERAGE_EXCLUDES } from "../layers/coverage/scope.ts";
 import { coveredSpans, parseCoverage, vitestCoverageOf } from "./coverage.ts";
+
+const REPO = mkdtempSync(join(tmpdir(), "wt-cov-test-"));
+mkdirSync(join(REPO, "node_modules", ".bin"), { recursive: true });
+writeFileSync(join(REPO, "node_modules", ".bin", "vitest"), "#!/bin/sh\n");
+afterAll(() => {
+  rmSync(REPO, { recursive: true, force: true });
+});
 
 const recorded: unknown = JSON.parse(
   readFileSync(
@@ -72,8 +80,8 @@ describe("G6c: running one changed test file for its coverage", () => {
 
   it("runs vitest on that file alone with the JSON reporter, and reads coverage-final.json", async () => {
     const map = await vitestCoverageOf("src/sum.test.ts", {
-      cwd: "/repo",
-      exec: stamp("/repo", 0, true),
+      cwd: REPO,
+      exec: stamp(REPO, 0, true),
     });
     expect(map?.get("src/sum.ts")).toHaveLength(1);
     const call = log.at(-1) ?? [];
@@ -85,8 +93,8 @@ describe("G6c: running one changed test file for its coverage", () => {
 
   it("runs under the gate's own config and scope, not the project's: no thresholds, the gate's include and exclude", async () => {
     await vitestCoverageOf("src/sum.test.ts", {
-      cwd: "/repo",
-      exec: stamp("/repo", 0, true),
+      cwd: REPO,
+      exec: stamp(REPO, 0, true),
       exclude: ["src/generated/**"],
     });
     const call = log.at(-1) ?? [];
@@ -105,10 +113,10 @@ describe("G6c: running one changed test file for its coverage", () => {
 
   it("gives undefined when vitest fails or writes no coverage", async () => {
     expect(
-      await vitestCoverageOf("src/sum.test.ts", { cwd: "/repo", exec: stamp("/repo", 1, true) }),
+      await vitestCoverageOf("src/sum.test.ts", { cwd: REPO, exec: stamp(REPO, 1, true) }),
     ).toBeUndefined();
     expect(
-      await vitestCoverageOf("src/sum.test.ts", { cwd: "/repo", exec: stamp("/repo", 0, false) }),
+      await vitestCoverageOf("src/sum.test.ts", { cwd: REPO, exec: stamp(REPO, 0, false) }),
     ).toBeUndefined();
   });
 });

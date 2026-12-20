@@ -7,7 +7,7 @@ import { DEFAULT_COVERAGE_EXCLUDES } from "../layers/coverage/scope.ts";
 import { vitestCoverageOf, vitestCoverageOfMany } from "./coverage.ts";
 
 const REPORT = {
-  "/repo/src/a.ts": {
+  "src/a.ts": {
     fnMap: { 0: { loc: { start: { line: 1 }, end: { line: 3 } } } },
     f: { 0: 1 },
   },
@@ -25,6 +25,13 @@ function stamped(log: string[][], code = 0): Exec {
   };
 }
 
+function fixtureRoot(): string {
+  const dir = tempDir("wt-cov-root-");
+  mkdirSync(join(dir, "node_modules", ".bin"), { recursive: true });
+  writeFileSync(join(dir, "node_modules", ".bin", "vitest"), "#!/bin/sh\n");
+  return dir;
+}
+
 /** Runs one coverage with the given Playwright path in the process environment, and returns the options it ran with. */
 async function coverageOptionsWith(
   browserPath: string | undefined,
@@ -36,7 +43,7 @@ async function coverageOptionsWith(
     if (options !== undefined) seen.push(options);
     return Promise.resolve({ code: 0, stdout: "", stderr: "" });
   };
-  await vitestCoverageOfMany(["src/a.test.ts"], { cwd: "/repo", exec });
+  await vitestCoverageOfMany(["src/a.test.ts"], { cwd: fixtureRoot(), exec });
   expect(seen).toHaveLength(1);
   return seen[0];
 }
@@ -60,7 +67,7 @@ describe("vitestCoverageOfMany", () => {
   it("runs Vitest once on every file it is given, and reads one map", async () => {
     const log: string[][] = [];
     const map = await vitestCoverageOfMany(["src/a.test.ts", "src/b.test.ts"], {
-      cwd: "/repo",
+      cwd: fixtureRoot(),
       exec: stamped(log),
     });
     expect(log).toHaveLength(1);
@@ -72,7 +79,7 @@ describe("vitestCoverageOfMany", () => {
   it("gives the gate's own options and nothing else, then the extra arguments it is given", async () => {
     const log: string[][] = [];
     await vitestCoverageOfMany(["src/a.test.ts", "src/b.test.ts"], {
-      cwd: "/repo",
+      cwd: fixtureRoot(),
       exec: stamped(log),
     });
     const plain = (log[0] ?? []).slice(1);
@@ -81,7 +88,7 @@ describe("vitestCoverageOfMany", () => {
       DEFAULT_COVERAGE_EXCLUDES.map((glob) => `--coverage.exclude=${glob}`),
     );
     await vitestCoverageOfMany(["src/a.test.ts"], {
-      cwd: "/repo",
+      cwd: fixtureRoot(),
       exec: stamped(log),
       exclude: ["gen/**"],
       args: ["--reporter=dot"],
@@ -98,12 +105,14 @@ describe("vitestCoverageOfMany", () => {
       rmSync(flag.slice("--coverage.reportsDirectory=".length), { recursive: true, force: true });
       return Promise.resolve({ code: 1, stdout: "", stderr: "" });
     };
-    expect(await vitestCoverageOfMany(["src/a.test.ts"], { cwd: "/repo", exec })).toBeUndefined();
+    expect(
+      await vitestCoverageOfMany(["src/a.test.ts"], { cwd: fixtureRoot(), exec }),
+    ).toBeUndefined();
   });
 
   it("is undefined when the run fails, whichever file is the cause", async () => {
     const map = await vitestCoverageOfMany(["src/a.test.ts", "src/b.test.ts"], {
-      cwd: "/repo",
+      cwd: fixtureRoot(),
       exec: stamped([], 1),
     });
     expect(map).toBeUndefined();
@@ -111,13 +120,15 @@ describe("vitestCoverageOfMany", () => {
 
   it("is, for one file, the run of that file alone", async () => {
     const log: string[][] = [];
-    await vitestCoverageOf("src/a.test.ts", { cwd: "/repo", exec: stamped(log) });
+    await vitestCoverageOf("src/a.test.ts", { cwd: fixtureRoot(), exec: stamped(log) });
     expect((log[0] ?? []).slice(1, 3)).toEqual(["run", "src/a.test.ts"]);
     expect((log[0] ?? []).filter((arg) => arg.endsWith(".test.ts"))).toEqual(["src/a.test.ts"]);
   });
 
   it("writes an isolated module cache in its temporary output and removes it after the run", async () => {
     const projectDir = tempDir("wt-cov-project-");
+    mkdirSync(join(projectDir, "node_modules", ".bin"), { recursive: true });
+    writeFileSync(join(projectDir, "node_modules", ".bin", "vitest"), "#!/bin/sh\n");
     writeFileSync(
       join(projectDir, "vitest.config.ts"),
       'export default { test: { fsModuleCachePath: "node_modules/.vitest-cache" } };\n',

@@ -3,8 +3,9 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Exec } from "../gate/types.ts";
+import { resolveBin } from "../lock/resolve.ts";
 import { COVERAGE_INCLUDE, DEFAULT_COVERAGE_EXCLUDES } from "../layers/coverage/scope.ts";
-import { writeKitConfig } from "../layers/tests/index.ts";
+import { coverageProviderArgs, writeKitConfig } from "../layers/tests/index.ts";
 import { innermostAt } from "./functions.ts";
 import type { CoverageMap, FunctionHit, FunctionSpan } from "./types.ts";
 
@@ -112,7 +113,7 @@ function coverageArgs(
     ...testFiles,
     `--config=${config}`,
     "--coverage",
-    "--coverage.provider=v8",
+    ...coverageProviderArgs(run.cwd),
     `--coverage.include=${COVERAGE_INCLUDE}`,
     "--coverage.reporter=json",
     `--coverage.reportsDirectory=${out}`,
@@ -142,8 +143,10 @@ export async function vitestCoverageOfMany(
       );
       return { ...inherited, WEBTOPS_SCOPE_COVERAGE: "1" };
     };
+    const bin = resolveBin(run.cwd, "vitest");
+    if (bin === undefined) return undefined;
     const args = coverageArgs(testFiles, config, out, run);
-    const result = await run.exec(join(run.cwd, "node_modules/.bin/vitest"), args, {
+    const result = await run.exec(bin, args, {
       cwd: run.cwd,
       env: scopeEnvironment(),
     });

@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import type { Exec, ExecOptions, ExecResult } from "../../gate/types.ts";
 import { cleanTemp, tempDir } from "../probe/testkit.ts";
@@ -26,10 +27,17 @@ function only(calls: readonly Call[]): Call {
 function runner(result: ExecResult): {
   calls: Call[];
   outDir: string;
+  entry: string;
   run: Parameters<typeof askEslint>[0];
 } {
   const calls: Call[] = [];
   const outDir = tempDir();
+  const cwd = tempDir();
+  const home = join(cwd, "node_modules", "eslint");
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, "package.json"), JSON.stringify({ name: "eslint", main: "index.js" }));
+  writeFileSync(join(home, "index.js"), "");
+  const entry = pathToFileURL(realpathSync(join(home, "index.js"))).href;
   const exec: Exec = (command, args, options) => {
     calls.push({ command, args, options });
     return Promise.resolve(result);
@@ -37,7 +45,8 @@ function runner(result: ExecResult): {
   return {
     calls,
     outDir,
-    run: { cwd: "/project", env: { PATH: "/bin", KEEP: "1" }, exec, outDir },
+    entry,
+    run: { cwd, env: { PATH: "/bin", KEEP: "1" }, exec, outDir },
   };
 }
 
@@ -48,18 +57,24 @@ const facts = JSON.stringify({
 
 describe("G4a the ESLint question is asked once, in one process, for every file", () => {
   it("runs node on the script, in the project, with the list of files and the environment", async () => {
-    const { calls, outDir, run } = runner({ code: 0, stdout: facts, stderr: "" });
+    const { calls, outDir, entry, run } = runner({ code: 0, stdout: facts, stderr: "" });
     await askEslint(run, ["src/a.ts", "src/b.ts"]);
     const call = only(calls);
     expect(call.command).toBe("node");
     expect(call.args.slice(0, 2)).toEqual(["--input-type=module", "-e"]);
     expect(call.args[2]).toContain("calculateConfigForFile");
     expect(call.args[2]).toContain(UNUSED_DIRECTIVES);
+    expect(call.args[2]).toContain("WEBTOPS_ESLINT_ENTRY");
     const list = join(outDir, "laws", "eslint-files.json");
     expect(JSON.parse(readFileSync(list, "utf8"))).toEqual(["src/a.ts", "src/b.ts"]);
     expect(call.options).toEqual({
-      cwd: "/project",
-      env: { PATH: "/bin", KEEP: "1", WEBTOPS_LAWS_FILES: list },
+      cwd: run.cwd,
+      env: {
+        PATH: "/bin",
+        KEEP: "1",
+        WEBTOPS_ESLINT_ENTRY: entry,
+        WEBTOPS_LAWS_FILES: list,
+      },
       timeoutMs: 300_000,
     });
   });
@@ -107,8 +122,13 @@ describe("G4a the ESLint question is asked once, in one process, for every file"
 describe("G4a the question's files", () => {
   it("makes the directory it writes the list in, parents and all", async () => {
     const outDir = join(tempDir(), "a", "b");
+    const cwd = tempDir();
+    const home = join(cwd, "node_modules", "eslint");
+    mkdirSync(home, { recursive: true });
+    writeFileSync(join(home, "package.json"), JSON.stringify({ name: "eslint", main: "index.js" }));
+    writeFileSync(join(home, "index.js"), "");
     const exec: Exec = () => Promise.resolve({ code: 0, stdout: facts, stderr: "" });
-    await askEslint({ cwd: "/p", env: {}, exec, outDir }, ["x.ts"]);
+    await askEslint({ cwd, env: {}, exec, outDir }, ["x.ts"]);
     expect(JSON.parse(readFileSync(join(outDir, "laws", "eslint-files.json"), "utf8"))).toEqual([
       "x.ts",
     ]);

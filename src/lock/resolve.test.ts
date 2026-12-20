@@ -400,6 +400,138 @@ describe("resolvePackageEntry resolves contained package entries", () => {
       real(join(external, "dist", "index.js")),
     );
   });
+  it("resolves an ESM-only root condition object and a require-preferred subpath", () => {
+    const { root, member } = tree();
+    const conditionRoot = installed(root, "import-root", {
+      exports: { import: "./index.js" },
+    });
+    put(conditionRoot, "index.js", "export default 1;\n");
+    expect(resolvePackageEntry(member, "import-root")).toBe(real(join(conditionRoot, "index.js")));
+    const dual = installed(root, "dual-sub", {
+      exports: {
+        ".": "./index.js",
+        "./sub": { import: "./esm.js", require: "./cjs.js" },
+      },
+    });
+    put(dual, "index.js", "export default 1;\n");
+    put(dual, "esm.js", "export default 1;\n");
+    put(dual, "cjs.js", "module.exports = 1;\n");
+    expect(resolvePackageEntry(member, "dual-sub", "sub")).toBe(real(join(dual, "cjs.js")));
+  });
+
+  it("resolves subpath export maps whose only key is a subpath, and mixed maps", () => {
+    const { root, member } = tree();
+    const subOnly = installed(root, "sub-only", {
+      exports: { "./sub": { import: "./sub.js" } },
+    });
+    put(subOnly, "sub.js", "export default 1;\n");
+    expect(resolvePackageEntry(member, "sub-only", "sub")).toBe(real(join(subOnly, "sub.js")));
+    const mixed = installed(root, "mixed-exp", {
+      exports: { ".": "./index.js", import: "./condition.js" },
+    });
+    put(mixed, "index.js", "export default 1;\n");
+    put(mixed, "condition.js", "export default 2;\n");
+    expect(resolvePackageEntry(member, "mixed-exp")).toBe(real(join(mixed, "index.js")));
+  });
+
+  it("rejects an ESM export target without a leading ./, while accepting a subpath key", () => {
+    const { root, member } = tree();
+    const dir = installed(root, "bare-target", { exports: { ".": { import: "index.js" } } });
+    put(dir, "index.js", "export default 1;\n");
+    expect(resolvePackageEntry(member, "bare-target")).toBeUndefined();
+  });
+
+  it("resolves ESM-only exports with import conditions and exported subpaths", () => {
+    const { root, member } = tree();
+    const dir = installed(root, "esm-pkg", {
+      type: "module",
+      exports: {
+        ".": { import: "./index.js" },
+        "./sub": { import: "./sub.js" },
+        "./nested": { node: { import: "./nested.js" } },
+      },
+    });
+    put(dir, "index.js", "export default 1;\n");
+    put(dir, "sub.js", "export default 2;\n");
+    put(dir, "nested.js", "export default 3;\n");
+    expect(resolvePackageEntry(member, "esm-pkg")).toBe(real(join(dir, "index.js")));
+    expect(resolvePackageEntry(member, "esm-pkg", "sub")).toBe(real(join(dir, "sub.js")));
+    expect(resolvePackageEntry(member, "esm-pkg", "./nested")).toBe(real(join(dir, "nested.js")));
+  });
+
+  it("keeps the require condition preferred when a package exports both conditions", () => {
+    const { root, member } = tree();
+    const dir = installed(root, "dual-pkg", {
+      exports: { ".": { import: "./esm.js", require: "./cjs.js" } },
+    });
+    put(dir, "esm.js", "export default 1;\n");
+    put(dir, "cjs.js", "module.exports = 1;\n");
+    expect(resolvePackageEntry(member, "dual-pkg")).toBe(real(join(dir, "cjs.js")));
+  });
+
+  it("resolves string exports, root condition objects, condition fallbacks, and main fallbacks", () => {
+    const { root, member } = tree();
+    const stringPkg = installed(root, "string-exp", { exports: "./index.js" });
+    put(stringPkg, "index.js", "export default 1;\n");
+    expect(resolvePackageEntry(member, "string-exp")).toBe(real(join(stringPkg, "index.js")));
+    expect(resolvePackageEntry(member, "string-exp", "sub")).toBeUndefined();
+
+    const condition = installed(root, "condition-exp", {
+      exports: { node: { default: "./node.js" }, default: "./default.js" },
+    });
+    put(condition, "node.js", "export default 1;\n");
+    put(condition, "default.js", "export default 1;\n");
+    expect(resolvePackageEntry(member, "condition-exp")).toBe(real(join(condition, "node.js")));
+    expect(resolvePackageEntry(member, "condition-exp", "sub")).toBeUndefined();
+
+    const fallback = installed(root, "default-exp", {
+      exports: { ".": { default: "./default.js" } },
+    });
+    put(fallback, "default.js", "export default 1;\n");
+    expect(resolvePackageEntry(member, "default-exp")).toBe(real(join(fallback, "default.js")));
+
+    const requireOnly = installed(root, "require-exp", {
+      exports: { ".": { require: "./cjs.js" } },
+    });
+    put(requireOnly, "cjs.js", "module.exports = 1;\n");
+    expect(resolvePackageEntry(member, "require-exp")).toBe(real(join(requireOnly, "cjs.js")));
+  });
+
+  it("rejects malformed or escaping ESM exports and falls back to main for root only", () => {
+    const { root, member } = tree();
+    installed(root, "nonrecord-exp", { exports: 42 });
+    expect(resolvePackageEntry(member, "nonrecord-exp")).toBeUndefined();
+    installed(root, "empty-exp", { exports: { ".": {} } });
+    expect(resolvePackageEntry(member, "empty-exp")).toBeUndefined();
+    const browser = installed(root, "browser-exp", {
+      exports: { ".": { browser: "./index.js" } },
+    });
+    put(browser, "index.js", "export default 1;\n");
+    expect(resolvePackageEntry(member, "browser-exp")).toBeUndefined();
+    installed(root, "escape-exp", {
+      exports: { ".": { import: "../outside.js" } },
+    });
+    expect(resolvePackageEntry(member, "escape-exp")).toBeUndefined();
+    const linkedEscape = installed(root, "linked-exp-escape", {
+      exports: { ".": { import: "./escape.js" } },
+    });
+    put(root, "outside.js", "export default 1;\n");
+    link(join(linkedEscape, "escape.js"), join(root, "outside.js"));
+    expect(resolvePackageEntry(member, "linked-exp-escape")).toBeUndefined();
+    installed(root, "bad-main", { main: 42 });
+    expect(resolvePackageEntry(member, "bad-main")).toBeUndefined();
+
+    const external = tempDir();
+    put(
+      external,
+      "package.json",
+      JSON.stringify({ name: "external-main", version: "1.0.0", main: "index.js" }),
+    );
+    put(external, "index.js", "export default 1;\n");
+    link(join(root, "node_modules", "external-main"), external);
+    expect(resolvePackageEntry(member, "external-main")).toBe(real(join(external, "index.js")));
+    expect(resolvePackageEntry(member, "external-main", "sub")).toBeUndefined();
+  });
 });
 
 describe("resolveBin resolves ancestor node_modules/.bin links", () => {

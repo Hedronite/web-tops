@@ -71,6 +71,7 @@ export function commit(dir: string, message: string): void {
 export function plainDir(files: Readonly<Record<string, string>>): string {
   const dir = scratch();
   write(dir, files);
+  write(dir, { "node_modules/.bin/vitest": "#!/bin/sh\n" });
   return dir;
 }
 

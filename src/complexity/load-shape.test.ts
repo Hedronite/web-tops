@@ -10,6 +10,10 @@ describe("loadTypeScript: what counts as TypeScript", () => {
     const dir = mkdtempSync(join(tmpdir(), "wt-complexity-load-"));
     writeFileSync(join(dir, "package.json"), "{}");
     mkdirSync(join(dir, "node_modules", "typescript"), { recursive: true });
+    writeFileSync(
+      join(dir, "node_modules", "typescript", "package.json"),
+      JSON.stringify({ name: "typescript", main: "index.js" }),
+    );
     writeFileSync(join(dir, "node_modules", "typescript", "index.js"), source);
     return dir;
   };
