@@ -190,12 +190,6 @@ async function workspaceTarget(
 }
 
 function workspaceFlags(options: GateOptions, io: Io): number | undefined {
-  if (options.shard !== undefined) {
-    return fail(io, 2, ["workspace-root does not support --shard; run each member's gate"]);
-  }
-  if (options.join !== undefined) {
-    return fail(io, 2, ["workspace-root does not support --join; run each member's gate"]);
-  }
   if (options.joinTests !== undefined) {
     return fail(io, 2, ["workspace-root does not support --join-tests; run each member's gate"]);
   }
@@ -253,6 +247,7 @@ async function workspaceRun(
     now: deps.now,
     layers: deps.layers,
   });
+  if (run.exitCode === 2) return fail(io, 2, run.problems);
   io.out(options.json ? `${JSON.stringify(run.report, null, 2)}\n` : formatText(run.report));
   return run.exitCode;
 }
@@ -359,18 +354,12 @@ async function codeGate(
   return typeof prepared === "number" ? prepared : conclude(prepared, io, deps);
 }
 
-const WORKSPACE_FLAGS: readonly (readonly [string, string])[] = [
-  ["--shard", "workspace-root does not support --shard; run each member's gate"],
-  ["--join", "workspace-root does not support --join; run each member's gate"],
-  ["--join-tests", "workspace-root does not support --join-tests; run each member's gate"],
-];
-
 function rawWorkspaceFlag(argv: readonly string[]): string | undefined {
-  for (const [flag, message] of WORKSPACE_FLAGS) {
-    const found = argv.find((arg) => arg === flag || arg.startsWith(`${flag}=`));
-    if (found !== undefined) return message;
-  }
-  return undefined;
+  const flag = "--join-tests";
+  const found = argv.find((arg) => arg === flag || arg.startsWith(`${flag}=`));
+  return found === undefined
+    ? undefined
+    : "workspace-root does not support --join-tests; run each member's gate";
 }
 
 async function parseFailure(

@@ -121,18 +121,12 @@ function run(dir: string, args: readonly string[]) {
 }
 
 describe("G2a-3b workspace-root refusals", () => {
-  it.each([
-    ["--shard", "1/6", "workspace-root does not support --shard; run each member's gate"],
-    ["--join", "shards", "workspace-root does not support --join; run each member's gate"],
-    [
-      "--join-tests",
-      "tests",
-      "workspace-root does not support --join-tests; run each member's gate",
-    ],
-  ])("refuses %s with exit 2", (flag, value, message) => {
-    const result = run(project(), ["gate", flag, value]);
+  it("refuses --join-tests with exit 2", () => {
+    const result = run(project(), ["gate", "--join-tests", "tests"]);
     expect(result.status).toBe(2);
-    expect(result.stderr).toContain(message);
+    expect(result.stderr).toContain(
+      "workspace-root does not support --join-tests; run each member's gate",
+    );
   });
 
   it("refuses workspace-root baseline with exit 2 before reading a report", () => {
@@ -178,17 +172,43 @@ describe("G2a-3b workspace-root refusals", () => {
     );
   });
 
-  it.each([
-    [["--shard", "1/6"], "workspace-root does not support --shard; run each member's gate"],
-    [["--join", "shards"], "workspace-root does not support --join; run each member's gate"],
-    [
-      ["--join-tests", "tests", "--only", "tests"],
-      "workspace-root does not support --join-tests; run each member's gate",
-    ],
-  ])("refuses workspace-root %j in-process", async (argv, message) => {
+  it("refuses workspace-root --join-tests in-process", async () => {
     const h = harness(project());
-    expect(await h.run(argv)).toBe(2);
-    expect(h.io.stderr()).toContain(message);
+    expect(await h.run(["--join-tests", "tests", "--only", "tests"])).toBe(2);
+    expect(h.io.stderr()).toContain(
+      "workspace-root does not support --join-tests; run each member's gate",
+    );
+  });
+
+  it("passes workspace-root --shard and --join to the conductor", async () => {
+    const dir = project();
+    const h = harness(dir);
+    vi.mocked(discoverWorkspace).mockResolvedValue(discoveryFor(dir));
+    vi.mocked(runWorkspaceGate).mockResolvedValue({
+      report: fakeReport(),
+      exitCode: 0,
+      problems: [],
+    });
+    expect(await h.run(["--shard", "1/2"])).toBe(0);
+    const first = vi.mocked(runWorkspaceGate).mock.calls[0];
+    expect(first?.[0].options.shard).toEqual({ index: 1, count: 2 });
+    expect(await h.run(["--join", "shards"])).toBe(0);
+    const second = vi.mocked(runWorkspaceGate).mock.calls[1];
+    expect(second?.[0].options.join).toBe("shards");
+  });
+
+  it("prints join structural problems with exit 2 and no stdout report", async () => {
+    const dir = project();
+    const h = harness(dir);
+    vi.mocked(discoverWorkspace).mockResolvedValue(discoveryFor(dir));
+    vi.mocked(runWorkspaceGate).mockResolvedValue({
+      report: fakeReport(),
+      exitCode: 2,
+      problems: ["missing shard 2/2"],
+    });
+    expect(await h.run(["--join", "shards"])).toBe(2);
+    expect(h.io.stderr()).toContain("webtops gate: missing shard 2/2");
+    expect(h.io.stdout()).toBe("");
   });
 
   it("refuses unknown workspace-root --only and accepts known ids in-process", async () => {
@@ -204,14 +224,32 @@ describe("G2a-3b workspace-root refusals", () => {
   });
 
   it.each([
-    [["--shard"], "workspace-root does not support --shard; run each member's gate"],
-    [["--join"], "workspace-root does not support --join; run each member's gate"],
     [["--join-tests"], "workspace-root does not support --join-tests; run each member's gate"],
-    [["--shard=bad"], "workspace-root does not support --shard; run each member's gate"],
-  ])("refuses workspace-root raw parse failure %j in-process", async (argv, message) => {
+    [
+      ["--join-tests=tests", "--shard", "1/2"],
+      "workspace-root does not support --join-tests; run each member's gate",
+    ],
+    [["--shard"], "--shard takes i/n"],
+    [["--join"], "--join takes a directory"],
+    [["--shard=bad"], "--shard takes i/n (positive integers), got bad"],
+  ])("reports workspace-root raw parse failure %j in-process", async (argv, message) => {
     const h = harness(project());
     expect(await h.run(argv)).toBe(2);
     expect(h.io.stderr()).toContain(message);
+  });
+
+  it("keeps parser errors for --join-tests on a non-workspace or unreadable config", async () => {
+    const lib = harness(project(), {
+      loadConfig: () => Promise.resolve({ ok: true, config: cfg() }),
+    });
+    expect(await lib.run(["--join-tests"])).toBe(2);
+    expect(lib.io.stderr()).toContain("--join-tests takes a directory");
+    expect(lib.io.stderr()).not.toContain("workspace-root does not support");
+    const broken = harness(project(), {
+      loadConfig: () => Promise.resolve({ ok: false, errors: ["bad"] }),
+    });
+    expect(await broken.run(["--join-tests"])).toBe(2);
+    expect(broken.io.stderr()).toContain("--join-tests takes a directory");
   });
 
   it("keeps parser errors for unrelated or non-workspace failures", async () => {
@@ -248,7 +286,11 @@ describe("G2a-3b workspace-root refusals", () => {
     const dir = project();
     const h = harness(dir);
     vi.mocked(discoverWorkspace).mockResolvedValue(discoveryFor(dir));
-    vi.mocked(runWorkspaceGate).mockResolvedValue({ report: fakeReport(), exitCode: 0 });
+    vi.mocked(runWorkspaceGate).mockResolvedValue({
+      report: fakeReport(),
+      exitCode: 0,
+      problems: [],
+    });
     expect(await h.run([])).toBe(0);
     expect(h.io.stdout()).toBe("text report workspace-root\n");
     expect(discoverWorkspace).toHaveBeenCalledWith(dir, {
@@ -261,7 +303,11 @@ describe("G2a-3b workspace-root refusals", () => {
     const dir = project();
     const h = harness(dir);
     vi.mocked(discoverWorkspace).mockResolvedValue(discoveryFor(dir));
-    vi.mocked(runWorkspaceGate).mockResolvedValue({ report: fakeReport(), exitCode: 0 });
+    vi.mocked(runWorkspaceGate).mockResolvedValue({
+      report: fakeReport(),
+      exitCode: 0,
+      problems: [],
+    });
     expect(await h.run(["--json"])).toBe(0);
     const report = parseReport(h.io.stdout());
     expect(report.class).toBe("workspace-root");

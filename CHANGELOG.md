@@ -10,6 +10,18 @@ the config and report schemas accept `0.6.x` protocol ids, and a config naming `
 naming `Web-TOPS 0.6.0` and pointing at the `CHANGELOG.md "Protocol 0.6.0"` section.
 
 ### Changed
+- **Workspace-root sharding and join.** `webtops gate --shard i/n` on a `workspace-root` now
+  partitions discovered members deterministically by round-robin over sorted roots (1 to 6 shards),
+  runs the single root install and gates only the assigned members, writing the version 1 partial
+  `.web-tops/out/workspace/shard-<i>.json` with `changed: false`, `base`, `max_tier`, `only`,
+  `memberSetHash`, assigned roots, root `run` block and embedded full member reports. Partials are
+  written even when a member fails or root install fails (synthetic failing member reports).
+  `--join <dir>` recursively reads the shard partials, fails closed with exit 2 on missing,
+  duplicate, corrupt or mismatched shards (`shard`/`shards`, commit, base, options, `memberSetHash`,
+  assigned root coverage and embedded reports), and rolls a valid complete set through the same
+  `rollupWorkspace` as an unsharded run, exiting 1 when a member failed. `web-tops.yaml` workspace
+  roots keep refusing `--join-tests` with exit 2; the CLI docs and `WEB_TOPS.md` describe the
+  partition, partial and join validation.
 - **Report `2.7.0`.** `schema/gate-report.schema.json` and `src/config/report.ts` add optional `skipped` and
   `skip_reason` to workspace `members[]` entries and to a skipped unchanged member's own report. A skipped
   member has `passed: true`, `exit_code: 0`, zero counts and every layer `skip`; `validateReport` refuses
