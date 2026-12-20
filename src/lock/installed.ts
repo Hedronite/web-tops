@@ -1,28 +1,14 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { field } from "./config.ts";
+import { resolvePackage } from "./resolve.ts";
 
-function versionOf(doc: unknown): string | undefined {
-  const version = field(doc, "version");
-  return typeof version === "string" && version !== "" ? version : undefined;
-}
-
-/** The version of `tool` installed under `dir/node_modules`, or undefined when it cannot be read. */
+/** The version of `tool` installed under `dir` or an ancestor `node_modules`, or undefined when it cannot be read. */
 export function installedVersion(dir: string, tool: string): string | undefined {
-  try {
-    const doc: unknown = JSON.parse(
-      readFileSync(join(dir, "node_modules", tool, "package.json"), "utf8"),
-    );
-    return versionOf(doc);
-  } catch {
-    return undefined;
-  }
+  return resolvePackage(dir, tool)?.version;
 }
 
 const parts = (version: string): number[] =>
   version
-    .replace(/^v/, "")
-    .replace(/-.*$/, "")
+    .replace(/^v/, String())
+    .replace(/-.*$/, String())
     .split(".")
     .map((part) => Number.parseInt(part, 10) || 0);
 

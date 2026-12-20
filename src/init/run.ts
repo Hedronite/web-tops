@@ -1,7 +1,9 @@
 import { ownValue } from "../config/own.ts";
 import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { declaredNames } from "../lock/candidates.ts";
 import { serializeLock } from "../lock/format.ts";
+import { resolvePackage } from "../lock/resolve.ts";
 import { NODE_RANGE, TOOL_PINS } from "../lock/pins.ts";
 import pkg from "../../package.json" with { type: "json" };
 import type { AgentsMerge } from "./agents.ts";
@@ -104,10 +106,38 @@ function astroCheckFor(table: Profile, dir: string): AstroCheck {
   };
 }
 
+const ALL_TOOLS = Object.keys(TOOL_PINS);
+
+function declaredPinnedTools(dir: string): readonly string[] {
+  try {
+    const doc: unknown = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    const declared = declaredNames(doc);
+    return ALL_TOOLS.filter((name) => declared.has(name));
+  } catch {
+    return ALL_TOOLS.slice(0, 0);
+  }
+}
+
+function installedRuntimePins(dir: string): ReadonlyMap<string, string> {
+  const pins = new Map<string, string>();
+  for (const name of declaredPinnedTools(dir)) {
+    const version = resolvePackage(dir, name)?.version;
+    if (version !== undefined) pins.set(name, version);
+  }
+  return pins;
+}
+
+function addRuntimePins(lock: Map<string, string>, dir: string): void {
+  for (const [tool, version] of installedRuntimePins(dir)) {
+    if (!lock.has(tool)) lock.set(tool, version);
+  }
+}
+
 /** The lock's tool pins and the install line for them (web-tops first, for the presets the importers name), or the tool that has no pin. */
 function pinTools(
   profile: DropIn,
   astro: boolean,
+  dir: string,
 ): { lock: Record<string, string>; install: string[] } | string {
   const lock = new Map<string, string>([
     ["webtops", pkg.version],
@@ -121,6 +151,7 @@ function pinTools(
     lock.set(tool, version);
     install.push(`${tool}@${version}`);
   }
+  addRuntimePins(lock, dir);
   return { lock: Object.fromEntries(lock), install };
 }
 
@@ -155,7 +186,7 @@ function planFiles(target: Target): Plan | InitOutcome {
   const { profile, table, dir } = target;
   const subject: Subject = readPackageMeta(dir);
   const astroCheck = astroCheckFor(table, dir);
-  const pinned = pinTools(profile, astroCheck.mapped);
+  const pinned = pinTools(profile, astroCheck.mapped, dir);
   if (typeof pinned === "string") return refuse(3, pinned);
   const merged = mergeAgentsSection(
     readIfPresent(join(dir, "AGENTS.md")),
