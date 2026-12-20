@@ -79,14 +79,16 @@ function dependencyEntries(
   return entries;
 }
 
-function parseObject(text: string): Readonly<Record<string, unknown>> | undefined {
-  let raw: unknown;
+type ParseObject =
+  { readonly ok: true; readonly value: Readonly<Record<string, unknown>> } | { readonly ok: false };
+
+function parseObject(text: string): ParseObject {
   try {
-    raw = JSON.parse(text);
+    const raw: unknown = JSON.parse(text);
+    return isRecord(raw) ? { ok: true, value: raw } : { ok: false };
   } catch {
-    return undefined;
+    return { ok: false };
   }
-  return isRecord(raw) ? raw : undefined;
 }
 
 function manifestName(raw: Readonly<Record<string, unknown>>): string | undefined {
@@ -95,11 +97,11 @@ function manifestName(raw: Readonly<Record<string, unknown>>): string | undefine
 }
 
 function parseManifestText(text: string): Manifest | undefined {
-  const raw = parseObject(text);
-  if (raw === undefined) return undefined;
-  const name = manifestName(raw);
+  const parsed = parseObject(text);
+  if (!parsed.ok) return undefined;
+  const name = manifestName(parsed.value);
   if (name === undefined) return undefined;
-  const dependencies = dependencyEntries(raw);
+  const dependencies = dependencyEntries(parsed.value);
   return dependencies === undefined ? undefined : { name, dependencies };
 }
 

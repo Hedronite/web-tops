@@ -439,6 +439,14 @@ describe("G2c reverse transitive dependency closure", () => {
       active: ["packages/a", "packages/b"],
       fallback: true,
     });
+    const primitiveSection: readonly Spec[] = [
+      { root: "packages/a", pkg: "@demo/a", manifest: manifest("@demo/a") },
+      { root: "packages/b", pkg: "@demo/b", manifest: manifest("@demo/b", { dependencies: 1 }) },
+    ];
+    expect(await activeFor(primitiveSection, { diff: "packages/a/x.ts\0" })).toEqual({
+      active: ["packages/a", "packages/b"],
+      fallback: true,
+    });
     const badSpec: readonly Spec[] = [
       { root: "packages/a", pkg: "@demo/a", manifest: manifest("@demo/a") },
       {
