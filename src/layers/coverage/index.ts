@@ -15,10 +15,10 @@ import {
   type LcovRecord,
   type LcovTotals,
 } from "./lcov.ts";
-import { excludesOf, inScope } from "./scope.ts";
+import { inConfiguredScope } from "./scope.ts";
 
 /** What gate 3 reads from gate 2's run: the totals over the records in scope, and every file that has a record. */
-interface Profile {
+export interface Profile {
   readonly totals: LcovTotals;
   /** The records in scope, by file: the per-file numbers the report carries (section 6.6). */
   readonly rows: readonly LcovRecord[];
@@ -34,7 +34,7 @@ function byFile(left: LcovRecord, right: LcovRecord): number {
 }
 
 /** The LCOV must exist and have lines (`test -s`, and a profile that is not empty). */
-function readProfile(ctx: LayerContext, path: string): Profile | LayerResult {
+export function readProfile(ctx: LayerContext, path: string): Profile | LayerResult {
   const shown = relativeTo(ctx.cwd, path);
   const text = readOutput(path);
   if (text === undefined) {
@@ -46,10 +46,9 @@ function readProfile(ctx: LayerContext, path: string): Profile | LayerResult {
     ...entry,
     file: relativeTo(ctx.cwd, entry.file),
   }));
-  const excludes = excludesOf(ctx.config);
-  const rows = all.filter((entry) => inScope(entry.file, excludes)).sort(byFile);
+  const rows = all.filter((entry) => inConfiguredScope(ctx.config, entry.file)).sort(byFile);
   const totals = totalsOf(rows);
-  if (totals.files === 0 || totals.found === 0) {
+  if (totals.found === 0) {
     return failedResult(
       failFinding("webtops", "lcov-empty", `${shown} holds no instrumented lines in scope`, {
         file: shown,
@@ -86,9 +85,8 @@ function missingRecords(
   shown: string,
 ): RawFinding[] {
   const setup = setupFilesOf(ctx);
-  const excludes = excludesOf(ctx.config);
   return files
-    .filter((file) => inScope(file, excludes) && !records.has(file))
+    .filter((file) => inConfiguredScope(ctx.config, file) && !records.has(file))
     .map((file) =>
       failFinding("webtops", "no-coverage-record", whyMissing(file, shown, setup), { file }),
     );
@@ -137,11 +135,10 @@ function outcome(failed: boolean): Pick<LayerResult, "verdict"> {
 
 /** One pass finding per coverage hint in a tracked file in scope: the census counts what the profile never saw (R60). */
 function hintFindings(ctx: LayerContext, files: readonly string[]): RawFinding[] {
-  const excludes = excludesOf(ctx.config);
   return files
-    .filter((file) => inScope(file, excludes))
+    .filter((file) => inConfiguredScope(ctx.config, file))
     .flatMap((file) =>
-      coverageHints(readOutput(join(ctx.cwd, file)) ?? "").map((hint): RawFinding => ({
+      coverageHints(String(readOutput(join(ctx.cwd, file)))).map((hint): RawFinding => ({
         tool: "webtops",
         rule: `coverage-hint/${hint.kind.replace("-ignore", "")}`,
         verdict: "pass",

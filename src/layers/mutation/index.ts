@@ -64,13 +64,16 @@ function diffOf(ctx: LayerContext): DiffProvider | undefined {
   return ctx.all === true || ctx.config.mutation.scope === "all" ? undefined : ctx.diff;
 }
 
-async function allFiles(ctx: LayerContext): Promise<Entries> {
+export async function allFiles(ctx: LayerContext): Promise<Entries> {
   const tracked = await trackedFiles(ctx);
   if ("finding" in tracked) {
     return { stop: failed(tracked.finding) };
   }
   const excludes = excludesOf(ctx.config);
-  return { entries: tracked.files.filter((file) => inScope(file, excludes)), base: ctx.base };
+  return {
+    entries: tracked.files.filter((file) => inScope(file, excludes, ctx.config.coverage.include)),
+    base: ctx.base,
+  };
 }
 
 /** A vacuous diff still emits `partial.json` when `--shard` is set, preserving `mergeBase` and `entriesHash`. */
@@ -105,7 +108,9 @@ export async function fromDiff(
     return vacuousDiff(ctx.shard, found.reason, found.scope.mergeBase);
   }
   const excludes = excludesOf(ctx.config);
-  const mutate = found.scope.mutate.filter((entry) => inScope(entryFile(entry), excludes));
+  const mutate = found.scope.mutate.filter((entry) =>
+    inScope(entryFile(entry), excludes, ctx.config.coverage.include),
+  );
   if (mutate.length === 0) {
     return vacuousDiff(
       ctx.shard,

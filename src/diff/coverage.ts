@@ -95,8 +95,13 @@ function innermostHolding(
 export interface CoverageRun {
   readonly cwd: string;
   readonly exec: Exec;
+  /** Configured coverage includes, defaulting to the class source globs (section 6.1). */
+  readonly include?: readonly string[] | undefined;
   /** Reasoned exclusions from `web-tops.yaml` (`gates.coverage.exclude`), beyond the defaults of section 6.1. */
   readonly exclude?: readonly string[];
+  /** Test discovery overrides for the gate's Vitest config. */
+  readonly testInclude?: readonly string[] | undefined;
+  readonly testExclude?: readonly string[] | undefined;
   /** Extra Vitest arguments. */
   readonly args?: readonly string[];
 }
@@ -107,6 +112,7 @@ function coverageArgs(
   out: string,
   run: CoverageRun,
 ): string[] {
+  const includes = run.include ?? [COVERAGE_INCLUDE];
   const excludes = [...DEFAULT_COVERAGE_EXCLUDES, ...(run.exclude ?? [])];
   return [
     "run",
@@ -114,7 +120,7 @@ function coverageArgs(
     `--config=${config}`,
     "--coverage",
     ...coverageProviderArgs(run.cwd),
-    `--coverage.include=${COVERAGE_INCLUDE}`,
+    ...includes.map((glob) => `--coverage.include=${glob}`),
     "--coverage.reporter=json",
     `--coverage.reportsDirectory=${out}`,
     ...excludes.map((glob) => `--coverage.exclude=${glob}`),
@@ -134,7 +140,10 @@ export async function vitestCoverageOfMany(
 ): Promise<CoverageMap | undefined> {
   const out = mkdtempSync(join(tmpdir(), "wt-cov-"));
   try {
-    const config = writeKitConfig(run.cwd, out);
+    const config = writeKitConfig(run.cwd, out, {
+      include: run.testInclude,
+      exclude: run.testExclude,
+    });
     // The environment of a diff-scope coverage run: without any Playwright browser path, so the same tests cover the
     // same functions on every host, and with the marker that skips browser probes.
     const scopeEnvironment = (): Readonly<Record<string, string | undefined>> => {

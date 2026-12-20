@@ -9,6 +9,7 @@ import {
   coveredSpans,
   type CoverageRun,
 } from "./coverage.ts";
+import { matchesGlob } from "../layers/coverage/glob.ts";
 import { functionsIn, innermostAt } from "./functions.ts";
 import { ownsTrackedConfig } from "./examples.ts";
 import { diffText, mergeBaseOf, showAt, trackedExamples } from "./git.ts";
@@ -41,6 +42,12 @@ export interface ScopeOptions {
   readonly coverageOfMany?: CoverageOfMany;
   /** Reasoned coverage exclusions from `web-tops.yaml`, passed to the default per-file run. */
   readonly exclude?: readonly string[];
+  /** Configured coverage includes, defaulting to the class source globs. */
+  readonly include?: readonly string[];
+  /** Configured test discovery includes. */
+  readonly testInclude?: readonly string[];
+  /** Configured test exclusions (additional to Vitest defaults at runtime). */
+  readonly testExclude?: readonly string[];
   /** The random part of a merge-base copy's name; a test sets it to know the name. */
   readonly copyToken?: (() => string) | undefined;
 }
@@ -64,6 +71,29 @@ export const isTestFile = (path: string): boolean =>
   /\.(test|spec)\.[cm]?tsx?$|(^|\/)__tests__\//.test(path) && hasScriptExtension(path);
 export const isSourceFile = (path: string): boolean =>
   hasScriptExtension(path) && !isDeclaration(path) && !isTestFile(path);
+
+const included = (path: string, globs: readonly string[] | undefined): boolean =>
+  globs === undefined || globs.some((glob) => matchesGlob(path, glob));
+
+const matchesAny = (path: string, globs: readonly string[] | undefined): boolean =>
+  globs !== undefined && globs.some((glob) => matchesGlob(path, glob));
+
+function inTestScope(path: string, options: ScopeOptions): boolean {
+  if (matchesAny(path, options.testExclude)) return false;
+  if (options.testInclude !== undefined) {
+    return hasScriptExtension(path) && matchesAny(path, options.testInclude);
+  }
+  return isTestFile(path);
+}
+
+const sourceScript = (path: string): boolean =>
+  hasScriptExtension(path) && !isDeclaration(path) && !isTestFile(path);
+
+function inCoverageScope(path: string, options: ScopeOptions): boolean {
+  if (!included(path, options.include)) return false;
+  if (!sourceScript(path)) return false;
+  return !inTestScope(path, options);
+}
 
 function readerFor(cwd: string): Reader {
   return (path) => {
@@ -107,9 +137,13 @@ function changedIn(file: ChangedFile, read: Reader): readonly FunctionRef[] {
     .map((entry) => ({ ...entry, path: file.path }));
 }
 
-function refsCovered(map: CoverageMap, read: Reader): readonly FunctionRef[] {
+function refsCovered(
+  map: CoverageMap,
+  read: Reader,
+  options: ScopeOptions,
+): readonly FunctionRef[] {
   return [...map.entries()].flatMap(([path, hits]) => {
-    const text = isSourceFile(path) ? read(path) : undefined;
+    const text = inCoverageScope(path, options) ? read(path) : undefined;
     if (text === undefined) return [];
     return coveredSpans(functionsIn(path, text), hits).map((entry) => ({ ...entry, path }));
   });
@@ -174,6 +208,7 @@ interface Sources {
 
 interface CoverRun extends Sources {
   readonly read: Reader;
+  readonly options: ScopeOptions;
   /** The merge-base versions of the changed test files, run beside the originals, as they covered then. */
   readonly baseMaps: (tests: readonly ChangedFile[]) => Promise<readonly CoverageMap[]>;
 }
@@ -195,7 +230,7 @@ async function coveredFunctions(tests: readonly ChangedFile[], run: CoverRun): P
     return { ok: false, reason: `could not run ${first} to find the functions it covers` };
   }
   const bases = await run.baseMaps(tests.filter((test) => test.status !== "added"));
-  const refs = [...head.maps, ...bases].flatMap((map) => refsCovered(map, run.read));
+  const refs = [...head.maps, ...bases].flatMap((map) => refsCovered(map, run.read, run.options));
   return { ok: true, refs: [...uniqueByKey(refs)].sort(byPathThenStartRef) };
 }
 
@@ -329,8 +364,11 @@ function scopeOf(
   files: readonly ChangedFile[],
   read: Reader,
   covered: readonly FunctionRef[],
+  options: ScopeOptions,
 ): DiffScope {
-  const sources = files.filter((file) => file.status !== "deleted" && isSourceFile(file.path));
+  const sources = files.filter(
+    (file) => file.status !== "deleted" && inCoverageScope(file.path, options),
+  );
   const entries = [
     ...sources.flatMap((file) => file.ranges.map((range) => ({ path: file.path, ...range }))),
     ...covered.map((ref) => ({ path: ref.path, start: ref.start, end: ref.end })),
@@ -339,7 +377,7 @@ function scopeOf(
     mergeBase,
     files,
     changedFunctions: uniqueByKey(sources.flatMap((file) => changedIn(file, read))),
-    testFiles: files.filter((file) => isTestFile(file.path)).map((file) => file.path),
+    testFiles: files.filter((file) => inTestScope(file.path, options)).map((file) => file.path),
     coveredFunctions: covered,
     mutate: merged(entries).map(
       (entry) => `${entry.path}:${String(entry.start)}-${String(entry.end)}`,
@@ -353,9 +391,20 @@ function manyOf(options: ScopeOptions, run: CoverageRun): CoverageOfMany | undef
   return options.coverageOf === undefined ? (group) => vitestCoverageOfMany(group, run) : undefined;
 }
 
+export function runOf(options: ScopeOptions, exec: Exec): CoverageRun {
+  return {
+    cwd: options.cwd,
+    exec,
+    exclude: options.exclude ?? [],
+    include: options.include,
+    testInclude: options.testInclude,
+    testExclude: options.testExclude,
+  };
+}
+
 /** Where coverage comes from: what the caller gave, else Vitest runs. */
 function sourcesOf(options: ScopeOptions, exec: Exec): Sources {
-  const run = { cwd: options.cwd, exec, exclude: options.exclude ?? [] };
+  const run = runOf(options, exec);
   return {
     coverageOf: options.coverageOf ?? ((test) => vitestCoverageOf(test, run)),
     coverageOfMany: manyOf(options, run),
@@ -370,14 +419,15 @@ async function assemble(
 ): Promise<ScopeResult> {
   const read = readerFor(options.cwd);
   const coverage = sourcesOf(options, exec);
-  const tests = files.filter((file) => isTestFile(file.path));
+  const tests = files.filter((file) => inTestScope(file.path, options));
   const covered = await coveredFunctions(tests, {
     ...coverage,
     read,
+    options,
     baseMaps: (changed) => baseCoverage(options, exec, mergeBase, coverage, changed),
   });
   if (!covered.ok) return { outcome: "fail", reason: covered.reason };
-  const scope = scopeOf(mergeBase, files, read, covered.refs);
+  const scope = scopeOf(mergeBase, files, read, covered.refs, options);
   return scope.mutate.length === 0
     ? { outcome: "vacuous", reason: NO_LINES, scope }
     : { outcome: "scope", scope };

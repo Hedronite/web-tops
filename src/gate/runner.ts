@@ -197,6 +197,24 @@ const NO_COVERAGE: CoverageMap = new Map();
 export const optionsFor = (needs: DiffNeeds, options: ScopeOptions): ScopeOptions =>
   needs.coveredByTests ? options : { ...options, coverageOf: () => Promise.resolve(NO_COVERAGE) };
 
+type DiffInput = Pick<RunInput, "cwd" | "config" | "exec">;
+
+/** The configured coverage and test scope handed to the diff engine. */
+export function diffOptions(input: DiffInput, base: string): ScopeOptions {
+  const include = input.config.coverage.include;
+  const testInclude = input.config.tests.include;
+  const testExclude = input.config.tests.exclude;
+  return {
+    cwd: input.cwd,
+    base,
+    exec: input.exec,
+    exclude: input.config.coverage.exclude.map((entry) => entry.glob),
+    ...(include === undefined ? {} : { include }),
+    ...(testInclude === undefined ? {} : { testInclude }),
+    ...(testExclude === undefined ? {} : { testExclude }),
+  };
+}
+
 /** The diff, computed the first time a layer asks and kept for each kind of ask (the test-covered functions cost Vitest runs). */
 function diffProvider(input: RunInput, base: string): DiffProvider {
   const asked = new Map<boolean, Promise<ScopeResult>>();
@@ -205,8 +223,7 @@ function diffProvider(input: RunInput, base: string): DiffProvider {
     if (known !== undefined) {
       return known;
     }
-    const exclude = input.config.coverage.exclude.map((entry) => entry.glob);
-    const fresh = diffScope(optionsFor(needs, { cwd: input.cwd, base, exec: input.exec, exclude }));
+    const fresh = diffScope(optionsFor(needs, diffOptions(input, base)));
     asked.set(needs.coveredByTests, fresh);
     return fresh;
   };
