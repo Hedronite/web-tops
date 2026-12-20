@@ -45,7 +45,7 @@ describe.skipIf(insideStryker)("G3b: offline tarball gate", () => {
     /(^|\/)\.env/u,
     /^package\/tmp\//u,
     /^package\/\.web-tops\//u,
-    /^package\/dist\/(?!config\/)/u,
+    /^package\/dist\/(?!config\/|render\/)/u,
   ];
 
   function forbidden(entries: readonly string[]): readonly string[] {
@@ -102,6 +102,14 @@ describe.skipIf(insideStryker)("G3b: offline tarball gate", () => {
           "package/package.json",
           "package/dist/config/index.js",
           "package/dist/config/index.d.ts",
+          "package/dist/render/colour.js",
+          "package/dist/render/frames.js",
+          "package/dist/render/motion.js",
+          "package/dist/render/region.js",
+          "package/dist/render/settle.js",
+          "package/dist/render/walk.js",
+          "package/src/layers/render/drive.mjs",
+          "package/src/layers/render/activity.mjs",
           "package/packages/eslint-plugin-webtops/dist/index.js",
           "package/packages/eslint-plugin-webtops/dist/index.d.ts",
           "package/packages/eslint-plugin-webtops/package.json",
@@ -174,6 +182,44 @@ describe.skipIf(insideStryker)("G3b: offline tarball gate", () => {
           report: "function",
         });
         expect(imported.output).not.toContain("ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING");
+      },
+      REAL_TOOL_TIMEOUT,
+    );
+
+    it(
+      "runs the installed render driver from node_modules under Node with compiled helpers",
+      () => {
+        const target = join(adopter, "node_modules", "@hedronite", "web-tops");
+        put(
+          adopter,
+          "drive-stub.cjs",
+          "exports.chromium = { launch: async () => ({ close: async () => {} }) };\n",
+        );
+        const request = join(adopter, "drive-request.json");
+        const report = join(adopter, "drive-report.json");
+        put(
+          adopter,
+          "drive-request.json",
+          `${JSON.stringify(
+            {
+              cwd: adopter,
+              tools: { playwright: join(adopter, "drive-stub.cjs") },
+              settle: { quietMs: 40, stableSamples: 2, sampleMs: 20, timeoutMs: 2500 },
+              report,
+              motionAllow: [],
+              exempt: [],
+              tokens: [],
+              cells: [],
+            },
+            null,
+            2,
+          )}\n`,
+        );
+        const driven = run(node, [join(target, "src/layers/render/drive.mjs"), request], adopter);
+        expect(driven.status, driven.output).toBe(0);
+        expect(driven.output).not.toContain("ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING");
+        expect(JSON.parse(driven.stdout)).toEqual({ cells: [] });
+        expect(readJson(report)).toMatchObject({ version: 1, cells: [] });
       },
       REAL_TOOL_TIMEOUT,
     );
