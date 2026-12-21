@@ -1,7 +1,21 @@
 import { createHash } from "node:crypto";
 import { readFileSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import type * as YamlModule from "yaml";
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+const yamlParse = vi.hoisted(() => ({ override: false }));
+vi.mock("yaml", async (importOriginal) => {
+  const actual = await importOriginal<typeof YamlModule>();
+  return {
+    ...actual,
+    parse: (source: string): unknown => {
+      if (yamlParse.override) return undefined;
+      const parsed: unknown = actual.parse(source);
+      return parsed;
+    },
+  };
+});
 import pkg from "../../package.json" with { type: "json" };
 import { fakeHost, madeDirs, put, tempDir } from "../init/test-support.ts";
 import { parseLock } from "../lock/format.ts";
@@ -113,6 +127,14 @@ describe("webtops lock --verify", () => {
     ["not a map", "- a\n"],
   ])("exits 2 on a %s lock", async (_name, lock) => {
     expect((await cli(["--verify"], project(lock))).code).toBe(2);
+  });
+
+  it("reports an empty or undefined YAML lock as empty", () => {
+    expect(parseLock("")).toEqual({ ok: false, error: "web-tops.lock is empty" });
+    yamlParse.override = true;
+    const undefinedDoc = parseLock("# comment-only lock\n");
+    yamlParse.override = false;
+    expect(undefinedDoc).toEqual({ ok: false, error: "web-tops.lock is empty" });
   });
 
   it("never changes the lock", async () => {
