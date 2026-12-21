@@ -4,7 +4,7 @@ import type { Ts } from "../../complexity/index.ts";
 import { isInside } from "../../lock/resolve.ts";
 import { isRecord } from "./join.ts";
 
-const TSCONFIG = "tsconfig.json";
+export const TSCONFIG = "tsconfig.json";
 const SUFFIXES = ["", ".json", "/tsconfig.json"] as const;
 
 export interface ResolvedTsconfig {
@@ -98,9 +98,14 @@ function writeResolved(cwd: string, outDir: string, source: string): string {
  * absolute path: its relative `extends`, `include` and compiler options stay anchored to the real member directory,
  * while Stryker's sandbox sees no unstably rewritten path. The repo's own `tsconfig.json` is never written.
  */
-export function tsconfigPlan(cwd: string, outDir: string, ts: Ts): ResolvedTsconfig | undefined {
+export function tsconfigPlan(
+  cwd: string,
+  outDir: string,
+  ts: Ts,
+  present: boolean = existsSync(join(cwd, TSCONFIG)),
+): ResolvedTsconfig | undefined {
   const source = join(cwd, TSCONFIG);
-  if (!existsSync(source)) return undefined;
+  if (!present) return undefined;
   if (!configEscapes(cwd, ts, source, new Set())) return { tsconfig: TSCONFIG };
   const tsconfig = writeResolved(cwd, outDir, source);
   return { tsconfig, ignorePatterns: [`/${TSCONFIG}`, `/${tsconfig}`] };

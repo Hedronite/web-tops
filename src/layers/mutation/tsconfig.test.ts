@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadTypeScript } from "../../complexity/index.ts";
+import { writeConfig } from "./index.ts";
 import { tsconfigPlan } from "./tsconfig.ts";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -69,6 +70,35 @@ describe("G1 tsconfigPlan resolves inherited monorepo tsconfigs for Stryker's sa
       "base.json": JSON.stringify({ extends: "../../tsconfig.base.json" }),
     });
     expect(tsconfigPlan(member, outOf(member), ts)).toEqual({ tsconfig: "tsconfig.json" });
+  });
+
+  it("writes the generated safe tsconfig and ignorePatterns into the Stryker config", () => {
+    const { member } = workspace({
+      "tsconfig.json": JSON.stringify({ extends: "../../tsconfig.base.json", include: ["src"] }),
+    });
+    const out = outOf(member);
+    const tsconfig = tsconfigPlan(member, out, ts);
+    expect(tsconfig).toBeDefined();
+    if (tsconfig === undefined) return;
+    writeConfig(
+      { cwd: member, outDir: out },
+      {
+        wrapper: ".web-tops/out/tests/vitest.config.mjs",
+        ts,
+        plugins: ["/plugins/typescript-checker", "/plugins/vitest-runner"],
+        tsconfig,
+      },
+      ".web-tops/out/tests/vitest.config.mjs",
+      ["src/a.ts"],
+    );
+    const written: unknown = JSON.parse(
+      readFileSync(join(out, "mutation", "stryker.config.json"), "utf8"),
+    );
+    expect(written).toMatchObject({
+      tsconfigFile: ".web-tops/out/mutation/tsconfig.json",
+      ignorePatterns: ["/tsconfig.json", "/.web-tops/out/mutation/tsconfig.json"],
+      plugins: ["/plugins/typescript-checker", "/plugins/vitest-runner"],
+    });
   });
 
   it("leaves a tsconfig path that is a directory alone", () => {

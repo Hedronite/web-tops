@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadTypeScript } from "../../complexity/index.ts";
 import type { Ts } from "../../complexity/index.ts";
@@ -18,7 +18,6 @@ import { excludesOf, inScope } from "../coverage/scope.ts";
 import { trackedFiles } from "../coverage/tracked.ts";
 import { failFinding, parseJson, readOutput, relativeTo, runTool } from "../hygiene/tooling.ts";
 import { strykerConfig } from "./config.ts";
-import { tsconfigPlan, type ResolvedTsconfig } from "./tsconfig.ts";
 import { splitOf } from "./costs.ts";
 import { usableWorkers } from "./cpus.ts";
 import { noRelatedTests, strykerTrouble, VACUOUS } from "./failed.ts";
@@ -131,29 +130,10 @@ async function entriesOf(ctx: LayerContext, ts: Ts): Promise<Entries> {
       );
 }
 
-/** What the layer cannot start without: the gate's Vitest wrapper, TypeScript, and its tsconfig plan. */
-interface Ready {
-  readonly wrapper: string;
-  readonly ts: Ts;
-  readonly tsconfig: ResolvedTsconfig | undefined;
-}
-
-type Inputs = Ready | { readonly stop: LayerResult };
-
-function tsconfigFields(tsconfig: ResolvedTsconfig | undefined): {
-  readonly tsconfig?: string;
-  readonly ignorePatterns?: readonly string[];
-} {
-  if (tsconfig === undefined) return {};
-  return tsconfig.ignorePatterns === undefined
-    ? { tsconfig: tsconfig.tsconfig }
-    : { tsconfig: tsconfig.tsconfig, ignorePatterns: tsconfig.ignorePatterns };
-}
-
 /** Writes the run's Stryker config under `.web-tops/out/mutation/` and returns its path and the report's. */
-function writeConfig(
-  ctx: LayerContext,
-  inputs: Ready,
+export function writeConfig(
+  ctx: Pick<LayerContext, "cwd" | "outDir">,
+  inputs: Exclude<Awaited<ReturnType<typeof inputsOf>>, { readonly stop: LayerResult }>,
   wrapper: string,
   entries: readonly string[],
   related?: false,
@@ -162,13 +142,20 @@ function writeConfig(
   mkdirSync(directory, { recursive: true });
   const config = join(directory, "stryker.config.json");
   const report = join(directory, "mutation.json");
+  const tsconfig =
+    inputs.tsconfig === undefined
+      ? {}
+      : inputs.tsconfig.ignorePatterns === undefined
+        ? { tsconfig: inputs.tsconfig.tsconfig }
+        : { tsconfig: inputs.tsconfig.tsconfig, ignorePatterns: inputs.tsconfig.ignorePatterns };
   const plan = {
     mutate: entries,
     vitestConfig: relativeTo(ctx.cwd, wrapper),
     report: relativeTo(ctx.cwd, report),
     tempDir: relativeTo(ctx.cwd, join(directory, ".stryker-tmp")),
     concurrency: usableWorkers(),
-    ...tsconfigFields(inputs.tsconfig),
+    plugins: inputs.plugins,
+    ...tsconfig,
     ...(related === undefined ? {} : { related }),
   };
   writeFileSync(config, JSON.stringify(strykerConfig(plan), null, 2));
@@ -450,7 +437,7 @@ export async function timedStryker(
  */
 async function runStryker(
   ctx: LayerContext,
-  inputs: Ready,
+  inputs: Exclude<Awaited<ReturnType<typeof inputsOf>>, { readonly stop: LayerResult }>,
   entries: readonly string[],
   meta?: ShardMeta,
 ): Promise<LayerResult> {
@@ -509,7 +496,7 @@ async function runStryker(
  */
 async function retriedWithoutRelated(
   ctx: LayerContext,
-  inputs: Ready,
+  inputs: Exclude<Awaited<ReturnType<typeof inputsOf>>, { readonly stop: LayerResult }>,
   run: {
     readonly entries: readonly string[];
     readonly meta: ShardMeta | undefined;
@@ -570,11 +557,17 @@ function retryFinding(
   };
 }
 
-/**
- * What the layer cannot start without: the gate's Vitest wrapper from the tests layer, the project's TypeScript, and
- * its tsconfig plan.
- */
-function inputsOf(ctx: LayerContext): Inputs {
+type Inputs = { readonly wrapper: string; readonly ts: Ts } | { readonly stop: LayerResult };
+
+/** What the layer cannot start without: the gate's Vitest wrapper, from the tests layer, and the project's TypeScript. */
+async function inputsOf(ctx: LayerContext): Promise<
+  | (Exclude<Inputs, { readonly stop: LayerResult }> & {
+      readonly plugins: readonly string[];
+      readonly tsconfig:
+        { readonly tsconfig: string; readonly ignorePatterns?: readonly string[] } | undefined;
+    })
+  | { readonly stop: LayerResult }
+> {
   const wrapper = ctx.artifacts.get("vitest-config");
   if (wrapper === undefined) {
     throw new Error(
@@ -583,11 +576,17 @@ function inputsOf(ctx: LayerContext): Inputs {
   }
   const typescript = typescriptOf(ctx.cwd);
   if ("finding" in typescript) return { stop: failed(typescript.finding) };
-  return {
-    wrapper,
-    ts: typescript.ts,
-    tsconfig: tsconfigPlan(ctx.cwd, ctx.outDir, typescript.ts),
-  };
+  const { mutationPlugins } = await import("./plugins.ts");
+  const plugins = mutationPlugins(ctx.cwd);
+  if ("finding" in plugins) return { stop: failed(plugins.finding) };
+  const { TSCONFIG, tsconfigPlan } = await import("./tsconfig.ts");
+  const tsconfig = tsconfigPlan(
+    ctx.cwd,
+    ctx.outDir,
+    typescript.ts,
+    existsSync(join(ctx.cwd, TSCONFIG)),
+  );
+  return { wrapper, ts: typescript.ts, plugins: plugins.plugins, tsconfig };
 }
 
 /** Partitions `entries` for `--shard` and builds the shared metadata recorded in `partial.json`. */
@@ -683,7 +682,7 @@ export function judgeJoined(ctx: LayerContext, joined: JoinedMutation): LayerRes
 }
 
 async function runLocal(ctx: LayerContext): Promise<LayerResult> {
-  const inputs = inputsOf(ctx);
+  const inputs = await inputsOf(ctx);
   if ("stop" in inputs) {
     return inputs.stop;
   }

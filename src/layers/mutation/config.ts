@@ -10,6 +10,8 @@ export interface StrykerPlan {
   readonly tempDir: string;
   /** Stryker's worker count: the CPUs the process can use, less one (`usableWorkers`). */
   readonly concurrency: number;
+  /** Explicit resolved plugin entry paths, replacing Stryker's bare `@stryker-mutator/*` glob. */
+  readonly plugins: readonly string[];
   /** The project's tsconfig for the TypeScript checker, when it has one. */
   readonly tsconfig?: string;
   /** Patterns kept out of Stryker's sandbox copy and preprocessor, when a resolved tsconfig is generated. */
@@ -47,6 +49,7 @@ export function strykerConfig(plan: StrykerPlan): Record<string, unknown> {
       ...(plan.related === false ? { related: false } : {}),
     },
     checkers: ["typescript"],
+    plugins: [...plan.plugins],
     ...(plan.tsconfig === undefined ? {} : { tsconfigFile: plan.tsconfig }),
     ...(plan.ignorePatterns === undefined ? {} : { ignorePatterns: [...plan.ignorePatterns] }),
     coverageAnalysis: "perTest",
