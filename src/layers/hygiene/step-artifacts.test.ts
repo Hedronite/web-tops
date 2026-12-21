@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cfg, noExec } from "../../gate/testkit.ts";
 import type { ExecResult, LayerContext } from "../../gate/types.ts";
 import { install } from "./build.ts";
-import { packageExports } from "./package.ts";
+import { attwProfile, isAssetEntrypoint, packageExports } from "./package.ts";
 import { recorded } from "./testkit.ts";
 import type { PackageInfo, StepContext } from "./tooling.ts";
 
@@ -205,8 +205,8 @@ describe("packageExports: publint-json and attw-json", () => {
     expect(json(outcome.artifacts?.["attw-json"])).toEqual({
       code: 1,
       problems: [
-        { kind: "NoResolution", entrypoint: "." },
-        { kind: "NoResolution", entrypoint: "." },
+        { kind: "NoResolution", entrypoint: ".", resolutionKind: "node10" },
+        { kind: "NoResolution", entrypoint: ".", resolutionKind: "node16-cjs" },
       ],
     });
     expect(outcome.findings.slice(1)).toEqual([
@@ -223,6 +223,148 @@ describe("packageExports: publint-json and attw-json", () => {
         message: "entrypoint .",
       },
     ]);
+  });
+
+  it("skips non-JS/TS asset exports and keeps only active profile problems", async () => {
+    const run = stepOf(
+      packing(
+        result(0),
+        result(
+          1,
+          JSON.stringify({
+            problems: {
+              NoResolution: [
+                { kind: "NoResolution", entrypoint: "./theme.css", resolutionKind: "node16-esm" },
+                { kind: "NoResolution", entrypoint: ".", resolutionKind: "node10" },
+                { kind: "NoResolution", entrypoint: "./index.js", resolutionKind: "bundler" },
+              ],
+              CJSResolvesToESM: [
+                { kind: "CJSResolvesToESM", entrypoint: ".", resolutionKind: "node16-cjs" },
+              ],
+              FalseCJS: [{ kind: "FalseCJS", entrypoint: "./other" }],
+            },
+          }),
+        ),
+      ),
+      { name: "pkg", version: "1.0.0", type: "module", exportsText: '{".":"./dist/index.js"}' },
+    );
+    const outcome = await packageExports(run.step);
+    expect(json(outcome.artifacts?.["attw-json"])).toEqual({
+      code: 1,
+      problems: [
+        { kind: "NoResolution", entrypoint: "./index.js", resolutionKind: "bundler" },
+        { kind: "FalseCJS", entrypoint: "./other" },
+      ],
+    });
+    expect(outcome.findings.map((finding) => finding.rule)).toEqual([
+      "attw-profile",
+      "attw:NoResolution",
+      "attw:FalseCJS",
+    ]);
+    expect(outcome.findings[1]?.message).toBe("entrypoint ./index.js");
+  });
+
+  it("passes an attw whose nonzero exit only listed ignored resolutions and asset exports", async () => {
+    const run = stepOf(
+      packing(
+        result(0),
+        result(
+          1,
+          JSON.stringify({
+            problems: {
+              NoResolution: [
+                { kind: "NoResolution", entrypoint: "./theme.css", resolutionKind: "node16-esm" },
+                { kind: "NoResolution", entrypoint: ".", resolutionKind: "node10" },
+              ],
+            },
+          }),
+        ),
+      ),
+      { name: "pkg", version: "1.0.0", type: "module", exportsText: '{".":"./dist/index.js"}' },
+    );
+    const outcome = await packageExports(run.step);
+    expect(json(outcome.artifacts?.["attw-json"])).toEqual({ code: 0, problems: [] });
+    expect(outcome.findings).toEqual([profile(true)]);
+  });
+
+  it("keeps root and extensionless entrypoints fatal in strict mode", async () => {
+    for (const entrypoint of [".", "./theme", "./dist/index.js", "./dist/index.d.ts"]) {
+      const run = stepOf(
+        packing(
+          result(0),
+          result(
+            1,
+            JSON.stringify({
+              problems: {
+                NoResolution: [{ kind: "NoResolution", entrypoint, resolutionKind: "node10" }],
+              },
+            }),
+          ),
+        ),
+      );
+      const outcome = await packageExports(run.step);
+      expect(
+        outcome.findings.map((finding) => finding.rule),
+        entrypoint,
+      ).toEqual(["attw-profile", "attw:NoResolution"]);
+    }
+  });
+
+  it("uses a problem's own kind when it differs from its grouped key", async () => {
+    const run = stepOf(
+      packing(
+        result(0),
+        result(
+          1,
+          JSON.stringify({ problems: { Grouped: [{ kind: "OwnKind", entrypoint: "." }] } }),
+        ),
+      ),
+    );
+    const outcome = await packageExports(run.step);
+    expect(outcome.findings.map((finding) => finding.rule)).toEqual([
+      "attw-profile",
+      "attw:OwnKind",
+    ]);
+    expect(json(outcome.artifacts?.["attw-json"])).toEqual({
+      code: 1,
+      problems: [{ kind: "OwnKind", entrypoint: "." }],
+    });
+  });
+
+  it("handles a parsed JSON value that is not a record as no listed problems", async () => {
+    const run = stepOf(packing(result(0), result(1, "[]")));
+    const outcome = await packageExports(run.step);
+    expect(outcome.findings.map((finding) => finding.rule)).toEqual([
+      "attw-profile",
+      "attw-failed",
+    ]);
+    expect(json(outcome.artifacts?.["attw-json"])).toEqual({ code: 1, problems: [] });
+  });
+
+  it("recognizes only static asset extensions as skippable entrypoints", () => {
+    for (const entrypoint of [
+      "./a.css",
+      "./a.json",
+      "./a.svg",
+      "./a.woff2",
+      "./a.png",
+      "./A.CSS",
+    ]) {
+      expect(isAssetEntrypoint(entrypoint), entrypoint).toBe(true);
+    }
+    for (const entrypoint of [
+      ".",
+      "./theme",
+      "./a.js",
+      "./a.ts",
+      "./a.d.ts",
+      "./a.mjs",
+      "./a.cjs",
+    ]) {
+      expect(isAssetEntrypoint(entrypoint), entrypoint).toBe(false);
+    }
+    expect(attwProfile(true)).toBe("esm-only");
+    expect(attwProfile(false)).toBe("strict");
   });
 
   it("names the entry point `?` for a problem that gives none", async () => {
