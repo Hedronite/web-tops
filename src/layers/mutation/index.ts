@@ -149,7 +149,7 @@ function writeConfig(
     report: relativeTo(ctx.cwd, report),
     tempDir: relativeTo(ctx.cwd, join(directory, ".stryker-tmp")),
     concurrency: usableWorkers(),
-    plugins: [...plugins],
+    plugins,
     ...tsconfig,
     ...(related === undefined ? {} : { related }),
   };

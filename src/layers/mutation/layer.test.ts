@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { DiffScope, ScopeResult } from "../../diff/index.ts";
 import { writeBaselineFile } from "../../baseline/test-support.ts";
 import { cfg } from "../../gate/testkit.ts";
+import { resolvePackageEntry } from "../../lock/resolve.ts";
 import type {
   DiffNeeds,
   DiffProvider,
@@ -211,6 +212,18 @@ describe("G7a the layer runs Stryker on the gate's wrapper and reads its report"
     expect(generated(dir, run)).toMatchObject({
       vitest: { configFile: ".web-tops/out/tests/vitest.config.mjs" },
       mutate: ["src/price.ts", "!**/*.{test,spec}.?(c|m)[jt]s?(x)"],
+    });
+  });
+
+  it("writes both resolved plugin entry paths into the generated Stryker config", async () => {
+    const dir = project(NO_COVERAGE, PRICE);
+    const run = fakeExec(PRICE, recorded(NO_COVERAGE));
+    await mutationLayer.run(contextFor(dir, run.exec));
+    expect(generated(dir, run)).toMatchObject({
+      plugins: [
+        resolvePackageEntry(dir, "@stryker-mutator/typescript-checker"),
+        resolvePackageEntry(dir, "@stryker-mutator/vitest-runner"),
+      ],
     });
   });
 
