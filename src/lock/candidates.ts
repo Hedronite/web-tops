@@ -50,13 +50,17 @@ export function candidateTools(dir: string): Candidates {
   if (!read.ok) return read;
   const declared = read.doc === undefined ? undefined : declaredNames(read.doc);
   const mutation = mutationEnabled(dir);
-  const names = Object.keys(TOOL_PINS).filter(
-    (name) =>
-      declared === undefined ||
-      declared.has(name) ||
-      (mutation && MUTATION_TOOLS.some((tool) => tool === name)),
-  );
+  const names = Object.keys(TOOL_PINS).filter((name) => candidateName(name, declared, mutation));
   return { ok: true, names };
+}
+function candidateName(
+  name: string,
+  declared: ReadonlySet<string> | undefined,
+  mutation: boolean,
+): boolean {
+  if (declared === undefined) return true;
+  if (declared.has(name)) return true;
+  return mutation && MUTATION_TOOLS.some((tool) => tool === name);
 }
 export function mutationEnabled(dir: string): boolean {
   const read = readConfigDoc(dir);
