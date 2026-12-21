@@ -14,10 +14,16 @@ export interface AttwResult {
   readonly problems: readonly Problem[];
 }
 
-function problemOf(item: unknown): Problem[] {
-  return isRecord(item)
-    ? [{ kind: str(item["kind"], "?"), entrypoint: str(item["entrypoint"], "?") }]
-    : [];
+function problemOf(item: unknown): (Problem & { readonly resolutionKind?: string })[] {
+  if (!isRecord(item)) {
+    return [];
+  }
+  const problem: Problem = {
+    kind: str(item["kind"], "?"),
+    entrypoint: str(item["entrypoint"], "?"),
+  };
+  const resolutionKind = item["resolutionKind"];
+  return [typeof resolutionKind === "string" ? { ...problem, resolutionKind } : problem];
 }
 
 export function readAttw(text: string | undefined): AttwResult | undefined {
