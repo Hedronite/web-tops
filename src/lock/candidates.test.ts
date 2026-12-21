@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 import { madeDirs, put, tempDir } from "../init/test-support.ts";
-import { candidateTools, declaredNames } from "./candidates.ts";
+import { candidateTools, declaredNames, MUTATION_TOOLS, mutationEnabled } from "./candidates.ts";
 import { TOOL_PINS } from "./pins.ts";
 
 afterAll(() => {
@@ -83,5 +83,45 @@ describe("candidateTools", () => {
     const found = candidateTools(dir);
     expect(found.ok).toBe(false);
     expect(!found.ok && found.error).toContain("package.json");
+  });
+});
+
+const withConfig = (
+  config: string,
+  doc: unknown = { devDependencies: { vitest: "5.1.0" } },
+): string => {
+  const dir = withPackage(doc);
+  put(dir, "web-tops.yaml", config);
+  return dir;
+};
+
+describe("candidateTools: gates.mutation.enabled", () => {
+  it("adds the three Stryker pins when the config leaves mutation enabled, even undeclared", () => {
+    const dir = withConfig("class: ts-library\ngates:\n  mutation:\n    scope: diff\n");
+    expect(mutationEnabled(dir)).toBe(true);
+    expect(namesIn(dir)).toEqual([...MUTATION_TOOLS, "vitest"]);
+  });
+
+  it("adds them when the config has no mutation key, since mutation defaults on", () => {
+    const dir = withConfig("class: ts-library\n");
+    expect(mutationEnabled(dir)).toBe(true);
+    expect(namesIn(dir)).toEqual([...MUTATION_TOOLS, "vitest"]);
+  });
+
+  it("does not add them when the config disables mutation, unless the package declares them", () => {
+    const dir = withConfig(
+      "class: ts-library\ngates:\n  mutation:\n    enabled: false\n    reason: off\n",
+    );
+    expect(mutationEnabled(dir)).toBe(false);
+    expect(namesIn(dir)).toEqual(["vitest"]);
+  });
+
+  it("treats absent, invalid or unparseable config as mutation not enabled", () => {
+    const absent = withPackage({ devDependencies: { vitest: "5.1.0" } });
+    expect(mutationEnabled(absent)).toBe(false);
+    expect(namesIn(absent)).toEqual(["vitest"]);
+    const invalid = withConfig("class: [\n");
+    expect(mutationEnabled(invalid)).toBe(false);
+    expect(namesIn(invalid)).toEqual(["vitest"]);
   });
 });

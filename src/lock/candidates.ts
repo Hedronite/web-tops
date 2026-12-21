@@ -1,10 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { field } from "./config.ts";
+import { field, readConfigDoc } from "./config.ts";
 import { TOOL_PINS } from "./pins.ts";
 
 export type Candidates =
   { readonly ok: true; readonly names: string[] } | { readonly ok: false; readonly error: string };
+
+export const MUTATION_TOOLS = [
+  "@stryker-mutator/core",
+  "@stryker-mutator/typescript-checker",
+  "@stryker-mutator/vitest-runner",
+] as const;
 
 type PackageRead =
   { readonly ok: true; readonly doc: unknown } | { readonly ok: false; readonly error: string };
@@ -43,8 +49,16 @@ export function candidateTools(dir: string): Candidates {
   const read = readPackage(dir);
   if (!read.ok) return read;
   const declared = read.doc === undefined ? undefined : declaredNames(read.doc);
+  const mutation = mutationEnabled(dir);
   const names = Object.keys(TOOL_PINS).filter(
-    (name) => declared === undefined || declared.has(name),
+    (name) =>
+      declared === undefined ||
+      declared.has(name) ||
+      (mutation && MUTATION_TOOLS.some((tool) => tool === name)),
   );
   return { ok: true, names };
+}
+export function mutationEnabled(dir: string): boolean {
+  const read = readConfigDoc(dir);
+  return read.state === "ok" && field(read.doc, "gates", "mutation", "enabled") !== false;
 }
