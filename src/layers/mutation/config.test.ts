@@ -60,6 +60,18 @@ describe("G7a strykerConfig", () => {
     expect(JSON.stringify(config)).not.toContain("@stryker-mutator/*");
   });
 
+  it("carries ignore patterns only when a resolved tsconfig asks for them", () => {
+    const patterns = ["/tsconfig.json", "/.web-tops/out/mutation/tsconfig.json"];
+    const safe = strykerConfig({
+      ...PLAN,
+      tsconfig: ".web-tops/out/mutation/tsconfig.json",
+      ignorePatterns: patterns,
+    });
+    expect(safe["tsconfigFile"]).toBe(".web-tops/out/mutation/tsconfig.json");
+    expect(safe["ignorePatterns"]).toEqual(patterns);
+    expect(config).not.toHaveProperty("ignorePatterns");
+  });
+
   it("mutates the given ranges, and never a test file", () => {
     expect(config["mutate"]).toEqual([
       "src/a.ts:1-3",

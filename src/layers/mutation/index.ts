@@ -131,25 +131,30 @@ async function entriesOf(ctx: LayerContext, ts: Ts): Promise<Entries> {
 }
 
 /** Writes the run's Stryker config under `.web-tops/out/mutation/` and returns its path and the report's. */
-function writeConfig(
-  ctx: LayerContext,
+export function writeConfig(
+  ctx: Pick<LayerContext, "cwd" | "outDir">,
+  inputs: Exclude<Awaited<ReturnType<typeof inputsOf>>, { readonly stop: LayerResult }>,
   wrapper: string,
   entries: readonly string[],
-  plugins: readonly string[],
   related?: false,
 ): { readonly config: string; readonly report: string } {
   const directory = join(ctx.outDir, "mutation");
   mkdirSync(directory, { recursive: true });
   const config = join(directory, "stryker.config.json");
   const report = join(directory, "mutation.json");
-  const tsconfig = existsSync(join(ctx.cwd, "tsconfig.json")) ? { tsconfig: "tsconfig.json" } : {};
+  const tsconfig =
+    inputs.tsconfig === undefined
+      ? {}
+      : inputs.tsconfig.ignorePatterns === undefined
+        ? { tsconfig: inputs.tsconfig.tsconfig }
+        : { tsconfig: inputs.tsconfig.tsconfig, ignorePatterns: inputs.tsconfig.ignorePatterns };
   const plan = {
     mutate: entries,
     vitestConfig: relativeTo(ctx.cwd, wrapper),
     report: relativeTo(ctx.cwd, report),
     tempDir: relativeTo(ctx.cwd, join(directory, ".stryker-tmp")),
     concurrency: usableWorkers(),
-    plugins,
+    plugins: inputs.plugins,
     ...tsconfig,
     ...(related === undefined ? {} : { related }),
   };
@@ -432,21 +437,25 @@ export async function timedStryker(
  */
 async function runStryker(
   ctx: LayerContext,
-  ts: Ts,
-  wrapper: string,
+  inputs: Exclude<Awaited<ReturnType<typeof inputsOf>>, { readonly stop: LayerResult }>,
   entries: readonly string[],
-  plugins: readonly string[],
   meta?: ShardMeta,
 ): Promise<LayerResult> {
   const outcomeMeta = (
     time: StrykerTime,
     retry?: { readonly dryRunRetry: "sentinel" },
   ): ShardMeta | undefined => meta && { ...meta, time, ...retry };
-  const written = writeConfig(ctx, wrapper, entries, plugins);
+  const written = writeConfig(ctx, inputs, inputs.wrapper, entries);
   const first = await timedStryker(ctx, written.config);
   const untested = noRelatedTests(first.result);
   if (untested === undefined) {
-    const judged = strykerOutcome(ctx, ts, first.result, written.report, outcomeMeta(first.time));
+    const judged = strykerOutcome(
+      ctx,
+      inputs.ts,
+      first.result,
+      written.report,
+      outcomeMeta(first.time),
+    );
     return { ...judged, times: first.time };
   }
   if (untested.mutants > 0) {
@@ -454,7 +463,7 @@ async function runStryker(
     // config that imports no project source, so Stryker reports those mutants as NoCoverage.
     const { writeSentinel } = await import("./sentinel.ts");
     const sentinel = writeSentinel(ctx.cwd, ctx.outDir);
-    const second = writeConfig(ctx, sentinel, entries, plugins, false);
+    const second = writeConfig(ctx, inputs, sentinel, entries, false);
     const ran = await timedStryker(ctx, second.config, budgetLeft(first.time));
     const time = {
       stryker_ms: first.time.stryker_ms + ran.time.stryker_ms,
@@ -462,7 +471,7 @@ async function runStryker(
     };
     const judged = strykerOutcome(
       ctx,
-      ts,
+      inputs.ts,
       ran.result,
       second.report,
       outcomeMeta(time, { dryRunRetry: "sentinel" }),
@@ -476,7 +485,7 @@ async function runStryker(
       times: time,
     };
   }
-  return retriedWithoutRelated(ctx, ts, { wrapper, plugins, entries, meta }, first.time);
+  return retriedWithoutRelated(ctx, inputs, { entries, meta }, first.time);
 }
 
 /**
@@ -487,16 +496,14 @@ async function runStryker(
  */
 async function retriedWithoutRelated(
   ctx: LayerContext,
-  ts: Ts,
+  inputs: Exclude<Awaited<ReturnType<typeof inputsOf>>, { readonly stop: LayerResult }>,
   run: {
-    readonly wrapper: string;
-    readonly plugins: readonly string[];
     readonly entries: readonly string[];
     readonly meta: ShardMeta | undefined;
   },
   firstTime: StrykerTime,
 ): Promise<LayerResult> {
-  const written = writeConfig(ctx, run.wrapper, run.entries, run.plugins, false);
+  const written = writeConfig(ctx, inputs, inputs.wrapper, run.entries, false);
   const second = await timedStryker(ctx, written.config, budgetLeft(firstTime));
   const time = {
     stryker_ms: firstTime.stryker_ms + second.time.stryker_ms,
@@ -504,7 +511,7 @@ async function retriedWithoutRelated(
   };
   const judged = strykerOutcome(
     ctx,
-    ts,
+    inputs.ts,
     second.result,
     written.report,
     run.meta && { ...run.meta, time, dryRunRetry: RETRY },
@@ -553,10 +560,12 @@ function retryFinding(
 type Inputs = { readonly wrapper: string; readonly ts: Ts } | { readonly stop: LayerResult };
 
 /** What the layer cannot start without: the gate's Vitest wrapper, from the tests layer, and the project's TypeScript. */
-async function inputsOf(
-  ctx: LayerContext,
-): Promise<
-  | (Exclude<Inputs, { readonly stop: LayerResult }> & { readonly plugins: readonly string[] })
+async function inputsOf(ctx: LayerContext): Promise<
+  | (Exclude<Inputs, { readonly stop: LayerResult }> & {
+      readonly plugins: readonly string[];
+      readonly tsconfig:
+        { readonly tsconfig: string; readonly ignorePatterns?: readonly string[] } | undefined;
+    })
   | { readonly stop: LayerResult }
 > {
   const wrapper = ctx.artifacts.get("vitest-config");
@@ -570,7 +579,14 @@ async function inputsOf(
   const { mutationPlugins } = await import("./plugins.ts");
   const plugins = mutationPlugins(ctx.cwd);
   if ("finding" in plugins) return { stop: failed(plugins.finding) };
-  return { wrapper, ts: typescript.ts, plugins: plugins.plugins };
+  const { TSCONFIG, tsconfigPlan } = await import("./tsconfig.ts");
+  const tsconfig = tsconfigPlan(
+    ctx.cwd,
+    ctx.outDir,
+    typescript.ts,
+    existsSync(join(ctx.cwd, TSCONFIG)),
+  );
+  return { wrapper, ts: typescript.ts, plugins: plugins.plugins, tsconfig };
 }
 
 /** Partitions `entries` for `--shard` and builds the shared metadata recorded in `partial.json`. */
@@ -677,7 +693,7 @@ async function runLocal(ctx: LayerContext): Promise<LayerResult> {
   const planned = shardPlan(ctx, found);
   return planned.entries.length === 0
     ? vacuousResult(ctx, planned.meta, found.vacuousReason)
-    : runStryker(ctx, inputs.ts, inputs.wrapper, planned.entries, inputs.plugins, planned.meta);
+    : runStryker(ctx, inputs, planned.entries, planned.meta);
 }
 
 async function run(ctx: LayerContext): Promise<LayerResult> {
