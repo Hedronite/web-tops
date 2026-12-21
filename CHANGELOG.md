@@ -4,6 +4,18 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-20
+Web-TOPS 0.7.1 implements protocol 0.6.0. This patch closes five npm-adopter blockers reported against 0.7.0.
+
+### Fixed
+- **Published render helpers for `drive.mjs`.** `bun run build` compiles the six pure render helper modules imported by `src/layers/render/drive.mjs` (`colour`, `frames`, `motion`, `region`, `settle`, `walk`) to plain JavaScript in `dist/render/*.js` (no declarations), ships them in the package `files`, and `drive.mjs` loads the compiled helpers when run from `node_modules/@hedronite/web-tops` while keeping source-tree `.ts` helpers in place. `tarball:gate` now executes the installed Node driver to prove a published `.ts` import inside `node_modules` cannot regress.
+- **Stryker mutation in Bun isolated workspaces and inherited monorepo tsconfigs.** The mutation layer resolves `@stryker-mutator/typescript-checker` and `@stryker-mutator/vitest-runner` through the shared hoisted resolver and passes their explicit plugin entry paths to Stryker, failing closed when either is missing. When a member `tsconfig.json` extends an ancestor config outside the member root, it emits a sandbox-safe resolved tsconfig under `.web-tops/out/mutation/` by absolute path and keeps Stryker's sandbox copy clean without writing the repo tsconfig.
+- **Adopter attw, CRAP and Stryker lock handling.** Hygiene filters attw JSON problems to the configured profile (ignoring `node10`/`node16-cjs` under `esm-only`), skips non-JS/TS static asset exports (`.css`, `.json`, `.svg`, images, fonts, `.wasm`, etc.) while keeping JS/TS and empty-output failures fatal, and preserves active findings for W-18. CRAP file discovery honors `gates.coverage.include` for tracked files outside `src/`. Lock update/verify and init include the three Stryker pins when `gates.mutation` is enabled.
+- **W-19 dependency-cruiser preset scoping.** The `@hedronite/web-tops/depcruise` preset keeps `no-optional-peer-import` inside the member directory, accepts member-owned peer adapters such as `src/three.ts` and `src/react-dom.ts`, and stops member cruises from following sibling workspace `../packages/*/dist` outputs, while unauthorized optional-peer imports remain errors.
+
+### Protocol
+Protocol `0.6.0` is unchanged: no schema, law, profile or normative rule changes.
+
 ## [0.7.0] - 2026-12-20
 Web-TOPS 0.7.0 implements protocol 0.6.0.
 
