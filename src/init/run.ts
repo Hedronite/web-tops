@@ -134,7 +134,7 @@ function addRuntimePins(lock: Map<string, string>, dir: string): void {
 }
 
 /** The lock's tool pins and the install line for them (web-tops first, for the presets the importers name), or the tool that has no pin. */
-function pinTools(
+export function pinTools(
   profile: DropIn,
   astro: boolean,
   dir: string,
@@ -144,7 +144,17 @@ function pinTools(
     ["node", NODE_RANGE],
   ]);
   const install: string[] = [`@hedronite/web-tops@${pkg.version}`];
-  for (const tool of [...profile.tools, ...conditionalTools(profile, astro)]) {
+  const pinned = [...profile.tools, ...conditionalTools(profile, astro)];
+  const tools =
+    profile.disabled["mutation"] === undefined
+      ? [
+          ...pinned,
+          "@stryker-mutator/core",
+          "@stryker-mutator/typescript-checker",
+          "@stryker-mutator/vitest-runner",
+        ]
+      : pinned;
+  for (const tool of tools) {
     const version: unknown = ownValue(TOOL_PINS, tool);
     if (typeof version !== "string")
       return `profiles/${profile.class}.yaml pins ${tool}, which has no exact version`;

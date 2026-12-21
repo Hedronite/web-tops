@@ -1,7 +1,21 @@
 import { createHash } from "node:crypto";
 import { readFileSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import type * as YamlModule from "yaml";
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+const yamlParse = vi.hoisted(() => ({ override: false }));
+vi.mock("yaml", async (importOriginal) => {
+  const actual = await importOriginal<typeof YamlModule>();
+  return {
+    ...actual,
+    parse: (source: string): unknown => {
+      if (yamlParse.override) return undefined;
+      const parsed: unknown = actual.parse(source);
+      return parsed;
+    },
+  };
+});
 import pkg from "../../package.json" with { type: "json" };
 import { fakeHost, madeDirs, put, tempDir } from "../init/test-support.ts";
 import { parseLock } from "../lock/format.ts";
@@ -113,6 +127,14 @@ describe("webtops lock --verify", () => {
     ["not a map", "- a\n"],
   ])("exits 2 on a %s lock", async (_name, lock) => {
     expect((await cli(["--verify"], project(lock))).code).toBe(2);
+  });
+
+  it("reports an empty or undefined YAML lock as empty", () => {
+    expect(parseLock("")).toEqual({ ok: false, error: "web-tops.lock is empty" });
+    yamlParse.override = true;
+    const undefinedDoc = parseLock("# comment-only lock\n");
+    yamlParse.override = false;
+    expect(undefinedDoc).toEqual({ ok: false, error: "web-tops.lock is empty" });
   });
 
   it("never changes the lock", async () => {
@@ -340,6 +362,39 @@ describe("webtops lock --update", () => {
     await cli(["--update"], dir);
     const parsed = parseLock(readFileSync(join(dir, "web-tops.lock"), "utf8"));
     expect(parsed.ok && parsed.lock["webtops"]).toBe(pkg.version);
+  });
+});
+
+describe("webtops lock: Stryker pins follow gates.mutation.enabled", () => {
+  const MUTATION_ON =
+    'protocol: "0.6.0"\nclass: ts-library\ngates:\n  mutation:\n    scope: diff\n';
+  const MUTATION_OFF =
+    'protocol: "0.6.0"\nclass: ts-library\ngates:\n  mutation:\n    enabled: false\n    reason: off\n';
+
+  function configProject(config: string): string {
+    const dir = project();
+    put(dir, "web-tops.yaml", config);
+    put(dir, "package.json", JSON.stringify({ devDependencies: { eslint: "9.39.5" } }));
+    for (const tool of STRYKER) install(dir, tool, "10.1.1");
+    return dir;
+  }
+
+  it("fails verify when mutation is enabled and the lock omits the three Stryker pins, and update adds them", async () => {
+    const dir = configProject(MUTATION_ON);
+    const failed = await cli(["--verify"], dir);
+    expect(failed.code).toBe(2);
+    for (const tool of STRYKER) expect(failed.err).toContain(tool);
+    expect((await cli(["--update"], dir)).code).toBe(0);
+    const lock = lockOf(dir);
+    for (const tool of STRYKER) expect(lock[tool]).toBe("10.1.1");
+    expect((await cli(["--verify"], dir)).code).toBe(0);
+  });
+
+  it("does not require or add Stryker pins when mutation is disabled, even when installed", async () => {
+    const dir = configProject(MUTATION_OFF);
+    expect((await cli(["--verify"], dir)).code).toBe(0);
+    expect((await cli(["--update"], dir)).code).toBe(0);
+    for (const tool of STRYKER) expect(lockOf(dir)[tool]).toBeUndefined();
   });
 });
 
