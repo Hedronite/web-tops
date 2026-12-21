@@ -72,6 +72,14 @@ function project(files: readonly string[] = ["src/price.ts"]): string {
     JSON.stringify({ name: "@stryker-mutator/core", bin: { stryker: "bin/stryker.js" } }),
   );
   put(dir, "node_modules/@stryker-mutator/core/bin/stryker.js", "");
+  for (const name of ["typescript-checker", "vitest-runner"]) {
+    put(
+      dir,
+      `node_modules/@stryker-mutator/${name}/package.json`,
+      JSON.stringify({ name: `@stryker-mutator/${name}`, main: "index.js" }),
+    );
+    put(dir, `node_modules/@stryker-mutator/${name}/index.js`, "export {};\n");
+  }
   for (const file of files) put(dir, file, "export const price = 1;\n");
   put(dir, ".web-tops/out/tests/vitest.config.mjs", "export default {};\n");
   return dir;

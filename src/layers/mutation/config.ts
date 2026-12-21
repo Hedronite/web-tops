@@ -10,6 +10,8 @@ export interface StrykerPlan {
   readonly tempDir: string;
   /** Stryker's worker count: the CPUs the process can use, less one (`usableWorkers`). */
   readonly concurrency: number;
+  /** Explicit resolved plugin entry paths, replacing Stryker's bare `@stryker-mutator/*` glob. */
+  readonly plugins: readonly string[];
   /** The project's tsconfig for the TypeScript checker, when it has one. */
   readonly tsconfig?: string;
   /** False only for the one retry of a dry run that found no related tests: the Vitest runner then runs every test. */
@@ -45,6 +47,7 @@ export function strykerConfig(plan: StrykerPlan): Record<string, unknown> {
       ...(plan.related === false ? { related: false } : {}),
     },
     checkers: ["typescript"],
+    plugins: [...plan.plugins],
     ...(plan.tsconfig === undefined ? {} : { tsconfigFile: plan.tsconfig }),
     coverageAnalysis: "perTest",
     // Stryker's default writes `// @ts-nocheck` into every file under src/, test/ and lib/, fixtures included.
