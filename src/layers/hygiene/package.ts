@@ -106,6 +106,20 @@ function entrypointOf(entry: unknown): string {
   return isRecord(entry) ? str(entry["entrypoint"], "?") : "?";
 }
 
+function attwProblemOf(
+  entry: unknown,
+  group: string,
+): { readonly kind: string; readonly entrypoint: string; readonly resolutionKind?: string } {
+  if (!isRecord(entry)) {
+    return { kind: group, entrypoint: entrypointOf(entry) };
+  }
+  const resolutionKind = entry["resolutionKind"];
+  return {
+    kind: str(entry["kind"], group),
+    entrypoint: entrypointOf(entry),
+    ...(typeof resolutionKind === "string" ? { resolutionKind } : {}),
+  };
+}
 function attwProblemList(problems: unknown): readonly {
   readonly kind: string;
   readonly entrypoint: string;
@@ -115,15 +129,7 @@ function attwProblemList(problems: unknown): readonly {
     return [];
   }
   return Object.entries(problems).flatMap(([kind, entries]) =>
-    arrayOf(entries).map((entry) => {
-      const entryKind = isRecord(entry) ? str(entry["kind"], kind) : kind;
-      const resolutionKind = isRecord(entry) ? entry["resolutionKind"] : undefined;
-      return {
-        kind: entryKind,
-        entrypoint: entrypointOf(entry),
-        ...(typeof resolutionKind === "string" ? { resolutionKind } : {}),
-      };
-    }),
+    arrayOf(entries).map((entry) => attwProblemOf(entry, kind)),
   );
 }
 
@@ -178,8 +184,8 @@ function resolutionIgnored(
   profile: "strict" | "esm-only",
   resolutionKind: string | undefined,
 ): boolean {
-  const ignored: readonly string[] = profile === "esm-only" ? ["node10", "node16-cjs"] : [];
-  return resolutionKind !== undefined && ignored.includes(resolutionKind);
+  if (profile !== "esm-only") return false;
+  return resolutionKind === "node10" || resolutionKind === "node16-cjs";
 }
 function problemActive(
   problem: { readonly kind: string; readonly entrypoint: string; readonly resolutionKind?: string },
