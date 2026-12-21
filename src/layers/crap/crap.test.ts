@@ -8,6 +8,7 @@ import { writeBaselineFile } from "../../baseline/test-support.ts";
 import { cfg } from "../../gate/testkit.ts";
 import type { ScopeResult } from "../../diff/index.ts";
 import type { DiffNeeds, DiffProvider, Exec, GateConfig, LayerContext } from "../../gate/types.ts";
+import { functionCoverage } from "../coverage/functions.ts";
 import { crapLayer } from "./index.ts";
 
 /** G4a to G4c: the CRAP layer judges every function in scope against the cap (WEB_TOPS.md section 6.2). */
@@ -217,6 +218,77 @@ describe("G4a the nullish rule of section 6.3 reaches the counter", () => {
       project({ "src/a.ts": NULLISH }, covered, { config: crapConfig({ nullishDiscount: false }) }),
     );
     expect(counted.metrics?.crap).toMatchObject([{ complexity: 4 }]);
+  });
+});
+
+describe("G4b statements of a nested function belong to the outer scored unit only", () => {
+  const NESTED = [
+    "// keep every declaration and statement below line 1", // 1
+    "export function outer(a: number): number {", // 2
+    "  function inner(b: number): number { return b > 0 ? b : 0; }", // 3 inner statement
+    "  if (a > 0) {", // 4 outer statement
+    "    return inner(a);", // 5 outer statement
+    "  }", // 6
+    "  return 0;", // 7 outer statement
+    "}", // 8
+    "",
+  ].join("\n");
+  const STATEMENTS = {
+    "0": { start: { line: 3, column: 42 }, end: { line: 3, column: 62 } },
+    "1": { start: { line: 4, column: 2 }, end: { line: 4, column: 14 } },
+    "2": { start: { line: 5, column: 4 }, end: { line: 5, column: 20 } },
+    "3": { start: { line: 7, column: 2 }, end: { line: 7, column: 11 } },
+  };
+  const OUTER = {
+    name: "outer",
+    loc: { start: { line: 2, column: 0 }, end: { line: 8, column: 1 } },
+  };
+  const INNER = {
+    name: "inner",
+    loc: { start: { line: 3, column: 2 }, end: { line: 3, column: 100 } },
+  };
+  const COVERED = {
+    "src/a.ts": {
+      fnMap: { "0": OUTER, "1": INNER },
+      f: { "0": 1, "1": 1 },
+      statementMap: STATEMENTS,
+      s: { "0": 1, "1": 1, "2": 0, "3": 1 },
+    },
+  };
+
+  it("scores outer from its own function entry over all outer and inner statements, and ignores inner coverage", async () => {
+    const coverage = functionCoverage(COVERED);
+    expect(
+      coverage.map(({ name, line, hits, statements, covered, cov }) => ({
+        name,
+        line,
+        hits,
+        statements,
+        covered,
+        cov,
+      })),
+    ).toEqual([
+      { name: "outer", line: 2, hits: 1, statements: 4, covered: 3, cov: 0.75 },
+      { name: "inner", line: 3, hits: 1, statements: 1, covered: 1, cov: 1 },
+    ]);
+
+    const result = await crapLayer.run(project({ "src/a.ts": NESTED }, COVERED));
+    expect(result.metrics?.crap).toEqual([
+      { file: "src/a.ts", name: "outer", line: 2, complexity: 3, coverage: 0.75, crap: 3.1406 },
+    ]);
+
+    const innerOnly = {
+      "src/a.ts": {
+        fnMap: { "0": INNER },
+        f: { "0": 1 },
+        statementMap: STATEMENTS,
+        s: { "0": 1, "1": 0, "2": 0, "3": 0 },
+      },
+    };
+    const ignored = await crapLayer.run(project({ "src/a.ts": NESTED }, innerOnly));
+    expect(ignored.metrics?.crap).toEqual([
+      { file: "src/a.ts", name: "outer", line: 2, complexity: 3, coverage: 0, crap: 12 },
+    ]);
   });
 });
 
