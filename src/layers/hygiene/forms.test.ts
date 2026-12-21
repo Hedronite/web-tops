@@ -189,6 +189,32 @@ describe("R18: attw runs with --profile esm-only only for an ESM-only package", 
     });
   });
 
+  it("passes an esm-only package whose attw output lists only ignored resolutions and CSS assets", async () => {
+    const item = setup({ "package.json": packageJson("pkg-esm-only") });
+    const problems = JSON.stringify({
+      problems: {
+        NoResolution: [
+          { kind: "NoResolution", entrypoint: "./theme.css", resolutionKind: "node16-esm" },
+          { kind: "NoResolution", entrypoint: ".", resolutionKind: "node10" },
+        ],
+        CJSResolvesToESM: [
+          { kind: "CJSResolvesToESM", entrypoint: ".", resolutionKind: "node16-cjs" },
+        ],
+      },
+    });
+    const fake = fakeExec(item.project.dir, {
+      attw: () => ({ code: 1, stdout: problems, stderr: "" }),
+    });
+    const result = await runHygiene(item, fake.exec);
+    expect(result.verdict).toBe("pass");
+    expect(
+      result.findings.some(
+        (finding) =>
+          finding.rule === "attw:NoResolution" || finding.rule === "attw:CJSResolvesToESM",
+      ),
+    ).toBe(false);
+  });
+
   it("fails the same tarball when run plain, with the problems attw lists", async () => {
     const item = setup({
       "package.json": JSON.stringify({
