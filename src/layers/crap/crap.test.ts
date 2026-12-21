@@ -36,6 +36,11 @@ function crapConfig(over: Partial<GateConfig["crap"]> = {}): GateConfig {
   return cfg({ crap: { cap: 4, scope: "all", nullishDiscount: true, ...over } });
 }
 
+function includeConfig(include: readonly string[]): GateConfig {
+  const base = crapConfig();
+  return { ...base, coverage: { ...base.coverage, include: [...include] } };
+}
+
 function write(dir: string, file: string, text: string): void {
   mkdirSync(dirname(join(dir, file)), { recursive: true });
   writeFileSync(join(dir, file), text);
@@ -142,6 +147,39 @@ describe("G4a the layer fails a function over the cap, with its CRAP and its pla
     expect(result.findings.filter((item) => item.rule === "crap-over-cap")).toHaveLength(2);
     const ok = await crapLayer.run(project({ "src/a.ts": BRANCHY }, FULL));
     expect(ok.findings.find((item) => item.rule === "crap")?.message).toContain("fixture:");
+  });
+
+  const HEADROOM = { "headroom.ts": BRANCHY };
+  const HEADROOM_COVERAGE = { "headroom.ts": FULL["src/a.ts"] };
+  const HEADROOM_UNCOVERED = {
+    "headroom.ts": { ...FULL["src/a.ts"], f: { "0": 0 }, s: { "0": 0, "1": 0, "2": 0 } },
+  };
+
+  it("is vacuous for a tracked file outside src without a configured coverage include", async () => {
+    const outOfScope = await crapLayer.run(project(HEADROOM, HEADROOM_COVERAGE));
+    expect(outOfScope.verdict).toBe("vacuous");
+    expect(outOfScope.metrics?.crap).toEqual([]);
+  });
+
+  it("fails an included file outside src over the cap and reports it in metrics", async () => {
+    const red = await crapLayer.run(
+      project(HEADROOM, HEADROOM_UNCOVERED, { config: includeConfig(["headroom.ts"]) }),
+    );
+    expect(red.verdict).toBe("fail");
+    expect(red.findings.find((item) => item.rule === "crap-over-cap")).toMatchObject({
+      file: "headroom.ts",
+    });
+    expect(red.metrics?.crap?.map((row) => row.file)).toEqual(["headroom.ts"]);
+  });
+
+  it("passes an included file outside src under the cap", async () => {
+    const green = await crapLayer.run(
+      project(HEADROOM, HEADROOM_COVERAGE, { config: includeConfig(["headroom.ts"]) }),
+    );
+    expect(green.verdict).toBe("pass");
+    expect(green.metrics?.crap).toEqual([
+      { file: "headroom.ts", name: "pick", line: 1, complexity: 3, coverage: 1, crap: 3 },
+    ]);
   });
 
   it("scores only the tracked files in scope: not a test file, not an untracked one", async () => {
@@ -381,10 +419,81 @@ describe("G4 the layer cannot judge what it cannot read, and says so", () => {
     const path = context.artifacts.get("coverage-json") ?? "";
     writeFileSync(path, "not json");
     const broken = await crapLayer.run(context);
-    expect(broken.findings[0]?.rule).toBe("output-unparseable");
+    expect(broken.findings[0]).toMatchObject({
+      tool: "webtops",
+      rule: "output-unparseable",
+      file: ".web-tops/out/tests/coverage/coverage-final.json",
+    });
+    expect(broken.findings[0]?.message).toContain("is not a coverage map");
     rmSync(path);
     const missing = await crapLayer.run(context);
-    expect(missing.findings[0]?.rule).toBe("coverage-json-missing");
+    expect(missing.findings[0]).toMatchObject({
+      tool: "webtops",
+      rule: "coverage-json-missing",
+      file: ".web-tops/out/tests/coverage/coverage-final.json",
+    });
+    expect(missing.findings[0]?.message).toContain("does not exist");
+  });
+
+  it("reports a complexity error with no line as a file-only finding", async () => {
+    const config = includeConfig(["src/a.unknown"]);
+    const result = await crapLayer.run(
+      project({ "src/a.unknown": "x" }, { "src/a.unknown": FULL["src/a.ts"] }, { config }),
+    );
+    expect(result.verdict).toBe("fail");
+    const finding = result.findings.find((item) => item.rule === "complexity-error");
+    expect(finding).toMatchObject({ file: "src/a.unknown", verdict: "fail" });
+    expect(finding).not.toHaveProperty("line");
+  });
+
+  it("names the percentage of statement coverage in an over-cap finding", async () => {
+    const partial = {
+      "src/a.ts": { ...FULL["src/a.ts"], s: { "0": 1, "1": 0, "2": 0 } },
+    };
+    const result = await crapLayer.run(project({ "src/a.ts": BRANCHY }, partial));
+    const finding = result.findings.find((item) => item.rule === "crap-over-cap");
+    expect(finding?.message).toContain("statement coverage 33.3 %");
+  });
+
+  it("reports the highest CRAP function in the summary when rows tie or the last is higher", async () => {
+    const low = BRANCHY.replace("pick", "low");
+    const files = { "src/a.ts": low, "src/b.ts": BRANCHY };
+    const tie = {
+      "src/a.ts": FULL["src/a.ts"],
+      "src/b.ts": FULL["src/a.ts"],
+    };
+    const tieResult = await crapLayer.run(
+      project({ "src/a.ts": BRANCHY, "src/b.ts": low }, tie, {
+        config: includeConfig(["src/**/*.ts"]),
+      }),
+    );
+    expect(tieResult.findings.find((item) => item.rule === "crap")?.message).toContain(
+      "highest CRAP is 3.00 (pick)",
+    );
+    const lastWorseCoverage = {
+      "src/a.ts": FULL["src/a.ts"],
+      "src/b.ts": { ...FULL["src/a.ts"], f: { "0": 0 }, s: { "0": 0, "1": 0, "2": 0 } },
+    };
+    const lastWorse = await crapLayer.run(
+      project(files, lastWorseCoverage, { config: includeConfig(["src/**/*.ts"]) }),
+    );
+    expect(lastWorse.findings.find((item) => item.rule === "crap")?.message).toContain(
+      "highest CRAP is 12.00 (pick)",
+    );
+  });
+
+  it("reports the first CRAP function in the summary when the first is higher", async () => {
+    const files = { "src/a.ts": BRANCHY, "src/b.ts": BRANCHY.replace("pick", "low") };
+    const coverage = {
+      "src/a.ts": { ...FULL["src/a.ts"], f: { "0": 0 }, s: { "0": 0, "1": 0, "2": 0 } },
+      "src/b.ts": FULL["src/a.ts"],
+    };
+    const result = await crapLayer.run(
+      project(files, coverage, { config: includeConfig(["src/**/*.ts"]) }),
+    );
+    expect(result.findings.find((item) => item.rule === "crap")?.message).toContain(
+      "highest CRAP is 12.00 (pick)",
+    );
   });
 
   it("is handed its input by the runner: with no coverage artifact the layer throws", async () => {
@@ -426,7 +535,8 @@ describe("G4 the layer cannot judge what it cannot read, and says so", () => {
     const bare = scratch();
     const result = await crapLayer.run({ ...context, cwd: bare });
     expect(result.verdict).toBe("fail");
-    expect(result.findings[0]?.rule).toBe("typescript-missing");
+    expect(result.findings[0]).toMatchObject({ rule: "typescript-missing", verdict: "fail" });
+    expect(result.findings[0]?.message).toContain("typescript is not installed");
   });
 });
 
