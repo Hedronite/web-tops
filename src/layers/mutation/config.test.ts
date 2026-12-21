@@ -3,12 +3,17 @@ import { strykerConfig } from "./config.ts";
 
 /** G7a: the Stryker config is generated for each run, from the gate's own files, never read from the project. */
 
+const PLUGINS = [
+  "/repo/node_modules/@stryker-mutator/typescript-checker/dist/src/index.js",
+  "/repo/node_modules/@stryker-mutator/vitest-runner/dist/src/index.js",
+];
 const BASE = {
   mutate: ["src/a.ts:1-3", "src/b.ts:5-7"],
   vitestConfig: ".web-tops/out/tests/vitest.config.mjs",
   report: ".web-tops/out/mutation/mutation.json",
   tempDir: ".web-tops/out/mutation/.stryker-tmp",
   concurrency: 3,
+  plugins: PLUGINS,
 };
 const PLAN = { ...BASE, tsconfig: "tsconfig.json" };
 
@@ -20,6 +25,7 @@ describe("G7a strykerConfig", () => {
       testRunner: "vitest",
       vitest: { configFile: ".web-tops/out/tests/vitest.config.mjs" },
       checkers: ["typescript"],
+      plugins: PLUGINS,
       tsconfigFile: "tsconfig.json",
       coverageAnalysis: "perTest",
     });
@@ -35,6 +41,7 @@ describe("G7a strykerConfig", () => {
       testRunner: "vitest",
       vitest: { configFile: ".web-tops/out/tests/vitest.config.mjs" },
       checkers: ["typescript"],
+      plugins: PLUGINS,
       coverageAnalysis: "perTest",
       disableTypeChecks: false,
       concurrency: 3,
@@ -46,6 +53,23 @@ describe("G7a strykerConfig", () => {
       tempDirName: ".web-tops/out/mutation/.stryker-tmp",
       cleanTempDir: true,
     });
+  });
+
+  it("names the resolved Stryker plugin entry paths explicitly instead of the bare glob", () => {
+    expect(config["plugins"]).toEqual(PLUGINS);
+    expect(JSON.stringify(config)).not.toContain("@stryker-mutator/*");
+  });
+
+  it("carries ignore patterns only when a resolved tsconfig asks for them", () => {
+    const patterns = ["/tsconfig.json", "/.web-tops/out/mutation/tsconfig.json"];
+    const safe = strykerConfig({
+      ...PLAN,
+      tsconfig: ".web-tops/out/mutation/tsconfig.json",
+      ignorePatterns: patterns,
+    });
+    expect(safe["tsconfigFile"]).toBe(".web-tops/out/mutation/tsconfig.json");
+    expect(safe["ignorePatterns"]).toEqual(patterns);
+    expect(config).not.toHaveProperty("ignorePatterns");
   });
 
   it("mutates the given ranges, and never a test file", () => {
@@ -76,6 +100,7 @@ describe("G7a strykerConfig", () => {
         "dryRunTimeoutMinutes",
         "jsonReporter",
         "mutate",
+        "plugins",
         "reporters",
         "tempDirName",
         "testRunner",

@@ -28,6 +28,17 @@ describe("readAttw", () => {
     });
   });
 
+  it("keeps the resolution kind attw named with a problem", () => {
+    expect(
+      readAttw(
+        '{"code":1,"problems":[{"kind":"CJSResolvesToESM","entrypoint":".","resolutionKind":"node16-cjs"}]}',
+      ),
+    ).toEqual({
+      code: 1,
+      problems: [{ kind: "CJSResolvesToESM", entrypoint: ".", resolutionKind: "node16-cjs" }],
+    });
+  });
+
   it("names a kind or an entry point that is missing `?`, and skips a problem that is not a record", () => {
     expect(readAttw('{"code":null,"problems":[{},"odd"]}')).toEqual({
       code: null,
