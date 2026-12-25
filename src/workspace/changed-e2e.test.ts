@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { validateReport, type GateReport, type MemberSummary } from "../config/report.ts";
+import { PROTOCOL } from "../config/protocol.ts";
 
 const KIT = resolve(import.meta.dirname, "../..");
 const MAIN = join(KIT, "src", "cli", "main.ts");
@@ -56,7 +57,7 @@ function git(cwd: string, args: readonly string[]): string {
   return result.stdout.trim();
 }
 
-const MEMBER_YAML = (name: string): string => `protocol: "0.6.0"
+const MEMBER_YAML = (name: string): string => `protocol: "${PROTOCOL}"
 version: "1.0.0"
 package: ${name}
 class: ts-library
@@ -76,7 +77,7 @@ layers:
   package_exports: { enabled: false, reason: "fixture" }
 `;
 
-const ROOT_YAML = `protocol: "0.6.0"
+const ROOT_YAML = `protocol: "${PROTOCOL}"
 version: "1.0.0"
 package: root-pkg
 class: workspace-root
@@ -256,7 +257,11 @@ function changedArgs(fixture: Fixture, extra: readonly string[] = []): readonly 
   ];
 }
 
-describe("G2c workspace --changed real CLI E2E", () => {
+/** Real CLI E2E only: never runs inside Stryker workers or scope-coverage probing. */
+const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] === "1";
+
+describe.skipIf(insideStryker || scopeCoverage)("G2c workspace --changed real CLI E2E", () => {
   it("skips an unchanged member and gates the changed member plus its reverse dependency", () => {
     const fixture = makeFixture({ changeA: true });
     expectCli(fixture, changedArgs(fixture));
