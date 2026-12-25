@@ -8,6 +8,8 @@ All notable changes to this project are listed here. The protocol version and th
 Protocol `0.7.0` is the frozen minor after `0.6.0`: every schema `$id` moves to `/schemas/web-tops/0.7/`,
 the config and report schemas accept `0.7.x` protocol ids, and a config naming `0.6.x` exits 2 with a message
 naming `Web-TOPS 0.7.0` and pointing at the `CHANGELOG.md "Protocol 0.7.0"` section.
+- **Render server brotli q11 cache:** `startStaticServer` caches compressed brotli buffers in memory per server instance keyed by resolved file path, `mtimeNs`, and `size`, returning byte-identical responses without re-compressing unchanged files.
+- **Configurable `layers.rendered.timeout_ms`:** optional integer `10_000..1_800_000` (default `600_000`) wired through schema, `dist/config`, `gate`, `layers/render`, and `law-diff` (lowering `timeout_ms` is flagged as weakening).
 
 ## [0.7.1] - 2026-12-20
 Web-TOPS 0.7.1 implements protocol 0.6.0. This patch closes five npm-adopter blockers reported against 0.7.0.

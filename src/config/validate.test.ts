@@ -253,6 +253,26 @@ describe("parse and validate edge cases", () => {
       ),
     );
     expect(JSON.stringify(get(numberProtocol, "problems"))).not.toContain("no longer supported");
+    const minOk = parseConfig(
+      `${readFileSync(fixture("valid/minimal.yaml"), "utf8")}layers:\n  rendered:\n    timeout_ms: 10000\n`,
+    );
+    const maxOk = parseConfig(
+      `${readFileSync(fixture("valid/minimal.yaml"), "utf8")}layers:\n  rendered:\n    timeout_ms: 1800000\n`,
+    );
+    const tooLow = parseConfig(
+      `${readFileSync(fixture("valid/minimal.yaml"), "utf8")}layers:\n  rendered:\n    timeout_ms: 9999\n`,
+    );
+    const tooHigh = parseConfig(
+      `${readFileSync(fixture("valid/minimal.yaml"), "utf8")}layers:\n  rendered:\n    timeout_ms: 1800001\n`,
+    );
+    const fractional = parseConfig(
+      `${readFileSync(fixture("valid/minimal.yaml"), "utf8")}layers:\n  rendered:\n    timeout_ms: 10000.5\n`,
+    );
+    expect(minOk.ok).toBe(true);
+    expect(maxOk.ok).toBe(true);
+    expect(tooLow.ok).toBe(false);
+    expect(tooHigh.ok).toBe(false);
+    expect(fractional.ok).toBe(false);
     expect(JSON.stringify(get(numberProtocol, "problems"))).not.toContain("outside the range");
   });
 

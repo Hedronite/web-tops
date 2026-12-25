@@ -390,9 +390,12 @@ const routesAxis = (raw: Layers["rendered"]): Partial<RenderedSettings> =>
   raw?.routes === undefined ? {} : { routes: raw.routes };
 const widthsAxis = (raw: Layers["rendered"]): Partial<RenderedSettings> =>
   raw?.widths === undefined ? {} : { widths: raw.widths };
+const timeoutMsAxis = (raw: Layers["rendered"]): Partial<RenderedSettings> =>
+  raw?.timeout_ms === undefined ? {} : { timeoutMs: raw.timeout_ms };
 const optionalAxes = (raw: Layers["rendered"]): Partial<RenderedSettings> => ({
   ...routesAxis(raw),
   ...widthsAxis(raw),
+  ...timeoutMsAxis(raw),
 });
 function renderedSettings(config: WebTopsConfig): { readonly rendered?: RenderedSettings } {
   const raw = renderedOf(config);

@@ -23,3 +23,11 @@ export function exemptSelectors(
     return !taken;
   });
 }
+/** Lower bound of `layers.rendered.timeout_ms` (10 seconds). */
+export const MIN_RENDER_TIMEOUT_MS = 10_000;
+/** Upper bound of `layers.rendered.timeout_ms` (30 minutes). */
+export const MAX_RENDER_TIMEOUT_MS = 1_800_000;
+/** Default `layers.rendered.timeout_ms` when omitted (10 minutes). */
+export const DEFAULT_RENDER_TIMEOUT_MS = 600_000;
+/** The effective render timeout in milliseconds: declared value or protocol default. */
+export const renderTimeoutMs = (declared?: number): number => declared ?? DEFAULT_RENDER_TIMEOUT_MS;
