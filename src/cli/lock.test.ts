@@ -21,6 +21,7 @@ import { fakeHost, madeDirs, put, tempDir } from "../init/test-support.ts";
 import { parseLock } from "../lock/format.ts";
 import { NODE_RANGE, TOOL_PINS } from "../lock/pins.ts";
 import { runLockCli } from "./lock.ts";
+import { PROTOCOL } from "../config/protocol.ts";
 
 afterAll(() => {
   for (const dir of madeDirs()) rmSync(dir, { recursive: true, force: true });
@@ -366,10 +367,8 @@ describe("webtops lock --update", () => {
 });
 
 describe("webtops lock: Stryker pins follow gates.mutation.enabled", () => {
-  const MUTATION_ON =
-    'protocol: "0.6.0"\nclass: ts-library\ngates:\n  mutation:\n    scope: diff\n';
-  const MUTATION_OFF =
-    'protocol: "0.6.0"\nclass: ts-library\ngates:\n  mutation:\n    enabled: false\n    reason: off\n';
+  const MUTATION_ON = `protocol: "${PROTOCOL}"\nclass: ts-library\ngates:\n  mutation:\n    scope: diff\n`;
+  const MUTATION_OFF = `protocol: "${PROTOCOL}"\nclass: ts-library\ngates:\n  mutation:\n    enabled: false\n    reason: off\n`;
 
   function configProject(config: string): string {
     const dir = project();
