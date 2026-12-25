@@ -139,10 +139,41 @@ function sendText(res: StaticResponse, status: number, text: string): void {
   res.end(text);
 }
 
-function sendFile(file: string, req: StaticRequest, res: StaticResponse): void {
-  const raw = readFileSync(file);
+/** Cached brotli q11 buffer for one resolved static file, invalidated by mtimeNs or size change. */
+export interface BrotliCacheEntry {
+  readonly mtimeNs: bigint;
+  readonly size: bigint;
+  readonly body: Buffer;
+}
+
+export type BrotliCache = Map<string, BrotliCacheEntry>;
+
+function freshHit(entry: BrotliCacheEntry | undefined, mtimeNs: bigint, size: bigint): boolean {
+  return entry !== undefined && entry.mtimeNs === mtimeNs && entry.size === size;
+}
+
+function cachedBrotli(file: string, cache?: BrotliCache): Buffer {
+  if (cache === undefined) {
+    return brotliCompressSync(readFileSync(file), BROTLI_OPTIONS);
+  }
+  const stat = statSync(file, { bigint: true });
+  const existing = cache.get(file);
+  if (freshHit(existing, stat.mtimeNs, stat.size) && existing !== undefined) {
+    return existing.body;
+  }
+  const body = brotliCompressSync(readFileSync(file), BROTLI_OPTIONS);
+  cache.set(file, { mtimeNs: stat.mtimeNs, size: stat.size, body });
+  return body;
+}
+
+function sendFile(
+  file: string,
+  req: StaticRequest,
+  res: StaticResponse,
+  cache?: BrotliCache,
+): void {
   const br = acceptsBrotli(req.headers["accept-encoding"]);
-  const body = br ? brotliCompressSync(raw, BROTLI_OPTIONS) : raw;
+  const body = br ? cachedBrotli(file, cache) : readFileSync(file);
   res.writeHead(200, {
     "Content-Type": mimeType(file),
     "Content-Length": body.length,
@@ -155,9 +186,14 @@ function sendFile(file: string, req: StaticRequest, res: StaticResponse): void {
 
 const LOOKUP_ERROR = { bad: [400, "Bad Request"], missing: [404, "Not Found"] } as const;
 
-function handleLookup(resolved: ServedLookup, req: StaticRequest, res: StaticResponse): void {
+function handleLookup(
+  resolved: ServedLookup,
+  req: StaticRequest,
+  res: StaticResponse,
+  cache?: BrotliCache,
+): void {
   if (resolved.kind === "ok") {
-    sendFile(resolved.file, req, res);
+    sendFile(resolved.file, req, res, cache);
     return;
   }
   const [status, text] = LOOKUP_ERROR[resolved.kind];
@@ -179,12 +215,13 @@ export function handleRequest(
   req: StaticRequest,
   res: StaticResponse,
   options?: StaticServerOptions,
+  cache?: BrotliCache,
 ): void {
   if (!ALLOWED_METHODS.has(methodOf(req))) {
     sendText(res, 405, "Method Not Allowed");
     return;
   }
-  handleLookup(resolveRequest(realRoot, req, options), req, res);
+  handleLookup(resolveRequest(realRoot, req, options), req, res, cache);
 }
 
 export interface BindableServer {
@@ -233,8 +270,9 @@ export function startStaticServer(
   options?: StaticServerOptions,
 ): Promise<StaticServer> {
   const realRoot = realpathSync(distDir);
+  const cache: BrotliCache = new Map();
   const server = createServer((req, res) => {
-    handleRequest(realRoot, req, res, options);
+    handleRequest(realRoot, req, res, options, cache);
   });
   return listenStaticServer(server);
 }
