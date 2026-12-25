@@ -14,6 +14,7 @@ import { gateOf, metricsFor, usableMetrics } from "./rollup-metrics.ts";
 import { rawFinding, worstVerdict } from "./rollup-model.ts";
 import { rollupWorkspace } from "./rollup.ts";
 import type { WorkspaceMember, WorkspaceRoot } from "./types.ts";
+import { PROTOCOL } from "../config/protocol.ts";
 
 const made: string[] = [];
 afterEach(() => {
@@ -29,10 +30,10 @@ const OPTIONS: GateOptions = {
 };
 
 function rootOf(dir: string, extra = "", enforce = "hard"): WorkspaceRoot {
-  const text = `protocol: "0.6.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: ${enforce}\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n${extra}`;
+  const text = `protocol: "${PROTOCOL}"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: ${enforce}\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n${extra}`;
   const parsed = parseConfig(text);
   if (!parsed.ok) throw new Error("fixture root config");
-  return { dir, real: dir, config: parsed.value, package: "root-pkg", protocol: "0.6.0" };
+  return { dir, real: dir, config: parsed.value, package: "root-pkg", protocol: PROTOCOL };
 }
 
 const RUN = { root: ".", sha: "abc123", bun: "1.4.4", node: "24.15.0", tools: { vitest: "5.1.0" } };
@@ -60,7 +61,7 @@ function memberOf(
   packageName: string,
   reportPath: string,
 ): WorkspaceMember {
-  const text = `protocol: "0.6.0"\nversion: "1.0.0"\npackage: ${packageName}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: ${reportPath}\n`;
+  const text = `protocol: "${PROTOCOL}"\nversion: "1.0.0"\npackage: ${packageName}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: ${reportPath}\n`;
   const parsed = parseConfig(text);
   if (!parsed.ok) throw new Error("fixture member config");
   const gateConfig = toGateConfig(parsed.value, { dependsOnAstro: false });
