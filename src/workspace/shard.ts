@@ -10,6 +10,8 @@ import type { WorkspaceMember } from "./types.ts";
 export interface MemberKey {
   readonly root: string;
   readonly package: string;
+  readonly class?: string;
+  readonly config?: { readonly class: string };
 }
 
 /** The v1 partial written by workspace-root `--shard i/n` to `.web-tops/out/workspace/shard-<i>.json`. */
@@ -84,15 +86,47 @@ function assertShard(spec: ShardSpec): void {
   }
 }
 
-/** The members assigned to shard `spec.index` by deterministic round-robin over sorted roots. */
+const CLASS_WEIGHTS = new Map<string, number>([
+  ["web-app", 8],
+  ["astro-site", 4],
+  ["ui-components", 2],
+]);
+
+const classOf = (member: MemberKey): string | undefined => member.class ?? member.config?.class;
+
+const memberWeight = (member: MemberKey): number => {
+  const cls = classOf(member);
+  return cls === undefined ? 1 : (CLASS_WEIGHTS.get(cls) ?? 1);
+};
+
+function lptOrder<T extends MemberKey>(members: readonly T[]): readonly T[] {
+  return [...members].sort(
+    (left, right) =>
+      memberWeight(right) - memberWeight(left) || left.root.localeCompare(right.root),
+  );
+}
+
+const lightestBucket = (loads: readonly number[]): number =>
+  loads.reduce((best, load, i) => (load < (loads[best] ?? 0) ? i : best), 0);
+
+function partitionLpt<T extends MemberKey>(members: readonly T[], count: number): T[][] {
+  const loads = Array<number>(count).fill(0);
+  const buckets = Array.from({ length: count }, (): T[] => []);
+  for (const member of lptOrder(members)) {
+    const slot = lightestBucket(loads);
+    buckets[slot]?.push(member);
+    loads[slot] = (loads[slot] ?? 0) + memberWeight(member);
+  }
+  return buckets;
+}
+
+/** The members assigned to shard `spec.index` by deterministic class-weighted greedy LPT. */
 export function shardMembers<T extends MemberKey>(
   members: readonly T[],
   spec: ShardSpec,
 ): readonly T[] {
   assertShard(spec);
-  return sortedMembers(members).filter(
-    (_member, position) => (position % spec.count) + 1 === spec.index,
-  );
+  return sortedMembers(partitionLpt(members, spec.count)[spec.index - 1] ?? []);
 }
 
 export function shardDirectory(rootDir: string): string {
