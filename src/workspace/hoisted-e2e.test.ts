@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { PROTOCOL } from "../config/protocol.ts";
 
 const KIT = resolve(import.meta.dirname, "../..");
 const MAIN = join(KIT, "src", "cli", "main.ts");
@@ -151,7 +152,7 @@ function buildFixture(): Fixture {
   put(
     root,
     "web-tops.yaml",
-    'protocol: "0.6.0"\nversion: "0.0.0"\npackage: hoisted-root\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n',
+    `protocol: "${PROTOCOL}"\nversion: "0.0.0"\npackage: hoisted-root\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`,
   );
   put(root, ".gitignore", "node_modules/\n.web-tops/\ndist/\ncoverage/\n");
   put(root, "bun.lock", "{}\n");
@@ -267,7 +268,11 @@ function expectMemberLawRefusal(member: string, rule: string): void {
   expect(report).toContain('"verdict": "refuse"');
 }
 
-describe("real hoisted multi-package CLI E2E", () => {
+/** Real CLI E2E only: never runs inside Stryker workers or scope-coverage probing. */
+const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] === "1";
+
+describe.skipIf(insideStryker || scopeCoverage)("real hoisted multi-package CLI E2E", () => {
   it("gates lock, hygiene, tests+v8 coverage, laws, and the workspace conductor from root-only tools", () => {
     const fixture = buildFixture();
     const [a, b] = fixture.members;
