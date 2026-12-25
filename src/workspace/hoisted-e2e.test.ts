@@ -268,7 +268,11 @@ function expectMemberLawRefusal(member: string, rule: string): void {
   expect(report).toContain('"verdict": "refuse"');
 }
 
-describe("real hoisted multi-package CLI E2E", () => {
+/** Real CLI E2E only: never runs inside Stryker workers or scope-coverage probing. */
+const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] === "1";
+
+describe.skipIf(insideStryker || scopeCoverage)("real hoisted multi-package CLI E2E", () => {
   it("gates lock, hygiene, tests+v8 coverage, laws, and the workspace conductor from root-only tools", () => {
     const fixture = buildFixture();
     const [a, b] = fixture.members;

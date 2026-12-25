@@ -257,7 +257,11 @@ function changedArgs(fixture: Fixture, extra: readonly string[] = []): readonly 
   ];
 }
 
-describe("G2c workspace --changed real CLI E2E", () => {
+/** Real CLI E2E only: never runs inside Stryker workers or scope-coverage probing. */
+const insideStryker = process.env["STRYKER_MUTATOR_WORKER"] !== undefined;
+const scopeCoverage = process.env["WEBTOPS_SCOPE_COVERAGE"] === "1";
+
+describe.skipIf(insideStryker || scopeCoverage)("G2c workspace --changed real CLI E2E", () => {
   it("skips an unchanged member and gates the changed member plus its reverse dependency", () => {
     const fixture = makeFixture({ changeA: true });
     expectCli(fixture, changedArgs(fixture));

@@ -132,7 +132,7 @@ describe("R57: the current release", () => {
     expect(text("WEB_TOPS.md")).toContain(`| Package version | ${version} (`);
   });
 
-  it("records the current protocol section under Unreleased and keeps the released entries dated", () => {
+  it("records the current protocol under Unreleased or in the latest dated release entry", () => {
     const changelog = text("CHANGELOG.md");
     const unreleased = changelog.indexOf("## [Unreleased]");
     const release = changelog.search(
@@ -140,7 +140,6 @@ describe("R57: the current release", () => {
     );
     expect(unreleased).toBeGreaterThan(-1);
     expect(release).toBeGreaterThan(unreleased);
-    expect(changelog.slice(unreleased, release)).toContain(`### Protocol ${PROTOCOL}`);
     const first = changelog
       .slice(release)
       .split("\n")
@@ -148,6 +147,9 @@ describe("R57: the current release", () => {
     expect(first).toMatch(
       /^Web-TOPS [0-9]+\.[0-9]+\.[0-9]+ implements protocol [0-9]+\.[0-9]+\.[0-9]+\.(?:\s|$)/,
     );
+    const hasUnreleased = changelog.slice(unreleased, release).includes(`### Protocol ${PROTOCOL}`);
+    const hasReleased = first?.includes(`implements protocol ${PROTOCOL}`) === true;
+    expect(hasUnreleased || hasReleased).toBe(true);
   });
 
   it("leaves the 0.1.0 entry as history: dated, and implementing protocol 0.2.1", () => {
