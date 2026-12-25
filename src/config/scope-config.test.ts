@@ -9,8 +9,9 @@ import {
   testsScopeOf,
 } from "./scope-defaults.ts";
 import { containing, objectLike } from "./test-support.ts";
+import { PROTOCOL } from "./protocol.ts";
 
-const HEAD = 'protocol: "0.6.0"\nversion: "1"\npackage: fixture\nclass: ts-library\n';
+const HEAD = `protocol: "${PROTOCOL}"\nversion: "1"\npackage: fixture\nclass: ts-library\n`;
 
 function parsed(extra: string) {
   const read = parseConfig(`${HEAD}${extra}`);

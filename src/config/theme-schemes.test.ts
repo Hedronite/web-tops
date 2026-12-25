@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { contractOf, contractProblems, resolveScheme } from "./theme-contract.ts";
 import { runSemanticChecks } from "./semantic.ts";
 import { parseConfig } from "./validate.ts";
+import { PROTOCOL } from "./protocol.ts";
 
-const HEAD = 'protocol: "0.6.0"\nversion: "1"\npackage: fixture\nclass: astro-site\n';
+const HEAD = `protocol: "${PROTOCOL}"\nversion: "1"\npackage: fixture\nclass: astro-site\n`;
 
 function parsed(extra: string) {
   const read = parseConfig(`${HEAD}${extra}`);
