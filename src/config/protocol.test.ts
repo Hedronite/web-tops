@@ -23,13 +23,13 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("G0c: the protocol id is held by range, in one place", () => {
-  it("is 0.6.0, the first patch of the frozen minor the kit supports", () => {
-    expect(PROTOCOL).toBe("0.6.0");
-    expect(PROTOCOL_MINOR).toBe("0.6");
-    expect(PROTOCOL_RANGE).toBe("0.6.x");
+  it("is 0.7.0, the first patch of the frozen minor the kit supports", () => {
+    expect(PROTOCOL).toBe("0.7.0");
+    expect(PROTOCOL_MINOR).toBe("0.7");
+    expect(PROTOCOL_RANGE).toBe("0.7.x");
     expect(inProtocolRange(PROTOCOL)).toBe(true);
   });
-  it.each(["0.6.0", "0.6.1", "0.6.7", "0.6.10", "0.6.123"])("accepts %s", (id) => {
+  it.each(["0.7.0", "0.7.1", "0.7.7", "0.7.10", "0.7.123"])("accepts %s", (id) => {
     expect(inProtocolRange(id)).toBe(true);
   });
   it.each([
@@ -49,17 +49,22 @@ describe("G0c: the protocol id is held by range, in one place", () => {
     "0.5",
     "0.5.",
     "0.5.x",
+    "0.6.0",
+    "0.6.7",
     "0.6",
     "0.6.",
     "0.6.x",
-    "0.6.0-rc.1",
-    " 0.6.0",
-    "0.6.0 ",
+    "0.7",
+    "0.7.",
+    "0.7.x",
+    "0.7.0-rc.1",
+    " 0.7.0",
+    "0.7.0 ",
     "",
   ])("rejects %j", (id) => {
     expect(inProtocolRange(id)).toBe(false);
   });
-  it.each([undefined, null, 0.6, 3, true, ["0.6.0"], { protocol: "0.6.0" }])(
+  it.each([undefined, null, 0.7, 3, true, ["0.7.0"], { protocol: "0.7.0" }])(
     "rejects the non-string %j",
     (value) => {
       expect(inProtocolRange(value)).toBe(false);
@@ -67,7 +72,7 @@ describe("G0c: the protocol id is held by range, in one place", () => {
   );
   it("is the pattern both schemas carry for protocol, with no const left", () => {
     const shape = { type: "string", pattern: PROTOCOL_PATTERN };
-    expect(PROTOCOL_PATTERN).toBe("^0\\.6\\.[0-9]+$");
+    expect(PROTOCOL_PATTERN).toBe("^0\\.7\\.[0-9]+$");
     expect(get(get(configSchema, "properties"), "protocol")).toEqual(shape);
     expect(get(get(reportSchema, "properties"), "protocol")).toEqual(shape);
   });
@@ -95,7 +100,7 @@ describe("G0c: the protocol id is held by range, in one place", () => {
   it("is written once in src: no other source file quotes the minor", () => {
     const holders = sourceFiles(src)
       .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts"))
-      .filter((path) => /["'`]0\.6(\.0)?["'`]/.test(readFileSync(path, "utf8")))
+      .filter((path) => /["'`]0\.7(\.0)?["'`]/.test(readFileSync(path, "utf8")))
       .map((path) => relative(src, path));
     expect(holders).toEqual([join("config", "protocol.ts")]);
   });
