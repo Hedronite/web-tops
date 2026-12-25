@@ -10,6 +10,7 @@ import type { GateOptions } from "../gate/types.ts";
 import { buildReport } from "../config/test-support-report.ts";
 import { rollupWorkspace } from "./rollup.ts";
 import type { WorkspaceMember, WorkspaceRoot } from "./types.ts";
+import { PROTOCOL } from "../config/protocol.ts";
 
 const made: string[] = [];
 afterEach(() => {
@@ -34,15 +35,15 @@ function dirFor(): string {
 
 function rootOf(dir: string): WorkspaceRoot {
   const parsed = parseConfig(
-    'protocol: "0.6.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n',
+    `protocol: "${PROTOCOL}"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`,
   );
   if (!parsed.ok) throw new Error("fixture root config");
-  return { dir, real: dir, config: parsed.value, package: "root-pkg", protocol: "0.6.0" };
+  return { dir, real: dir, config: parsed.value, package: "root-pkg", protocol: PROTOCOL };
 }
 
 function memberOf(dir: string, root: string, packageName: string): WorkspaceMember {
   const parsed = parseConfig(
-    `protocol: "0.6.0"\nversion: "1.0.0"\npackage: ${packageName}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`,
+    `protocol: "${PROTOCOL}"\nversion: "1.0.0"\npackage: ${packageName}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`,
   );
   if (!parsed.ok) throw new Error("fixture member config");
   return {
@@ -168,7 +169,7 @@ describe("G2a workspace install context handoff and invalid profile", () => {
 
   it("refuses a config whose class has no launch profile by name", () => {
     const parsed = parseConfig(
-      'protocol: "0.6.0"\nversion: "1.0.0"\npackage: pkg\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n',
+      `protocol: "${PROTOCOL}"\nversion: "1.0.0"\npackage: pkg\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`,
     );
     if (!parsed.ok) throw new Error("fixture config");
     expect(() =>

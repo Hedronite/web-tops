@@ -1,4 +1,4 @@
-protocol: "0.6.0"
+protocol: "0.7.0"
 version: "0.1.0"
 package: site
 class: astro-site

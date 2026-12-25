@@ -111,7 +111,7 @@ describe("G1a: web-tops.schema.json covers every section 9 key", () => {
 
   it("keeps what the file sets over a default", () => {
     const result = parseConfig(
-      'protocol: "0.6.0"\nversion: "1"\npackage: p\nclass: web-app\nenforce: hard\nbaseline: b.json\nreport: { path: r.json }\n',
+      'protocol: "0.7.0"\nversion: "1"\npackage: p\nclass: web-app\nenforce: hard\nbaseline: b.json\nreport: { path: r.json }\n',
     );
     expect(get(get(result, "value"), "baseline")).toBe("b.json");
     expect(at(get(result, "value"), ["report", "path"])).toBe("r.json");
@@ -136,11 +136,11 @@ describe("G1a: web-tops.schema.json covers every section 9 key", () => {
 
   it("an unknown key fails, at the root and in a nested object", () => {
     const root = parseConfig(
-      'protocol: "0.6.0"\nversion: "1"\npackage: p\nclass: web-app\nzz: 1\n',
+      'protocol: "0.7.0"\nversion: "1"\npackage: p\nclass: web-app\nzz: 1\n',
     );
     expect(root).toEqual({ ok: false, problems: [objectLike({ pointer: "/zz" })] });
     const nested = parseConfig(
-      'protocol: "0.6.0"\nversion: "1"\npackage: p\nclass: web-app\nlayers: { axe: { zz: 1 } }\n',
+      'protocol: "0.7.0"\nversion: "1"\npackage: p\nclass: web-app\nlayers: { axe: { zz: 1 } }\n',
     );
     expect(nested).toEqual({ ok: false, problems: [objectLike({ pointer: "/layers/axe/zz" })] });
   });
@@ -203,7 +203,7 @@ describe("parse and validate edge cases", () => {
 
   it("escapes ~ and / in a pointer", () => {
     const result = parseConfig(
-      'protocol: "0.6.0"\nversion: "1"\npackage: p\nclass: web-app\nlayers: { "a/b~c": 1 }\n',
+      'protocol: "0.7.0"\nversion: "1"\npackage: p\nclass: web-app\nlayers: { "a/b~c": 1 }\n',
     );
     expect(get(result, "problems")).toContainEqual(objectLike({ pointer: "/layers/a~1b~0c" }));
   });
@@ -216,31 +216,31 @@ describe("parse and validate edge cases", () => {
     });
     expect(get(loaded("invalid/wrong-protocol.yaml"), "problems")).toContainEqual({
       pointer: "/protocol",
-      message: containing('protocol "0.5.0" is no longer supported'),
+      message: containing('protocol "0.6.0" is no longer supported'),
     });
     expect(get(loaded("invalid/wrong-protocol.yaml"), "problems")).toContainEqual({
       pointer: "/protocol",
-      message: containing("Web-TOPS 0.6.0"),
+      message: containing("Web-TOPS 0.7.0"),
     });
     expect(get(loaded("invalid/wrong-protocol.yaml"), "problems")).toContainEqual({
       pointer: "/protocol",
-      message: containing('CHANGELOG.md "Protocol 0.6.0"'),
+      message: containing('CHANGELOG.md "Protocol 0.7.0"'),
     });
     expect(get(loaded("invalid/protocol-above.yaml"), "problems")).toContainEqual({
       pointer: "/protocol",
-      message: containing("0.6.0, 0.6.x"),
+      message: containing("0.7.0, 0.7.x"),
     });
-    for (const id of ["x0.5.0", "0.5.0x"]) {
+    for (const id of ["x0.6.0", "0.6.0x"]) {
       const result = withProtocol(id);
       expect(JSON.stringify(get(get(result, "problems"), "0")), id).toContain(
         '"pointer":"/protocol"',
       );
       expect(JSON.stringify(get(result, "problems")), id).not.toContain("no longer supported");
     }
-    expect(JSON.stringify(get(withProtocol("0.5.10"), "problems"))).toContain(
+    expect(JSON.stringify(get(withProtocol("0.6.10"), "problems"))).toContain(
       "no longer supported",
     );
-    expect(JSON.stringify(get(withProtocol("0.4.10"), "problems"))).toContain("outside the range");
+    expect(JSON.stringify(get(withProtocol("0.5.10"), "problems"))).toContain("outside the range");
     const badDate = parseConfig(
       `${readFileSync(fixture("valid/minimal.yaml"), "utf8")}exemption: { until: "x", reason: "test" }\n`,
     );
@@ -249,7 +249,7 @@ describe("parse and validate edge cases", () => {
     const numberProtocol = parseConfig(
       readFileSync(fixture("valid/minimal.yaml"), "utf8").replace(
         /^protocol: .*$/mu,
-        "protocol: 0.6",
+        "protocol: 0.7",
       ),
     );
     expect(JSON.stringify(get(numberProtocol, "problems"))).not.toContain("no longer supported");

@@ -1,7 +1,7 @@
 # Example web-tops.yaml for class workspace-root: what `webtops init --class workspace-root` writes, kept valid by a test.
 # workspace-root is a conductor profile: floors are sentinels, layers are off with class reasons, and the root
 # delegates each member package to its own class profile, baseline and ratchet.
-protocol: 0.6.0
+protocol: 0.7.0
 version: 1.0.0
 package: site
 class: workspace-root

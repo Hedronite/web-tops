@@ -12,6 +12,7 @@ import { derivedConfig, runMembers } from "./member-run.ts";
 import { rollupWorkspace } from "./rollup-summary.ts";
 import { runWorkspaceGate } from "./run.ts";
 import type { WorkspaceMember, WorkspaceRoot } from "./types.ts";
+import { PROTOCOL } from "../config/protocol.ts";
 
 vi.mock("../gate/runner.ts", () => ({ runGate: vi.fn(() => Promise.resolve(fakeReport(true))) }));
 vi.mock("./rollup-summary.ts", () => ({
@@ -35,7 +36,7 @@ const OPTIONS: GateOptions = {
 
 function webConfig(name: string, mode: "workspace-root" | "ts-library"): WebTopsConfig {
   return {
-    protocol: "0.6.0",
+    protocol: PROTOCOL,
     version: "1.0.0",
     package: name,
     class: mode,
@@ -47,7 +48,7 @@ function webConfig(name: string, mode: "workspace-root" | "ts-library"): WebTops
 
 function gateConfig(name: string, mode: "workspace-root" | "ts-library"): GateConfig {
   return {
-    protocol: "0.6.0",
+    protocol: PROTOCOL,
     package: name,
     class: mode,
     enforce: "hard",
@@ -85,7 +86,7 @@ function memberAt(dir: string, name: string, pkg: string): WorkspaceMember {
 }
 
 function memberYaml(name: string): string {
-  return `protocol: "0.6.0"\nversion: "1.0.0"\npackage: ${name}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
+  return `protocol: "${PROTOCOL}"\nversion: "1.0.0"\npackage: ${name}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`;
 }
 
 function workspace(): Fixture {
@@ -102,7 +103,7 @@ function workspace(): Fixture {
   }
   return {
     dir,
-    root: { dir, real: dir, config: root, package: "root-pkg", protocol: "0.6.0" },
+    root: { dir, real: dir, config: root, package: "root-pkg", protocol: PROTOCOL },
     rootConfig: gateConfig("root-pkg", "workspace-root"),
     members,
   };
@@ -149,7 +150,7 @@ function fakeReport(passed: boolean): RanReport {
   };
   return {
     report_version: "2.7.0",
-    protocol: "0.6.0",
+    protocol: PROTOCOL,
     package: "root-pkg",
     class: "workspace-root",
     enforce: "hard",

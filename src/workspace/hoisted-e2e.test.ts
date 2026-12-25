@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { PROTOCOL } from "../config/protocol.ts";
 
 const KIT = resolve(import.meta.dirname, "../..");
 const MAIN = join(KIT, "src", "cli", "main.ts");
@@ -151,7 +152,7 @@ function buildFixture(): Fixture {
   put(
     root,
     "web-tops.yaml",
-    'protocol: "0.6.0"\nversion: "0.0.0"\npackage: hoisted-root\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n',
+    `protocol: "${PROTOCOL}"\nversion: "0.0.0"\npackage: hoisted-root\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`,
   );
   put(root, ".gitignore", "node_modules/\n.web-tops/\ndist/\ncoverage/\n");
   put(root, "bun.lock", "{}\n");

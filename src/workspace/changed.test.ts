@@ -10,6 +10,7 @@ import type { Exec, ExecResult, GateOptions } from "../gate/types.ts";
 import { changedMemberRoots } from "./changed.ts";
 import { synthSkippedReport } from "./install.ts";
 import type { WorkspaceMember, WorkspaceRoot } from "./types.ts";
+import { PROTOCOL } from "../config/protocol.ts";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -38,10 +39,10 @@ function tempRoot(): string {
 
 function rootOf(dir: string): WorkspaceRoot {
   const parsed = parseConfig(
-    'protocol: "0.6.0"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n',
+    `protocol: "${PROTOCOL}"\nversion: "1.0.0"\npackage: root-pkg\nclass: workspace-root\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`,
   );
   if (!parsed.ok) throw new Error("fixture root config");
-  return { dir, real: dir, config: parsed.value, package: "root-pkg", protocol: "0.6.0" };
+  return { dir, real: dir, config: parsed.value, package: "root-pkg", protocol: PROTOCOL };
 }
 
 interface Spec {
@@ -60,7 +61,7 @@ function memberOf(dir: string, spec: Spec): WorkspaceMember {
     writeFileSync(join(memberDir, "package.json"), JSON.stringify(spec.manifest));
   }
   const parsed = parseConfig(
-    `protocol: "0.6.0"\nversion: "1.0.0"\npackage: ${JSON.stringify(spec.pkg)}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`,
+    `protocol: "${PROTOCOL}"\nversion: "1.0.0"\npackage: ${JSON.stringify(spec.pkg)}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`,
   );
   if (!parsed.ok) throw new Error("fixture member config");
   return {
@@ -493,7 +494,7 @@ describe("G2c synthetic skipped member report", () => {
     expect(validateReport(report)).toMatchObject({ ok: true });
     expect(report).toMatchObject({
       report_version: "2.7.0",
-      protocol: "0.6.0",
+      protocol: PROTOCOL,
       package: "@demo/a",
       class: "ts-library",
       enforce: "hard",

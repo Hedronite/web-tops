@@ -4,6 +4,11 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+### Protocol 0.7.0
+Protocol `0.7.0` is the frozen minor after `0.6.0`: every schema `$id` moves to `/schemas/web-tops/0.7/`,
+the config and report schemas accept `0.7.x` protocol ids, and a config naming `0.6.x` exits 2 with a message
+naming `Web-TOPS 0.7.0` and pointing at the `CHANGELOG.md "Protocol 0.7.0"` section.
+
 ## [0.7.1] - 2026-12-20
 Web-TOPS 0.7.1 implements protocol 0.6.0. This patch closes five npm-adopter blockers reported against 0.7.0.
 

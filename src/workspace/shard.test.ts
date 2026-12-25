@@ -20,6 +20,7 @@ import {
   type WorkspaceShardPartial,
 } from "./shard.ts";
 import type { WorkspaceMember } from "./types.ts";
+import { PROTOCOL } from "../config/protocol.ts";
 
 const OPTIONS: GateOptions = {
   maxTier: 1,
@@ -54,7 +55,7 @@ afterAll(() => {
 
 function memberOf(dir: string, root: string, packageName: string): WorkspaceMember {
   const parsed = parseConfig(
-    `protocol: "0.6.0"\nversion: "1.0.0"\npackage: ${packageName}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`,
+    `protocol: "${PROTOCOL}"\nversion: "1.0.0"\npackage: ${packageName}\nclass: ts-library\nenforce: hard\nbaseline: .web-tops/baseline.json\nreport:\n  path: .web-tops/report.json\n`,
   );
   if (!parsed.ok) throw new Error("fixture member config");
   return {
