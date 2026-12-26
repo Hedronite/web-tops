@@ -56,6 +56,9 @@ function readRun(stdout: string, report: string): Rendered {
     ? { ok: true, answers }
     : refused("render-no-report", `the render driver wrote no report at ${report}`);
 }
+const renderTimeout = (context: LayerContext): number =>
+  context.config.rendered?.timeoutMs ?? RENDER_TIMEOUT_MS;
+
 /** Runs the driver under `node` on the served pages; the time limit also reaps the browser it started. */
 export async function renderCells(
   context: LayerContext,
@@ -68,7 +71,7 @@ export async function renderCells(
   const result = await context.exec("node", [join(import.meta.dirname, "drive.mjs"), request], {
     cwd: context.cwd,
     env: context.env,
-    timeoutMs: RENDER_TIMEOUT_MS,
+    timeoutMs: renderTimeout(context),
   });
   const launch = launchFailure("webtops", "rendered", result);
   if (launch !== undefined) return { ok: false, finding: launch };

@@ -75,6 +75,7 @@ describe("every setting of a default config", () => {
       ["build.command", "unset", 0],
       ["budgets.class_js_ceiling", "51200", -51200],
       ["layers.rendered.reduced_motion", "on", 1],
+      ["layers.rendered.timeout_ms", "600000 ms", 600_000],
       ["layers.rendered.exempt", "0 declared", 0],
       ["layers.rendered.motion_allow", "0 declared", 0],
       ["layers.rendered.motion_allow of seen motion", "0 declared", 0],
@@ -107,6 +108,17 @@ describe("the switches of a config", () => {
     expect(
       shown("layers:\n  rendered:\n    reduced_motion: false\n", "layers.rendered.reduced_motion"),
     ).toBe("off");
+  });
+
+  it("ranks a lower rendered timeout_ms weaker than the default or a higher limit", () => {
+    expect(rank("", "layers.rendered.timeout_ms")).toBe(600_000);
+    expect(shown("", "layers.rendered.timeout_ms")).toBe("600000 ms");
+    expect(
+      rank("layers:\n  rendered:\n    timeout_ms: 120000\n", "layers.rendered.timeout_ms"),
+    ).toBe(120_000);
+    expect(
+      rank("layers:\n  rendered:\n    timeout_ms: 900000\n", "layers.rendered.timeout_ms"),
+    ).toBe(900_000);
   });
 });
 

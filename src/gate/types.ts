@@ -168,6 +168,8 @@ export interface RenderedSettings {
   readonly motionAllow: readonly EssentialMotion[];
   /** `layers.rendered.exempt` over the protocol's defaults: what may overflow at 320 px, and why (W-46). */
   readonly exempt: readonly ExemptSelector[];
+  /** `layers.rendered.timeout_ms`: whole driver run limit in milliseconds (default 600_000). */
+  readonly timeoutMs?: number;
 }
 /** Gate 6's theme axis (WEB_TOPS.md sections 7 and 9): `layers.themes`, when it declares a switch and schemes. */
 export interface ThemesSettings {

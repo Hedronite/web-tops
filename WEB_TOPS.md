@@ -781,7 +781,7 @@ counted in the report, and never `pass`.
 Project-specific budgets, such as polygon counts and texture sizes for 3D assets, are custom
 layers (§20).
 
-**The render rig.** One build and one static server feed every render: the routes the config declares
+**The render rig.** One build and one static server (caching brotli q11 buffers in memory per server instance, keyed by resolved path, `mtimeNs`, and `size`) feed every render: the routes the config declares
 (`layers.rendered.routes`, else `routes`, else every built page of a site) at each declared width, with
 reduce emulated as well when `reduced_motion` is on, and once per declared scheme. Every cell is 900
 CSS px tall, so a narrow cell is a narrow window rather than a short one. A render counts once it
@@ -1201,7 +1201,7 @@ chooses which laws run and `enabled: false` turns the layer off.
   package is never published; this kit keeps both checks live.
 - `layers.rendered` and `layers.themes` are read by the render rig and the theme readers (§7).
   `rendered` takes `routes` (paths starting `/`), `widths` (CSS px, each at least 320, and 320 among
-  them when any are declared: W-46 is judged there), `reduced_motion` (boolean) and `exempt`
+  them when any are declared: W-46 is judged there), `reduced_motion` (boolean), `timeout_ms` (integer `10_000..1_800_000`, default `600_000`, whole driver run limit; lowering weakens `law-diff`), and `exempt`
   (`{selector, reason}` pairs naming content that may scroll sideways at 320 px, over the protocol's
   defaults `table`, `pre` and `code`; `check` refuses a blank selector or a reason that says nothing).
   `themes` takes `switch` (`mechanism`: `attribute`, `class` or `media`, and its `name`) and
@@ -1670,7 +1670,8 @@ Self-hosting: the kit runs `hard` and passes its own tier-1 gate before any rele
                         "items": { "type": "string", "pattern": "^/" } },
             "widths": { "type": "array", "minItems": 1, "uniqueItems": true,
                         "items": { "type": "integer", "minimum": 320 } },
-            "reduced_motion": { "type": "boolean" }
+            "reduced_motion": { "type": "boolean" },
+            "timeout_ms": { "type": "integer", "minimum": 10000, "maximum": 1800000 }
           }
         },
         "themes": {

@@ -520,6 +520,11 @@
               }
             }
           }
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 10000,
+          "maximum": 1800000
         }
       },
       "unevaluatedProperties": false

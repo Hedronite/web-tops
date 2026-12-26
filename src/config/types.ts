@@ -54,6 +54,7 @@ export interface RenderedLayer extends LayerConfig {
   /** The motion W-43 lets run, each entry the allowlist and the acknowledgement in one (section 9). */
   readonly motion_allow?: readonly EssentialMotion[];
   readonly exempt?: readonly ExemptSelector[];
+  readonly timeout_ms?: number;
 }
 
 /** One object scheme in `layers.themes.schemes`: its DOM value, browser color scheme and optional stable id. */

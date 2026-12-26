@@ -1,6 +1,7 @@
 import { ownValue } from "../config/own.ts";
 import { profileFor } from "../config/profiles.ts";
 import { coverageIncludesOf, testsExcludesOf, testsIncludesOf } from "../config/scope-defaults.ts";
+import { renderTimeoutMs } from "../config/rendered.ts";
 import { resolveScheme } from "../config/theme-contract.ts";
 import type { WebTopsConfig } from "../config/types.ts";
 import type { GlobSet, Ranked, Settings } from "./types.ts";
@@ -170,6 +171,12 @@ const reducedEntry = (config: WebTopsConfig): Entry => [
     : { shown: "on", rank: 1 },
 ];
 
+/** The render driver timeout: lowering the limit is weaker. */
+const timeoutEntry = (config: WebTopsConfig): Entry => {
+  const ms = renderTimeoutMs(config.layers?.rendered?.timeout_ms);
+  return ["layers.rendered.timeout_ms", { shown: `${String(ms)} ms`, rank: ms }];
+};
+
 /** The switch a project declares: a change is neither stronger nor weaker, so it is for review. */
 const switchEntry = (config: WebTopsConfig): Entry => {
   const declared = config.layers?.themes?.switch;
@@ -231,6 +238,7 @@ const tokenEntries = (config: WebTopsConfig): Entry[] =>
 function contractEntries(config: WebTopsConfig): Entry[] {
   return [
     reducedEntry(config),
+    timeoutEntry(config),
     exemptEntry(config),
     ...motionEntries(config),
     switchEntry(config),
