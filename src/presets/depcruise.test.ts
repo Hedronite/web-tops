@@ -228,7 +228,7 @@ describe.skipIf(insideStryker)(
     );
 
     it(
-      "leaves another peer alone",
+      "flags any optional peer declared in peerDependenciesMeta (not only react/three)",
       () => {
         const result = cruise(
           peerPackage(
@@ -236,7 +236,29 @@ describe.skipIf(insideStryker)(
             "left-pad",
           ),
         );
-        expect(result.output).not.toContain(NAME);
+        expect(result.status, result.output).toBe(1);
+        expect(result.output).toContain(NAME);
+      },
+      REAL_TOOL_TIMEOUT,
+    );
+
+    it(
+      "leaves a required peer (including three) alone",
+      () => {
+        const dir = peerPackage(
+          { "src/index.ts": 'import * as three from "three";\nexport const v = three;\n' },
+          "three",
+        );
+        writeFileSync(
+          join(dir, "package.json"),
+          JSON.stringify({
+            name: "probe",
+            type: "module",
+            peerDependencies: { three: "*" },
+          }),
+        );
+        const result = cruise(dir);
+        expect(result.output, result.output).not.toContain(NAME);
         expect(result.status, result.output).toBe(0);
       },
       REAL_TOOL_TIMEOUT,

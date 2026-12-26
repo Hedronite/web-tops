@@ -4,8 +4,48 @@
 // resolver reads each package's `exports`, so an import through a path it does not expose cannot be
 // resolved and fails at no-unresolvable. A rule on the resolved path would flag every normal import,
 // because a package's own types resolve into its dist.
-// W-19: React and R3F, when a package declares them as peers, are imported only from a member's
-// react entries and its adapters, the only places that may need them (WEB_TOPS.md section 8.2).
+// W-19: optional peers declared in package.json peerDependenciesMeta.<pkg>.optional === true are
+// imported only from adapter entries, the only places that may need them (WEB_TOPS.md section 8.2).
+const proc = globalThis.process;
+const { readFileSync } = proc.getBuiltinModule("node:fs");
+const { join } = proc.getBuiltinModule("node:path");
+
+const escapeRe = (name) => name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+const isRecord = (value) => typeof value === "object" && value !== null;
+const isOptionalEntry = (entry) => isRecord(entry) && entry.optional === true;
+
+function optionalKeys(meta) {
+  if (!isRecord(meta)) return [];
+  return Object.entries(meta)
+    .filter(([, entry]) => isOptionalEntry(entry))
+    .map(([name]) => name);
+}
+
+function readOptionalPeers() {
+  try {
+    const raw = JSON.parse(readFileSync(join(proc.cwd(), "package.json"), "utf8"));
+    return isRecord(raw) ? optionalKeys(raw.peerDependenciesMeta) : [];
+  } catch {
+    return [];
+  }
+}
+
+const optionalPeers = readOptionalPeers();
+const baseAllow = ["react", "react-dom", "three", "@react-three", "adapters"];
+const peerAllow = optionalPeers.flatMap((name) => {
+  const parts = [escapeRe(name)];
+  if (name.startsWith("@") && name.includes("/")) {
+    parts.push(escapeRe(name.slice(0, name.indexOf("/"))));
+  }
+  return parts;
+});
+const fromPathNot = `(^|/)(${[...new Set([...baseAllow, ...peerAllow])].join("|")})(/|\\.[cm]?[jt]sx?$)`;
+const toPath =
+  optionalPeers.length > 0
+    ? `(^|/)node_modules/(${optionalPeers.map(escapeRe).join("|")})(/|$)`
+    : "(?!)";
+
 /** @type {import("dependency-cruiser").IConfiguration} */
 module.exports = {
   forbidden: [
@@ -26,15 +66,15 @@ module.exports = {
     {
       name: "no-optional-peer-import",
       comment:
-        "W-19: an optional peer (React, R3F) is imported only from a react entry or an adapter.",
+        "W-19: an optional peer (peerDependenciesMeta.<pkg>.optional === true) is imported only from an adapter entry.",
       severity: "error",
       from: {
         path: "^(?!\\.\\./|/)",
-        pathNot: "(^|/)(react|react-dom|three|@react-three|adapters)(/|\\.[cm]?[jt]sx?$)",
+        pathNot: fromPathNot,
       },
       to: {
         dependencyTypes: ["npm-peer"],
-        path: "(^|/)node_modules/(react|react-dom|three|@react-three/[^/]+)(/|$)",
+        path: toPath,
       },
     },
   ],

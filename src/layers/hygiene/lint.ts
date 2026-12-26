@@ -172,8 +172,19 @@ function biomeArgs(cwd: string): string[] | undefined {
   return entries.length > 0 ? ["format", ...entries] : undefined;
 }
 
-function formatArgs(cwd: string, tool: "prettier" | "biome"): readonly string[] | undefined {
-  return tool === "prettier" ? PRETTIER_ARGS : biomeArgs(cwd);
+export function prettierArgs(cwd: string, workspaceRootDir?: string): readonly string[] {
+  if (workspaceRootDir === undefined) return PRETTIER_ARGS;
+  const rootIgnore = join(workspaceRootDir, ".prettierignore");
+  if (existsSync(join(cwd, ".prettierignore")) || !existsSync(rootIgnore)) return PRETTIER_ARGS;
+  return ["--ignore-path", rootIgnore, ...PRETTIER_ARGS];
+}
+
+function formatArgs(
+  cwd: string,
+  tool: "prettier" | "biome",
+  workspaceRootDir?: string,
+): readonly string[] | undefined {
+  return tool === "prettier" ? prettierArgs(cwd, workspaceRootDir) : biomeArgs(cwd);
 }
 
 function unformatted(tool: "prettier" | "biome", result: ExecResult): RawFinding[] {
@@ -199,7 +210,7 @@ export async function format(step: StepContext): Promise<StepResult> {
   if ("finding" in chosen) {
     return { findings: [chosen.finding] };
   }
-  const args = formatArgs(step.ctx.cwd, chosen.tool);
+  const args = formatArgs(step.ctx.cwd, chosen.tool, step.ctx.config.hygiene.workspaceRootDir);
   if (args === undefined) {
     return { findings: [] };
   }

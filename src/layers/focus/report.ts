@@ -46,11 +46,20 @@ const caretBlockedOk = (value: unknown): boolean => {
     found === undefined || (Array.isArray(found) && found.every((one) => typeof one === "string"))
   );
 };
+const interactiveCountOk = (value: unknown): boolean => {
+  const found = field(value, "interactiveCount");
+  return (
+    found === undefined || (typeof found === "number" && Number.isInteger(found) && found >= 0)
+  );
+};
+const optionalFactsOk = (value: unknown): boolean =>
+  caretBlockedOk(value) && interactiveCountOk(value);
+
 function isFacts(value: unknown): value is FocusFacts {
   return (
     factsShape(value) &&
     namedOk(value) &&
-    caretBlockedOk(value) &&
+    optionalFactsOk(value) &&
     everyOf(value, "elements", isElement)
   );
 }

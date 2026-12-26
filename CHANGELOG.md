@@ -10,6 +10,11 @@ the config and report schemas accept `0.7.x` protocol ids, and a config naming `
 naming `Web-TOPS 0.7.0` and pointing at the `CHANGELOG.md "Protocol 0.7.0"` section.
 - **Render server brotli q11 cache:** `startStaticServer` caches compressed brotli buffers in memory per server instance keyed by resolved file path, `mtimeNs`, and `size`, returning byte-identical responses without re-compressing unchanged files.
 - **Configurable `layers.rendered.timeout_ms`:** optional integer `10_000..1_800_000` (default `600_000`) wired through schema, `dist/config`, `gate`, `layers/render`, and `law-diff` (lowering `timeout_ms` is flagged as weakening).
+- **Class-weighted workspace `--shard` partitioning:** deterministic greedy LPT (`web-app=8`, `astro-site=4`, `ui-components=2`, others `1`, ascending-root tie-break) keeping `memberSetHash` and `--join` parity unchanged.
+- **W-45 static-page focus pass:** when Tab reaches nothing and the page confirms zero visible keyboard-reachable controls across frames (`interactiveCount: 0`), W-45 passes vacuously with note `"no keyboard-reachable controls on page"`; `interactiveCount > 0` or omitted stays `not-evaluated`.
+- **W-42 decorative hairline calibration:** both render and sentinel modes skip single-side `<= 1px` hairline dividers on non-form containers while keeping form controls, text, focus rings, and M5 contrast plants strictly `refuse`; sentinel `traceUi` now filters to visible controls to match render mode.
+- **Dynamic W-19 optional-peer detection:** `@hedronite/web-tops/depcruise` derives `no-optional-peer-import` targets from `package.json` `peerDependenciesMeta.<pkg>.optional === true`, so required `three` peers pass while optional-peer leaks stay red.
+- **Workspace Prettier `--ignore-path` inheritance:** under `workspace-root`, Prettier members lacking their own `.prettierignore` automatically inherit the workspace root's `.prettierignore`.
 
 ## [0.7.1] - 2026-12-20
 Web-TOPS 0.7.1 implements protocol 0.6.0. This patch closes five npm-adopter blockers reported against 0.7.0.

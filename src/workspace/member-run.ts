@@ -25,14 +25,17 @@ export interface WorkspaceRunInput {
   readonly describeRoot?: () => Promise<RunDescription>;
   readonly problems?: readonly ReportProblem[];
   readonly workspaceInstall?: WorkspaceInstall;
+  readonly workspaceRootDir?: string;
 }
 
-export function derivedConfig(member: WorkspaceMember): GateConfig {
+export function derivedConfig(member: WorkspaceMember, workspaceRootDir?: string): GateConfig {
   const config = member.gateConfig;
+  const rootIgnore = workspaceRootDir === undefined ? {} : { workspaceRootDir };
   return {
     ...config,
     hygiene: {
       ...config.hygiene,
+      ...rootIgnore,
       steps: { ...config.hygiene.steps, install: { enabled: false, reason: INSTALL_REASON } },
     },
   };
@@ -62,7 +65,7 @@ export async function runMember(
   input: WorkspaceRunInput,
   member: WorkspaceMember,
 ): Promise<RanReport> {
-  const config = derivedConfig(member);
+  const config = derivedConfig(member, input.workspaceRootDir);
   const tools = recordTools(input.exec);
   const report = await runGate({
     layers: input.layers(config),

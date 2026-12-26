@@ -128,7 +128,7 @@ async function selectedMemberReports(
   base: string,
 ): Promise<readonly RanReport[]> {
   const reports: RanReport[] = [];
-  const selected = { ...input, workspaceInstall };
+  const selected = { ...input, workspaceInstall, workspaceRootDir: input.root.dir };
   for (const member of members) {
     if (active.has(member.root)) {
       reports.push(await runMember(selected, member));
@@ -150,7 +150,8 @@ function wholeReports(
   active: ReadonlySet<string> | undefined,
   workspaceInstall: WorkspaceInstall,
 ): Promise<readonly RanReport[]> {
-  if (active === undefined) return runMembers({ ...input, workspaceInstall });
+  if (active === undefined)
+    return runMembers({ ...input, workspaceInstall, workspaceRootDir: input.root.dir });
   return selectedMemberReports(
     input,
     input.members,
@@ -216,7 +217,8 @@ async function shardReports(
     installPath,
     lockfileTracked: await rootLockfileTracked(input),
   };
-  if (active === undefined) return runMembers({ ...input, members, workspaceInstall });
+  if (active === undefined)
+    return runMembers({ ...input, members, workspaceInstall, workspaceRootDir: input.root.dir });
   return selectedMemberReports(input, members, active, workspaceInstall, base);
 }
 

@@ -838,6 +838,19 @@ async function focusFacts(page) {
   const startedAt = page.url();
   return await walkedFacts(page, startedAt);
 }
+const stepFailure = (step) => {
+  if (step === "navigated") return failedWalk(new Error("the page navigated during the walk"));
+  if (step === "caretLost")
+    return failedWalk(new Error("the caret could not be hidden on the page"));
+  return undefined;
+};
+const needsControlCount = (block) =>
+  block.first === null && block.returned !== true && block.trap !== true;
+async function withControlCount(page, block) {
+  if (!needsControlCount(block)) return block;
+  const interactiveCount = await countInteractiveControls(page);
+  return interactiveCount === undefined ? block : { ...block, interactiveCount };
+}
 /** The block a walk wrote, or the failure it ended on. */
 async function walkedFacts(page, startedAt) {
   let walked;
@@ -846,11 +859,57 @@ async function walkedFacts(page, startedAt) {
   } catch (error) {
     return failedWalk(midWalk(error, page.url() === startedAt));
   }
-  if (walked.step === "navigated")
-    return failedWalk(new Error("the page navigated during the walk"));
-  if (walked.step === "caretLost")
-    return failedWalk(new Error("the caret could not be hidden on the page"));
-  return blockOf(walked);
+  return stepFailure(walked.step) ?? (await withControlCount(page, blockOf(walked)));
+}
+/** Count visible keyboard-reachable controls in one frame; undefined fails closed. */
+async function frameControlCount(frame) {
+  try {
+    return await frame.evaluate((unpainted) => {
+      const g = globalThis;
+      const roots = new Set(unpainted);
+      const SELECTOR =
+        "button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1']), area[href], summary, iframe, object, embed, [contenteditable]:not([contenteditable='false'])";
+      const hiddenStyle = (st) =>
+        st.display === "none" || st.visibility !== "visible" || st.opacity === "0";
+      const emptyBox = (el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.width === 0 || rect.height === 0;
+      };
+      const inert = (el) => el.hasAttribute("disabled") || el.hasAttribute("hidden");
+      const isHidden = (el) => inert(el) || hiddenStyle(g.getComputedStyle(el)) || emptyBox(el);
+      const inUnpainted = (el) => {
+        let node = el;
+        while (node !== null) {
+          if (roots.has(node.tagName)) return true;
+          node = node.parentElement;
+        }
+        return false;
+      };
+      const counted = (el) => !isHidden(el) && !inUnpainted(el);
+      let n = 0;
+      const visitShadow = (el) => {
+        if (el.shadowRoot !== null) visit(el.shadowRoot);
+      };
+      const visit = (root) => {
+        n += [...root.querySelectorAll(SELECTOR)].filter(counted).length;
+        for (const el of root.querySelectorAll("*")) visitShadow(el);
+      };
+      visit(g.document);
+      return n;
+    }, UNPAINTED);
+  } catch {
+    return undefined;
+  }
+}
+/** Count visible keyboard-reachable controls across frames when Tab reached nothing; undefined fails closed. */
+async function countInteractiveControls(page) {
+  let total = 0;
+  for (const frame of page.frames()) {
+    const count = await frameControlCount(frame);
+    if (count === undefined) return undefined;
+    total += count;
+  }
+  return total;
 }
 /** The focus block a render's cell carries: the walk runs for the plain cell only (no reduce, no theme). */
 const focusOf = async (page, cell) => (walksFocus(cell) ? { focus: await focusFacts(page) } : {});
@@ -1198,10 +1257,32 @@ const contrastInPage = (page) =>
       sideStyle(style, side) !== "none" &&
       sideStyle(style, side) !== "hidden" &&
       sideWidth(style, side) > 0;
+    const FORM_TAGS = new Set(["BUTTON", "INPUT", "SELECT", "TEXTAREA"]);
+    const FORM_ROLES = new Set([
+      "button",
+      "checkbox",
+      "radio",
+      "switch",
+      "combobox",
+      "textbox",
+      "slider",
+    ]);
+    const isFormControl = (element) => {
+      if (FORM_TAGS.has(element.tagName)) return true;
+      const role = element.getAttribute("role");
+      return role !== null && FORM_ROLES.has(role);
+    };
+    const isDecorativeHairline = (element, style, paintedSides) => {
+      if (isFormControl(element)) return false;
+      if (paintedSides.length !== 1) return false;
+      return sideWidth(style, paintedSides[0]) <= 1;
+    };
     const borderPairs = (element) => {
       const style = g.getComputedStyle(element);
       const parent = element.parentElement ?? element;
-      return SIDES.filter((side) => sidePainted(style, side)).map((side) =>
+      const paintedSides = SIDES.filter((side) => sidePainted(style, side));
+      if (isDecorativeHairline(element, style, paintedSides)) return [];
+      return paintedSides.map((side) =>
         pair(element, "ui", rgb(Reflect.get(style, `border${side}Color`)), false, parent),
       );
     };
@@ -1302,168 +1383,217 @@ const contrastInPage = (page) =>
   }, UNPAINTED);
 
 const tokenTraceInPage = (page, sentinels) =>
-  page.evaluate((painted) => {
-    const g = globalThis;
-    const rgb = (value) => value.replace(/\s+/gu, " ").trim();
-    const label = (element) => {
-      const id = element.id === "" ? "" : `#${element.id}`;
-      const classes =
-        element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
-      return `${element.tagName.toLowerCase()}${id}${classes}`;
-    };
-    const tokenOf = (colour) => {
-      const found = painted.find((one) => rgb(one.colour) === rgb(colour));
-      return found === undefined ? undefined : found.token;
-    };
-    const behind = (element) => {
-      let node = element;
-      while (node !== null) {
-        const value = g.getComputedStyle(node).backgroundColor;
-        if (!/rgba\([^)]*,\s*0\)$/u.test(value)) return value;
-        node = node.parentElement;
-      }
-      return "rgb(255, 255, 255)";
-    };
-    const traces = {};
-    const put = (kind, selector, token, backgroundToken) => {
-      if (token === undefined && backgroundToken === undefined) return;
-      Object.defineProperty(traces, `${kind}\u001e${selector}`, {
-        value: { token, backgroundToken },
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-    };
-    const parentOfText = (node) => {
-      const parent = node.parentElement;
-      if (parent === null) return undefined;
-      if (node.textContent.trim() === "") return undefined;
-      return parent;
-    };
-    const textParents = () => {
-      if (g.document.body === null) return [];
-      const found = [];
-      const walker = g.document.createTreeWalker(g.document.body, g.NodeFilter.SHOW_TEXT);
-      while (walker.nextNode()) {
-        const parent = parentOfText(walker.currentNode);
-        if (parent !== undefined) found.push(parent);
-      }
-      return found.slice(0, 400);
-    };
-    const traceText = () => {
-      for (const element of textParents()) {
-        const style = g.getComputedStyle(element);
-        put("text", label(element), tokenOf(style.color), tokenOf(behind(element)));
-      }
-    };
-    const borderPaints = (style, side) => {
-      const styleName = Reflect.get(style, `border${side}Style`);
-      const width = Number.parseFloat(Reflect.get(style, `border${side}Width`));
-      return styleName !== "none" && styleName !== "hidden" && width > 0;
-    };
-    const firstBorder = (style) => {
-      for (const side of ["Top", "Right", "Bottom", "Left"]) {
-        if (borderPaints(style, side)) return side;
-      }
-      return undefined;
-    };
-    const traceUi = () => {
-      const ROLE_CONTROLS =
-        "[role='button'], [role='checkbox'], [role='radio'], [role='switch'], [role='combobox'], [role='textbox'], [role='slider'], [role='tab']";
-      const INTERACTIVE = `button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1']), ${ROLE_CONTROLS}`;
-      for (const element of [...g.document.querySelectorAll(INTERACTIVE)].slice(0, 400)) {
-        const style = g.getComputedStyle(element);
-        const side = firstBorder(style);
-        if (side === undefined) continue;
-        const parent = element.parentElement ?? element;
-        put(
-          "ui",
-          label(element),
-          tokenOf(rgb(Reflect.get(style, `border${side}Color`))),
-          tokenOf(behind(parent)),
-        );
-      }
-    };
-    const shadowRing = (style) => {
-      if (style.boxShadow === "none") return undefined;
-      const found = /(?:rgba?|oklch|oklab|color|hsla?|lab|lch)\([^)]*\)/u.exec(style.boxShadow);
-      return found === null ? undefined : rgb(found[0]);
-    };
-    const ringColour = (style) => {
-      const width = Number.parseFloat(style.outlineWidth);
-      if (style.outlineStyle !== "none" && width > 0) return rgb(style.outlineColor);
-      return shadowRing(style);
-    };
-    function alphaPart(raw) {
-      return raw.endsWith("%") ? Number.parseFloat(raw) / 100 : Number.parseFloat(raw);
-    }
-    function alphaIn(text) {
-      const slash = /\/\s*([\d.]+%?)\s*\)\s*$/u.exec(text);
-      if (slash !== null) return alphaPart(slash[1]);
-      const comma = /,\s*([\d.]+%?)\s*\)\s*$/u.exec(text);
-      return comma === null ? undefined : alphaPart(comma[1]);
-    }
-    function colorPaints(value) {
-      const text = value.replace(/\s+/gu, " ").trim();
-      if (text === "transparent") return false;
-      const alpha = alphaIn(text);
-      if (alpha !== undefined) return alpha > 0;
-      return /^(?:rgb|hsl|hwb|lab|lch|oklch|oklab|color)\(/iu.test(text);
-    }
-    function paintsRingBackground(element) {
-      return colorPaints(g.getComputedStyle(element).backgroundColor);
-    }
-    function ringTraceUsesElement(style) {
-      if (style.boxShadow !== "none" && /inset/u.test(style.boxShadow)) return true;
-      return (Number.parseFloat(style.outlineOffset) || 0) < 0;
-    }
-    function ringTraceParent(element, style) {
-      const offset = Number.parseFloat(style.outlineOffset) || 0;
-      if (offset <= 0) return undefined;
-      return { node: element.parentElement ?? element, side: "parent" };
-    }
-    function ringTraceBack(element, style) {
-      if (ringTraceUsesElement(style)) return { node: element, side: "element" };
-      return ringTraceParent(element, style);
-    }
-    const ringTraceTargets = (element, style) => {
-      const forced = ringTraceBack(element, style);
-      if (forced !== undefined) return [forced];
-      const parent = element.parentElement ?? element;
-      const targets = [{ node: parent, side: "parent" }];
-      if (paintsRingBackground(element)) targets.push({ node: element, side: "element" });
-      return targets;
-    };
-    const traceOneRing = (element) => {
-      element.focus();
-      try {
-        const style = g.getComputedStyle(element);
-        const colour = ringColour(style);
-        if (colour === undefined) return;
-        const base = label(element);
-        const targets = ringTraceTargets(element, style);
-        const tagSide = (side) => (targets.length === 1 ? "" : side);
-        for (const { node, side } of targets) {
-          const key = tagSide(side) === "" ? base : `${base}${side}`;
-          put("ring", key, tokenOf(colour), tokenOf(behind(node)));
+  page.evaluate(
+    ([painted, unpainted]) => {
+      const g = globalThis;
+      const roots = new Set(unpainted);
+      const hidden = (style) =>
+        style.display === "none" || style.visibility !== "visible" || style.opacity === "0";
+      const srOnly = (rect, style) =>
+        rect.width <= 1 && rect.height <= 1 && style.overflow === "hidden";
+      const small = (rect, style) => rect.width === 0 || rect.height === 0 || srOnly(rect, style);
+      const insideUnpainted = (element) => {
+        let node = element;
+        while (node !== null) {
+          if (roots.has(node.tagName)) return true;
+          node = node.parentElement;
         }
-      } finally {
-        element.blur();
+        return false;
+      };
+      const visible = (element) => {
+        const style = g.getComputedStyle(element);
+        return (
+          !hidden(style) &&
+          !small(element.getBoundingClientRect(), style) &&
+          !insideUnpainted(element)
+        );
+      };
+      const rgb = (value) => value.replace(/\s+/gu, " ").trim();
+      const label = (element) => {
+        const id = element.id === "" ? "" : `#${element.id}`;
+        const classes =
+          element.classList.length === 0 ? "" : `.${[...element.classList].slice(0, 2).join(".")}`;
+        return `${element.tagName.toLowerCase()}${id}${classes}`;
+      };
+      const tokenOf = (colour) => {
+        const found = painted.find((one) => rgb(one.colour) === rgb(colour));
+        return found === undefined ? undefined : found.token;
+      };
+      const behind = (element) => {
+        let node = element;
+        while (node !== null) {
+          const value = g.getComputedStyle(node).backgroundColor;
+          if (!/rgba\([^)]*,\s*0\)$/u.test(value)) return value;
+          node = node.parentElement;
+        }
+        return "rgb(255, 255, 255)";
+      };
+      const traces = {};
+      const put = (kind, selector, token, backgroundToken) => {
+        if (token === undefined && backgroundToken === undefined) return;
+        Object.defineProperty(traces, `${kind}\u001e${selector}`, {
+          value: { token, backgroundToken },
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      };
+      const parentOfText = (node) => {
+        const parent = node.parentElement;
+        if (parent === null) return undefined;
+        if (node.textContent.trim() === "") return undefined;
+        return parent;
+      };
+      const textParents = () => {
+        if (g.document.body === null) return [];
+        const found = [];
+        const walker = g.document.createTreeWalker(g.document.body, g.NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const parent = parentOfText(walker.currentNode);
+          if (parent !== undefined) found.push(parent);
+        }
+        return found.slice(0, 400);
+      };
+      const traceText = () => {
+        for (const element of textParents()) {
+          const style = g.getComputedStyle(element);
+          put("text", label(element), tokenOf(style.color), tokenOf(behind(element)));
+        }
+      };
+      const borderPaints = (style, side) => {
+        const styleName = Reflect.get(style, `border${side}Style`);
+        const width = Number.parseFloat(Reflect.get(style, `border${side}Width`));
+        return styleName !== "none" && styleName !== "hidden" && width > 0;
+      };
+      const FORM_TAGS = new Set(["BUTTON", "INPUT", "SELECT", "TEXTAREA"]);
+      const FORM_ROLES = new Set([
+        "button",
+        "checkbox",
+        "radio",
+        "switch",
+        "combobox",
+        "textbox",
+        "slider",
+      ]);
+      const isFormControl = (element) => {
+        if (FORM_TAGS.has(element.tagName)) return true;
+        const role = element.getAttribute("role");
+        return role !== null && FORM_ROLES.has(role);
+      };
+      const sideWidth = (style, side) =>
+        Number.parseFloat(Reflect.get(style, `border${side}Width`));
+      const isDecorativeHairline = (element, style, paintedSides) => {
+        if (isFormControl(element)) return false;
+        if (paintedSides.length !== 1) return false;
+        return sideWidth(style, paintedSides[0]) <= 1;
+      };
+      const SIDES = ["Top", "Right", "Bottom", "Left"];
+      const traceUi = () => {
+        const ROLE_CONTROLS =
+          "[role='button'], [role='checkbox'], [role='radio'], [role='switch'], [role='combobox'], [role='textbox'], [role='slider'], [role='tab']";
+        const INTERACTIVE = `button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1']), ${ROLE_CONTROLS}`;
+        const traceOne = (element) => {
+          const style = g.getComputedStyle(element);
+          const paintedSides = SIDES.filter((side) => borderPaints(style, side));
+          if (paintedSides.length === 0 || isDecorativeHairline(element, style, paintedSides))
+            return;
+          const side = paintedSides[0];
+          const parent = element.parentElement ?? element;
+          put(
+            "ui",
+            label(element),
+            tokenOf(rgb(Reflect.get(style, `border${side}Color`))),
+            tokenOf(behind(parent)),
+          );
+        };
+        for (const element of [...g.document.querySelectorAll(INTERACTIVE)]
+          .filter(visible)
+          .slice(0, 400)) {
+          traceOne(element);
+        }
+      };
+      const shadowRing = (style) => {
+        if (style.boxShadow === "none") return undefined;
+        const found = /(?:rgba?|oklch|oklab|color|hsla?|lab|lch)\([^)]*\)/u.exec(style.boxShadow);
+        return found === null ? undefined : rgb(found[0]);
+      };
+      const ringColour = (style) => {
+        const width = Number.parseFloat(style.outlineWidth);
+        if (style.outlineStyle !== "none" && width > 0) return rgb(style.outlineColor);
+        return shadowRing(style);
+      };
+      function alphaPart(raw) {
+        return raw.endsWith("%") ? Number.parseFloat(raw) / 100 : Number.parseFloat(raw);
       }
-    };
-    const traceRings = () => {
-      const FOCUSABLE =
-        "button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1'])";
-      if (g.document.activeElement !== null) g.document.activeElement.blur();
-      for (const element of [...g.document.querySelectorAll(FOCUSABLE)].slice(0, 80)) {
-        traceOneRing(element);
+      function alphaIn(text) {
+        const slash = /\/\s*([\d.]+%?)\s*\)\s*$/u.exec(text);
+        if (slash !== null) return alphaPart(slash[1]);
+        const comma = /,\s*([\d.]+%?)\s*\)\s*$/u.exec(text);
+        return comma === null ? undefined : alphaPart(comma[1]);
       }
-    };
-    traceText();
-    traceUi();
-    traceRings();
-    return traces;
-  }, sentinels);
+      function colorPaints(value) {
+        const text = value.replace(/\s+/gu, " ").trim();
+        if (text === "transparent") return false;
+        const alpha = alphaIn(text);
+        if (alpha !== undefined) return alpha > 0;
+        return /^(?:rgb|hsl|hwb|lab|lch|oklch|oklab|color)\(/iu.test(text);
+      }
+      function paintsRingBackground(element) {
+        return colorPaints(g.getComputedStyle(element).backgroundColor);
+      }
+      function ringTraceUsesElement(style) {
+        if (style.boxShadow !== "none" && /inset/u.test(style.boxShadow)) return true;
+        return (Number.parseFloat(style.outlineOffset) || 0) < 0;
+      }
+      function ringTraceParent(element, style) {
+        const offset = Number.parseFloat(style.outlineOffset) || 0;
+        if (offset <= 0) return undefined;
+        return { node: element.parentElement ?? element, side: "parent" };
+      }
+      function ringTraceBack(element, style) {
+        if (ringTraceUsesElement(style)) return { node: element, side: "element" };
+        return ringTraceParent(element, style);
+      }
+      const ringTraceTargets = (element, style) => {
+        const forced = ringTraceBack(element, style);
+        if (forced !== undefined) return [forced];
+        const parent = element.parentElement ?? element;
+        const targets = [{ node: parent, side: "parent" }];
+        if (paintsRingBackground(element)) targets.push({ node: element, side: "element" });
+        return targets;
+      };
+      const traceOneRing = (element) => {
+        element.focus();
+        try {
+          const style = g.getComputedStyle(element);
+          const colour = ringColour(style);
+          if (colour === undefined) return;
+          const base = label(element);
+          const targets = ringTraceTargets(element, style);
+          const tagSide = (side) => (targets.length === 1 ? "" : side);
+          for (const { node, side } of targets) {
+            const key = tagSide(side) === "" ? base : `${base}${side}`;
+            put("ring", key, tokenOf(colour), tokenOf(behind(node)));
+          }
+        } finally {
+          element.blur();
+        }
+      };
+      const traceRings = () => {
+        const FOCUSABLE =
+          "button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1'])";
+        if (g.document.activeElement !== null) g.document.activeElement.blur();
+        for (const element of [...g.document.querySelectorAll(FOCUSABLE)].slice(0, 80)) {
+          traceOneRing(element);
+        }
+      };
+      traceText();
+      traceUi();
+      traceRings();
+      return traces;
+    },
+    [sentinels, UNPAINTED],
+  );
 
 /** The distinct scheme id a cell is recorded under in reports and W-42 traces. */
 const themeLabel = (theme) => (theme === null ? "default" : (theme.id ?? theme.scheme));
