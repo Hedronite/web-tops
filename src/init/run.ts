@@ -24,11 +24,13 @@ import {
   webTopsYaml,
   workflow,
 } from "./render.ts";
+import { skillFiles } from "./skills.ts";
 
 export interface InitOptions {
   readonly className: string | undefined;
   readonly dir: string;
   readonly force: boolean;
+  readonly skills?: boolean;
 }
 
 /** `0` written, `2` bad class, `3` environment (directory or write), `4` refused by policy (WEB_TOPS.md section 12). */
@@ -192,7 +194,10 @@ function playwrightDeps(profile: DropIn): readonly (readonly [string, string])[]
 }
 
 /** Renders every file and merges AGENTS.md; refuses a lock tool with no pin and a malformed AGENTS.md. */
-function planFiles(target: Target): Plan | InitOutcome {
+const optionalSkills = (include: boolean): readonly (readonly [string, string])[] =>
+  include ? skillFiles() : [];
+
+function planFiles(target: Target, includeSkills: boolean): Plan | InitOutcome {
   const { profile, table, dir } = target;
   const subject: Subject = readPackageMeta(dir);
   const astroCheck = astroCheckFor(table, dir);
@@ -216,6 +221,7 @@ function planFiles(target: Target): Plan | InitOutcome {
     ["knip.json", knipConfig(profile)],
     [".github/workflows/web-tops.yml", workflow(profile)],
     ...playwrightDeps(profile),
+    ...optionalSkills(includeSkills),
   ]);
   const withAgents = effect.text === undefined ? files : files.set("AGENTS.md", effect.text);
   return { files: withAgents, install: pinned.install, agentsDiffers: effect.differs };
@@ -261,7 +267,7 @@ function applyPlan(plan: Plan, options: InitOptions): InitOutcome {
 export function runInit(options: InitOptions): InitOutcome {
   const target = resolveTarget(options);
   if ("code" in target) return target;
-  const plan = planFiles(target);
+  const plan = planFiles(target, options.skills === true);
   if ("code" in plan) return plan;
   return applyPlan(plan, options);
 }

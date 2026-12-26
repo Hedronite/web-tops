@@ -237,7 +237,7 @@ run fails when fewer layers ran than are in range.
 ## 4. Quick start
 
 ```bash
-bunx webtops init --class astro-site
+bunx webtops init --class astro-site --skills
 bunx webtops check
 bunx webtops gate
 ```
@@ -1381,7 +1381,7 @@ required checks are only missing, with nothing red to say why. Every join has ex
 
 | Command | Behavior |
 |---|---|
-| `init --class <c>` | Writes the drop-in set (§4). Refuses to overwrite without `--force` |
+| `init --class <c> [--force] [--skills]` | Writes the drop-in set (§4); `--skills` also copies bundled `webtops-gate`, `webtops-adopt`, and `webtops-review` skills into `.agents/skills/`. Refuses to overwrite without `--force` |
 | `check` | Validates `web-tops.yaml` against the JSON Schema, plus semantic checks: the protocol id lies in the range this `webtops` supports (the schema does not pin it to one constant), class has a profile, `crap.cap ≥ 1`, `ts-library` keeps `unexplained_survivors_max = 0`, `advisory` has an `exemption` whose `until` has not passed (UTC, through that day; §9), under `ratchet` the baseline exists, is clean and is no looser than the merge base's copy (§6.7), under `hard` no gate or step the class maps at tier 1 or below is off except `crap`, `mutation`, build output and `laws` (§9), and no coverage floor below, nor CRAP cap or survivors limit above, the class profile's (§5.2), `skip_private` only for a `"private": true` package, and configured coverage/test globs relative with no path escapes |
 | `gate` | Runs enabled layers at or below `--max-tier` (default 1). `--base`, `--keep-going`, `--json`, `--all` (judge every function, not the diff's), `--only <layer>`, `--shard i/n` (run hygiene, shard `i`'s test files and shard `i`'s mutants, §6.4; the other layers wait for the join), `--join <dir>` (recursively collects all `*.json` under `<dir>`, so pass a dedicated directory such as `.web-tops/out/shards`; unifies shard partials and judges ledger once), `--join-tests <dir>` (the shards' test folders, one directory each; with `--join` the join reads them, and alone it needs `--only <layer>`; refused with `--shard`), `--dry-run` (refused in CI). Refused with exit 2 when started by a gate run over the same project, unless `--dry-run` (§3.1). For `workspace-root`, discovers members from root `package.json` `workspaces`, installs once at the root, runs each member in-process and writes the aggregate report with `members[]`; `--shard i/n` gates only shard `i`'s round-robin members and writes `.web-tops/out/workspace/shard-<i>.json`, `--join <dir>` validates and rolls all shard partials into the same aggregate report (exiting 2 on incomplete or corrupt shards), and `--changed` with `--base` gates only changed members plus their reverse workspace dependents while marking unchanged members skipped with a truthful `skip_reason`; refuses `--join-tests` with exit 2. On other classes `--changed` exits 2 |
 | `baseline` | Writes `.web-tops/baseline.json` from the last report, after a passing run made at `HEAD` on a clean tree; the only writer. Refused under `hard`, and for a result looser than the baseline already there. `workspace-root` has no baseline: each member owns its own |
@@ -1566,6 +1566,7 @@ web-tops/
 ├── probes/                  # w22/: the W-22 proof, its own package and lock
 ├── examples/                # node-service/, astro-site/, web-app/: a project of each of these classes, each with its own package and lock
 ├── poire/                   # ts/: the TS-POIRE exemplars (Hedronite/poire-tops), a ts-library project that gates itself
+├── skills/                  # bundled Nushell agent skills (webtops-gate, webtops-adopt, webtops-review) installed by init --skills
 ├── scripts/                 # build helpers (emitted declaration import rewrite)
 ├── docs/brand/
 ├── .github/workflows/       # the gate, law-diff, browser-example and publish workflows
