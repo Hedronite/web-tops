@@ -15,6 +15,7 @@ naming `Web-TOPS 0.7.0` and pointing at the `CHANGELOG.md "Protocol 0.7.0"` sect
 - **W-42 decorative hairline calibration:** both render and sentinel modes skip single-side `<= 1px` hairline dividers on non-form containers while keeping form controls, text, focus rings, and M5 contrast plants strictly `refuse`; sentinel `traceUi` now filters to visible controls to match render mode.
 - **Dynamic W-19 optional-peer detection:** `@hedronite/web-tops/depcruise` derives `no-optional-peer-import` targets from `package.json` `peerDependenciesMeta.<pkg>.optional === true`, so required `three` peers pass while optional-peer leaks stay red.
 - **Workspace Prettier `--ignore-path` inheritance:** under `workspace-root`, Prettier members lacking their own `.prettierignore` automatically inherit the workspace root's `.prettierignore`.
+- **SARIF 2.1.0 report output (`webtops report --format sarif`):** emits valid SARIF 2.1.0 with deduplicated sorted `rules[]`, severity mapping (`fail`/`refuse`/`ack-missing`/`not-run` and required `not-evaluated` -> `error`, optional `not-evaluated` -> `warning`, `pass`/`skip`/`vacuous` omitted), relative sanitized URIs, scrubbed local paths, deterministic `webtops/v1` fingerprints, and workspace-root member prefixing (safely hydrating member reports strictly inside `cwd` when rolled-up findings are absent).
 
 ## [0.7.1] - 2026-12-20
 Web-TOPS 0.7.1 implements protocol 0.6.0. This patch closes five npm-adopter blockers reported against 0.7.0.
