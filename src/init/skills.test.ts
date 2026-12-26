@@ -3,6 +3,7 @@ import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { runInitCli } from "../cli/init.ts";
+import { REAL_TOOL_TIMEOUT } from "../gate/test-support-timeouts.ts";
 import { runInit } from "./run.ts";
 import { SKILL_NAMES, skillFiles } from "./skills.ts";
 import { madeDirs, put, tempDir } from "./test-support.ts";
@@ -129,110 +130,137 @@ describe("G4 webtops init --skills", () => {
   });
 });
 
-describe.skipIf(!hasNu)("G4 live Nushell skill proofs", () => {
-  it("webtops-gate.nu deletes stale reports and fails closed on not-evaluated required layers/laws", () => {
-    const script = join(ROOT, "skills/webtops-gate/webtops-gate.nu");
+describe("G4 Nushell skill contracts and live proofs", () => {
+  it(
+    "webtops-gate.nu deletes stale reports and fails closed on not-evaluated required layers/laws",
+    () => {
+      const script = join(ROOT, "skills/webtops-gate/webtops-gate.nu");
+      const source = readFileSync(script, "utf8");
+      expect(source).toContain("rm -f $report_path");
+      expect(source).toContain("required_not_evaluated");
+      expect(source).toContain("print (");
+      if (!hasNu) return;
 
-    const okDir = tempDir();
-    const okBin = fakeWebtops(okDir, JSON.stringify(greenReport()), 0);
-    const okRes = runNu(script, ["--path", okDir, "--webtops", okBin], ROOT);
-    expect(okRes.ok).toBe(true);
-    expect(okRes.exit).toBe(0);
+      const okDir = tempDir();
+      const okBin = fakeWebtops(okDir, JSON.stringify(greenReport()), 0);
+      const okRes = runNu(script, ["--path", okDir, "--webtops", okBin], ROOT);
+      expect(okRes.ok).toBe(true);
+      expect(okRes.exit).toBe(0);
 
-    const staleDir = tempDir();
-    put(staleDir, ".web-tops/report.json", JSON.stringify(greenReport()));
-    const missingBin = fakeWebtops(staleDir, null, 0);
-    const staleRes = runNu(script, ["--path", staleDir, "--webtops", missingBin], ROOT);
-    expect(staleRes.ok).toBe(false);
-    expect(String(staleRes.error)).toContain("missing report");
+      const staleDir = tempDir();
+      put(staleDir, ".web-tops/report.json", JSON.stringify(greenReport()));
+      const missingBin = fakeWebtops(staleDir, null, 0);
+      const staleRes = runNu(script, ["--path", staleDir, "--webtops", missingBin], ROOT);
+      expect(staleRes.ok).toBe(false);
+      expect(String(staleRes.error)).toContain("missing report");
 
-    const sneakDir = tempDir();
-    const sneak = {
-      ...greenReport(),
-      passed: true,
-      counts: { in_range: 1, ran: 1, failed: 0, not_evaluated: 1, required_not_evaluated: 1 },
-      layers: [{ id: "hygiene", verdict: "not-evaluated", required: true, findings: [] }],
-      laws: { class: "ts-library", of: 2, judged: 1, refused: 0, not_evaluated: 1 },
-    };
-    const sneakBin = fakeWebtops(sneakDir, JSON.stringify(sneak), 0);
-    const sneakRes = runNu(script, ["--path", sneakDir, "--webtops", sneakBin], ROOT);
-    expect(sneakRes.ok).toBe(false);
-    expect(String(sneakRes.error)).toContain("required layer hygiene is not-evaluated");
-    expect(String(sneakRes.error)).toContain("required_not_evaluated is 1");
-    expect(String(sneakRes.error)).toContain("laws not fully green");
-  });
+      const sneakDir = tempDir();
+      const sneak = {
+        ...greenReport(),
+        passed: true,
+        counts: { in_range: 1, ran: 1, failed: 0, not_evaluated: 1, required_not_evaluated: 1 },
+        layers: [{ id: "hygiene", verdict: "not-evaluated", required: true, findings: [] }],
+        laws: { class: "ts-library", of: 2, judged: 1, refused: 0, not_evaluated: 1 },
+      };
+      const sneakBin = fakeWebtops(sneakDir, JSON.stringify(sneak), 0);
+      const sneakRes = runNu(script, ["--path", sneakDir, "--webtops", sneakBin], ROOT);
+      expect(sneakRes.ok).toBe(false);
+      expect(String(sneakRes.error)).toContain("required layer hygiene is not-evaluated");
+      expect(String(sneakRes.error)).toContain("required_not_evaluated is 1");
+      expect(String(sneakRes.error)).toContain("laws not fully green");
+    },
+    REAL_TOOL_TIMEOUT,
+  );
 
-  it("webtops-adopt.nu returns ok: true only when both init and check exit 0", () => {
-    const script = join(ROOT, "skills/webtops-adopt/webtops-adopt.nu");
+  it(
+    "webtops-adopt.nu returns ok: true only when both init and check exit 0",
+    () => {
+      const script = join(ROOT, "skills/webtops-adopt/webtops-adopt.nu");
+      const source = readFileSync(script, "utf8");
+      expect(source).toContain("--skills");
+      expect(source).toContain("check");
+      expect(source).toContain("print (");
+      if (!hasNu) return;
 
-    const okDir = tempDir();
-    const okBin = fakeWebtops(okDir, null, 0);
-    const okRes = runNu(
-      script,
-      ["adopt", "--class", "ts-library", "--path", okDir, "--webtops", okBin],
-      ROOT,
-    );
-    expect(okRes.ok).toBe(true);
+      const okDir = tempDir();
+      const okBin = fakeWebtops(okDir, null, 0);
+      const okRes = runNu(
+        script,
+        ["adopt", "--class", "ts-library", "--path", okDir, "--webtops", okBin],
+        ROOT,
+      );
+      expect(okRes.ok).toBe(true);
 
-    const failDir = tempDir();
-    const failBin = join(failDir, "fail-check.sh");
-    put(
-      failDir,
-      "fail-check.sh",
-      '#!/bin/sh\nif [ "$1" = "check" ]; then echo "bad config" >&2; exit 2; fi\nexit 0\n',
-    );
-    chmodSync(failBin, 0o755);
-    const failRes = runNu(
-      script,
-      ["adopt", "--class", "ts-library", "--path", failDir, "--webtops", failBin],
-      ROOT,
-    );
-    expect(failRes.ok).toBe(false);
-    expect(failRes.exit).toBe(2);
-  });
+      const failDir = tempDir();
+      const failBin = join(failDir, "fail-check.sh");
+      put(
+        failDir,
+        "fail-check.sh",
+        '#!/bin/sh\nif [ "$1" = "check" ]; then echo "bad config" >&2; exit 2; fi\nexit 0\n',
+      );
+      chmodSync(failBin, 0o755);
+      const failRes = runNu(
+        script,
+        ["adopt", "--class", "ts-library", "--path", failDir, "--webtops", failBin],
+        ROOT,
+      );
+      expect(failRes.ok).toBe(false);
+      expect(failRes.exit).toBe(2);
+    },
+    REAL_TOOL_TIMEOUT,
+  );
 
-  it("webtops-review.nu validates TOML judgment answers strictly", () => {
-    const script = join(ROOT, "skills/webtops-review/webtops-review.nu");
-    const dir = tempDir();
-    put(
-      dir,
-      "ok.toml",
-      [
-        "[protocol-label]",
-        'status = "ok"',
-        'note = "labeled"',
-        "[diff-impact]",
-        'status = "ok"',
-        'note = "bounded"',
-        "[survivors-explained]",
-        'status = "n/a"',
-        'note = "none"',
-        "[no-silent-fallback]",
-        'status = "finding"',
-        'note = "checked fallback"',
-      ].join("\n"),
-    );
-    const okRes = runNu(script, ["answers", join(dir, "ok.toml")], ROOT);
-    expect(okRes.ok).toBe(true);
-    expect(okRes.exit).toBe(0);
+  it(
+    "webtops-review.nu validates TOML judgment answers strictly",
+    () => {
+      const script = join(ROOT, "skills/webtops-review/webtops-review.nu");
+      const source = readFileSync(script, "utf8");
+      expect(source).toContain("from toml");
+      expect(source).toContain("finding requires non-empty note");
+      expect(source).toContain("print (");
+      if (!hasNu) return;
+      const dir = tempDir();
+      put(
+        dir,
+        "ok.toml",
+        [
+          "[protocol-label]",
+          'status = "ok"',
+          'note = "labeled"',
+          "[diff-impact]",
+          'status = "ok"',
+          'note = "bounded"',
+          "[survivors-explained]",
+          'status = "n/a"',
+          'note = "none"',
+          "[no-silent-fallback]",
+          'status = "finding"',
+          'note = "checked fallback"',
+        ].join("\n"),
+      );
+      const okRes = runNu(script, ["answers", join(dir, "ok.toml")], ROOT);
+      expect(okRes.ok).toBe(true);
+      expect(okRes.exit).toBe(0);
 
-    put(
-      dir,
-      "bad.toml",
-      [
-        "[protocol-label]",
-        'status = "finding"',
-        'note = ""',
-        "[extra-id]",
-        'status = "ok"',
-        'note = "nope"',
-      ].join("\n"),
-    );
-    const badRes = runNu(script, ["answers", join(dir, "bad.toml")], ROOT);
-    expect(badRes.ok).toBe(false);
-    expect(badRes.exit).toBe(1);
-    expect(String(badRes.error)).toContain("missing required id: diff-impact");
-    expect(String(badRes.error)).toContain("unknown id: extra-id");
-    expect(String(badRes.error)).toContain("finding requires non-empty note");
-  });
+      put(
+        dir,
+        "bad.toml",
+        [
+          "[protocol-label]",
+          'status = "finding"',
+          'note = ""',
+          "[extra-id]",
+          'status = "ok"',
+          'note = "nope"',
+        ].join("\n"),
+      );
+      const badRes = runNu(script, ["answers", join(dir, "bad.toml")], ROOT);
+      expect(badRes.ok).toBe(false);
+      expect(badRes.exit).toBe(1);
+      expect(String(badRes.error)).toContain("missing required id: diff-impact");
+      expect(String(badRes.error)).toContain("unknown id: extra-id");
+      expect(String(badRes.error)).toContain("finding requires non-empty note");
+    },
+    REAL_TOOL_TIMEOUT,
+  );
 });
