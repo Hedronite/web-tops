@@ -4,18 +4,20 @@ import type { Problem } from "../config/types.ts";
 import type { Report } from "./types.ts";
 import { renderHtml } from "./html/index.ts";
 import { renderSarif } from "./sarif/index.ts";
+import { renderSummary } from "./summary/index.ts";
 import { formatText } from "./text.ts";
 
-export type ReportFormat = "text" | "json" | "html" | "sarif";
+export type ReportFormat = "text" | "json" | "html" | "sarif" | "summary";
 
 const RENDERERS: Readonly<Record<ReportFormat, (report: Report) => string>> = {
   text: formatText,
   json: (report) => `${JSON.stringify(report, null, 2)}\n`,
   html: renderHtml,
   sarif: (report) => renderSarif(report),
+  summary: (report) => renderSummary(report),
 };
 
-/** The stored report as text, indented JSON, a self-contained HTML page, or SARIF 2.1.0 JSON. */
+/** The stored report as text, indented JSON, HTML, SARIF 2.1.0 JSON, or a Markdown step summary. */
 export function renderReport(report: Report, format: ReportFormat): string {
   return RENDERERS[format](report);
 }

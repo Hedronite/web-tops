@@ -6,11 +6,12 @@ import { resolve } from "node:path";
 import type { ReportFormat } from "../report/render.ts";
 import { loadReport, renderReport } from "../report/render.ts";
 import { renderSarif, type ScopedFinding } from "../report/sarif/index.ts";
+import { renderSummary } from "../report/summary/index.ts";
 import { resolveReportPath } from "../report/write.ts";
 import type { Report } from "../report/types.ts";
 import type { Io } from "./io.ts";
 
-const USAGE = "usage: webtops report [--format text|json|html|sarif]\n";
+const USAGE = "usage: webtops report [--format text|json|html|sarif|summary]\n";
 const DEFAULT_PATH = ".web-tops/report.json";
 
 const FORMATS: ReadonlyMap<string, ReportFormat> = new Map([
@@ -18,6 +19,7 @@ const FORMATS: ReadonlyMap<string, ReportFormat> = new Map([
   ["json", "json"],
   ["html", "html"],
   ["sarif", "sarif"],
+  ["summary", "summary"],
 ]);
 /** The one-argument spelling: `--format=json`, and nothing else. */
 const NAMED = /^--format=(?<value>.*)$/u;
@@ -119,8 +121,9 @@ function hydratedFindings(report: Report, cwd: string): readonly ScopedFinding[]
 }
 function renderOutput(report: Report, format: ReportFormat, cwd: string): string {
   const enriched = withContrast(report, cwd);
-  if (format !== "sarif") return renderReport(enriched, format);
-  return renderSarif(enriched, hydratedFindings(enriched, cwd));
+  if (format === "sarif") return renderSarif(enriched, hydratedFindings(enriched, cwd));
+  if (format === "summary") return renderSummary(enriched, hydratedFindings(enriched, cwd));
+  return renderReport(enriched, format);
 }
 function reportCommand(argv: readonly string[], io: Io): number {
   const format = parseFormat(argv);
@@ -142,7 +145,7 @@ function reportCommand(argv: readonly string[], io: Io): number {
   return 0;
 }
 
-/** `webtops report [--format text|json|html|sarif]`: renders the last report. It is a viewer: it exits 0 whatever the stored verdict. */
+/** `webtops report [--format text|json|html|sarif|summary]`: renders the last report. It is a viewer: it exits 0 whatever the stored verdict. */
 export function runReportCli(argv: readonly string[], io: Io): Promise<number> {
   return Promise.resolve(reportCommand(argv, io));
 }
