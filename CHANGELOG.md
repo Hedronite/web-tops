@@ -4,6 +4,9 @@ All notable changes to this project are listed here. The protocol version and th
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+Web-TOPS 0.8.0 implements protocol 0.7.0. This release promotes protocol `0.7.0` with `/0.7/` schemas and delivers brotli response caching, configurable render timeouts, class-weighted workspace sharding, calibrated W-42/W-45/W-19 rules, workspace Prettier ignore inheritance, SARIF 2.1.0 and GitHub step summary report formats, and bundled Nushell agent skills with `webtops init --skills`.
+
 ### Protocol 0.7.0
 Protocol `0.7.0` is the frozen minor after `0.6.0`: every schema `$id` moves to `/schemas/web-tops/0.7/`,
 the config and report schemas accept `0.7.x` protocol ids, and a config naming `0.6.x` exits 2 with a message
