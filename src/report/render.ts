@@ -3,14 +3,21 @@ import { validateReport } from "../config/report.ts";
 import type { Problem } from "../config/types.ts";
 import type { Report } from "./types.ts";
 import { renderHtml } from "./html/index.ts";
+import { renderSarif } from "./sarif/index.ts";
 import { formatText } from "./text.ts";
 
-export type ReportFormat = "text" | "json" | "html";
+export type ReportFormat = "text" | "json" | "html" | "sarif";
 
-/** The stored report as text (the one printer `gate` also uses), as indented JSON, or as one self-contained page. */
+const RENDERERS: Readonly<Record<ReportFormat, (report: Report) => string>> = {
+  text: formatText,
+  json: (report) => `${JSON.stringify(report, null, 2)}\n`,
+  html: renderHtml,
+  sarif: (report) => renderSarif(report),
+};
+
+/** The stored report as text, indented JSON, a self-contained HTML page, or SARIF 2.1.0 JSON. */
 export function renderReport(report: Report, format: ReportFormat): string {
-  if (format === "json") return `${JSON.stringify(report, null, 2)}\n`;
-  return format === "html" ? renderHtml(report) : formatText(report);
+  return RENDERERS[format](report);
 }
 
 export type ReportLoad =

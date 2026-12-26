@@ -5,17 +5,19 @@ import type { ConfigRead } from "../lock/config.ts";
 import { resolve } from "node:path";
 import type { ReportFormat } from "../report/render.ts";
 import { loadReport, renderReport } from "../report/render.ts";
+import { renderSarif, type ScopedFinding } from "../report/sarif/index.ts";
 import { resolveReportPath } from "../report/write.ts";
 import type { Report } from "../report/types.ts";
 import type { Io } from "./io.ts";
 
-const USAGE = "usage: webtops report [--format text|json|html]\n";
+const USAGE = "usage: webtops report [--format text|json|html|sarif]\n";
 const DEFAULT_PATH = ".web-tops/report.json";
 
 const FORMATS: ReadonlyMap<string, ReportFormat> = new Map([
   ["text", "text"],
   ["json", "json"],
   ["html", "html"],
+  ["sarif", "sarif"],
 ]);
 /** The one-argument spelling: `--format=json`, and nothing else. */
 const NAMED = /^--format=(?<value>.*)$/u;
@@ -96,6 +98,30 @@ function withContrast(report: Report, cwd: string): Report {
   const contrast = parsed === undefined ? undefined : pairsOf(parsed);
   return contrast === undefined ? report : { ...report, contrast };
 }
+function readMemberFindings(
+  cwd: string,
+  memberRoot: string,
+  reportPath: string,
+): readonly ScopedFinding[] {
+  const resolved = resolveReportPath(cwd, reportPath);
+  if (!resolved.ok) return [];
+  const loaded = loadReport(resolved.path);
+  if (!loaded.ok) return [];
+  return loaded.report.layers.flatMap((layer) =>
+    layer.findings.map((finding) => ({ finding, memberRoot })),
+  );
+}
+function hydratedFindings(report: Report, cwd: string): readonly ScopedFinding[] | undefined {
+  const members = report.members;
+  if (members === undefined) return undefined;
+  if (report.layers.some((layer) => layer.findings.length > 0)) return undefined;
+  return members.flatMap((member) => readMemberFindings(cwd, member.root, member.report_path));
+}
+function renderOutput(report: Report, format: ReportFormat, cwd: string): string {
+  const enriched = withContrast(report, cwd);
+  if (format !== "sarif") return renderReport(enriched, format);
+  return renderSarif(enriched, hydratedFindings(enriched, cwd));
+}
 function reportCommand(argv: readonly string[], io: Io): number {
   const format = parseFormat(argv);
   if (format === undefined) {
@@ -112,11 +138,11 @@ function reportCommand(argv: readonly string[], io: Io): number {
     io.err(`webtops report: ${loaded.error}\n`);
     return 2;
   }
-  io.out(renderReport(withContrast(loaded.report, io.cwd), format));
+  io.out(renderOutput(loaded.report, format, io.cwd));
   return 0;
 }
 
-/** `webtops report [--format text|json|html]`: renders the last report. It is a viewer: it exits 0 whatever the stored verdict. */
+/** `webtops report [--format text|json|html|sarif]`: renders the last report. It is a viewer: it exits 0 whatever the stored verdict. */
 export function runReportCli(argv: readonly string[], io: Io): Promise<number> {
   return Promise.resolve(reportCommand(argv, io));
 }
