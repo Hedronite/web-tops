@@ -54,7 +54,8 @@
     "profiles",
     "packages/eslint-plugin-webtops/package.json",
     "packages/eslint-plugin-webtops/dist",
-    "fixtures/laws"
+    "fixtures/laws",
+    "skills"
   ],
   "engines": {
     "bun": ">=1.4.0",

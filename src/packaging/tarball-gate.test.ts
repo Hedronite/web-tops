@@ -1,4 +1,4 @@
-import { lstatSync, readlinkSync, realpathSync, statSync, existsSync } from "node:fs";
+import { lstatSync, readFileSync, readlinkSync, realpathSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PROTOCOL } from "../config/protocol.ts";
@@ -103,6 +103,12 @@ describe.skipIf(insideStryker)("G3b: offline tarball gate", () => {
           "package/dist/config/index.js",
           "package/dist/config/index.d.ts",
           "package/dist/render/colour.js",
+          "package/skills/webtops-gate/SKILL.md",
+          "package/skills/webtops-gate/webtops-gate.nu",
+          "package/skills/webtops-adopt/SKILL.md",
+          "package/skills/webtops-adopt/webtops-adopt.nu",
+          "package/skills/webtops-review/SKILL.md",
+          "package/skills/webtops-review/webtops-review.nu",
           "package/dist/render/frames.js",
           "package/dist/render/motion.js",
           "package/dist/render/region.js",
@@ -268,6 +274,58 @@ describe.skipIf(insideStryker)("G3b: offline tarball gate", () => {
         expect(version.status, version.output).toBe(0);
         expect(version.output).toContain(`protocol ${PROTOCOL}`);
         expect(version.output).toContain(`package ${VERSION}`);
+      },
+      REAL_TOOL_TIMEOUT,
+    );
+
+    it(
+      "installs bundled skills byte-identically via installed webtops init --skills and runs a live nu smoke when available",
+      () => {
+        const bin = join(adopter, "node_modules", ".bin", "webtops");
+        const pkgRoot = join(adopter, "node_modules", "@hedronite", "web-tops");
+        const demo = join(work, "skills-adopter");
+        put(demo, "package.json", JSON.stringify({ name: "skills-demo", private: true }));
+        const init = run("bun", [bin, "init", "--class", "ts-library", "--skills"], demo);
+        expect(init.status, init.output).toBe(0);
+        const rels = [
+          "webtops-gate/SKILL.md",
+          "webtops-gate/webtops-gate.nu",
+          "webtops-adopt/SKILL.md",
+          "webtops-adopt/webtops-adopt.nu",
+          "webtops-review/SKILL.md",
+          "webtops-review/webtops-review.nu",
+        ];
+        for (const rel of rels) {
+          expect(readFileSync(join(demo, ".agents/skills", rel), "utf8")).toBe(
+            readFileSync(join(pkgRoot, "skills", rel), "utf8"),
+          );
+        }
+        const nuCheck = run("nu", ["--version"], demo);
+        if (nuCheck.status === 0) {
+          put(
+            demo,
+            "answers.toml",
+            [
+              '[protocol-label]\nstatus = "ok"\nnote = "ok"',
+              '[diff-impact]\nstatus = "ok"\nnote = "ok"',
+              '[survivors-explained]\nstatus = "n/a"\nnote = "none"',
+              '[no-silent-fallback]\nstatus = "ok"\nnote = "ok"',
+            ]
+              .join("\n")
+              .replaceAll("\\n", "\n"),
+          );
+          const smoked = run(
+            "nu",
+            [
+              join(demo, ".agents/skills/webtops-review/webtops-review.nu"),
+              "answers",
+              join(demo, "answers.toml"),
+            ],
+            demo,
+          );
+          expect(smoked.status, smoked.output).toBe(0);
+          expect(JSON.parse(smoked.stdout.trim())).toMatchObject({ ok: true, exit: 0 });
+        }
       },
       REAL_TOOL_TIMEOUT,
     );
