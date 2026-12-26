@@ -728,7 +728,7 @@ A rule that is off everywhere is not a census item: for a required law it is `re
 | Property tests | `fast-check` in Vitest | Per class: schemas, parsers, registries | 1 |
 | Lighthouse | `@lhci/cli`, median of N runs | Advisory, unless run on dedicated hardware | 2 |
 | Rendered checks | Playwright on the declared routes at each declared width (1280 and 320 CSS px when none are declared), with `prefers-reduced-motion: reduce` emulated when `reduced_motion` is on, once per declared scheme (`web-app`, `astro-site`); a cell is rendered twice, and only a settled pair counts (below) | W-43 to W-46 | 1 |
-| Theme contrast | `webtops` measures each text, focus-ring and UI-boundary color pair against its nearest painted background, in every theme and color scheme. With `layers.themes.tokens` it maps each pair to its tokens in a sentinel render; without them it renders each theme and reads the computed colors. The report names the mode that ran | W-42 | 1 when the project declares themes |
+| Theme contrast | `webtops` measures each text, focus-ring and UI-boundary color pair (excluding single-side `<= 1px` decorative hairline dividers on non-form containers, never form controls, text, or focus rings) against its nearest painted background, in every theme and color scheme. With `layers.themes.tokens` it maps each pair to its tokens in a sentinel render; without them it renders each theme and reads the computed colors. The report names the mode that ran | W-42 | 1 when the project declares themes |
 | Visual regression | Playwright screenshots | Opt-in per project | 2 |
 | Cross-browser e2e | Playwright: Chromium, WebKit, Firefox | Any failure | 2 |
 | Custom | `layers.custom: [{ id, command, tier, report }]` | The command runs without a shell, under the gate's own exec: a missing tool, a timeout, a non-zero exit or an empty report refuses, and an unmapped report is `not-run`, never `pass`. A project's scripted review that writes the findings schema is judged as a reader: its findings are mapped to laws by tool and rule and proved on the same law fixtures as a built-in reader (§8.3) | 1 |
@@ -901,8 +901,7 @@ attribute — a gradient, an image, `color-mix()`, a blend mode — falls back t
 **The keyboard walk.** The walk is the rig's too: on the plain cell (no reduce, no theme) it presses Tab
 through the tab order, up to 200 Tabs, screenshots the region of every element it reaches focused and
 blurred, and measures the difference with pixelmatch. Under 8 px the element shows no visible focus
-indicator and W-45 refuses at its selector; a traversal that traps on one element, or reaches nothing, is
-`not-evaluated`, and the computed outline and box-shadow ride along in the finding as explanation only,
+indicator and W-45 refuses at its selector; a traversal that traps on one element is `not-evaluated`, and one that reaches nothing is `not-evaluated` unless the page confirms zero visible keyboard-reachable controls across its frames (in which case it passes vacuously with note "no keyboard-reachable controls on page"), and the computed outline and box-shadow ride along in the finding as explanation only,
 never as the decision. The walk hides the text caret with one constructed stylesheet it adopts into the document, every shadow root the page attaches (closed ones included) and every root reachable from them, before each measurement, and puts every adopted list back exactly when it ends, so the walk makes no DOM mutation: no attribute, no style, no node. It verifies rather than assumes: a text-entry element whose caret still shows is not evaluated ("the caret could not be hidden on its path"), and a focused element inside a closed root declared in markup (`<template shadowrootmode="closed">`), which script cannot reach, is not evaluated at the host ("focus is inside a closed shadow root of the host"), read with a read-only devtools call whatever its tabindex, and the session is detached when the walk ends; the rest of the page is still judged. A scroll box reached at a negative tabindex is measured like any other element, never read as leaving the tab order. Before any measurement the walk checks that it is still on the same document, so a hash or a history change carries on while a new document ends it. A finding names the
 element by structure alone. A step is `tag#id` when that id is unique in the element's own root, else
 `tag:nth-of-type(n)` counted over its parent node, so a shadow root's children are counted too. The path runs up
@@ -1021,7 +1020,7 @@ These tables are generated from `laws/W-NN.yaml` (§8.3). Edit the file, not the
 | W-16 | No import cycles; declared package boundaries hold | R | tl: `dependency-cruiser` | ✓ |
 | W-17 | No deep imports into another package's internals (`pkg/dist/…`); imports go through `exports` | R | tl: `dependency-cruiser` | ✓ |
 | W-18 | Published packages resolve and type every `exports` entry, including dual entries such as `.` and `./react` | R | tl: `publint`, `attw` | ✓ |
-| W-19 | Optional peers (React, R3F) are imported only from entries that declare them | R | tl: `dependency-cruiser` | ✓ |
+| W-19 | Optional peers declared in `peerDependenciesMeta.<pkg>.optional: true` are imported only from entries that declare them | R | tl: `dependency-cruiser` | ✓ |
 
 **HTML and accessibility**
 
@@ -1222,7 +1221,8 @@ chooses which laws run and `enabled: false` turns the layer off.
   layer is on, and `tokens` (custom properties starting `--`), optional (decision 33). An unknown key
   under either is refused.
 - `format.tool` is `prettier` or `biome`. Without the key, the gate reads the one formatter config
-  in the repo; none or both is `refuse`.
+  in the repo; none or both is `refuse`. Under `workspace-root`, a Prettier member without its own
+  `.prettierignore` inherits the workspace root's `.prettierignore` via `--ignore-path`.
 - `audit.fail_on`: `low`, `moderate`, `high` or `critical`. `tests.runner`: `vitest`.
 - `gates.coverage.include`, `gates.tests.include` and `gates.tests.exclude` take non-empty arrays of
   unique relative globs. `check` refuses absolute paths, drive or backslash prefixes, and any path

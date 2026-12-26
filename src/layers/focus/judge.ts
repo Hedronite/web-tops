@@ -71,15 +71,20 @@ const endedEarly = (cell: FocusCell, facts: FocusFacts): string | undefined => {
 const closedShadow = (cell: FocusCell, host: string): string =>
   `${where(cell)}: focus is inside a closed shadow root of ${host}`;
 /** A walk that met no frame: a return decides nothing, and the other endings say why. */
+const emptyEnding = (cell: FocusCell, facts: FocusFacts): string | undefined =>
+  facts.interactiveCount === 0 ? undefined : reachedNothing(cell);
+
 function untrapped(cell: FocusCell, facts: FocusFacts): string | undefined {
   if (facts.returned) return undefined;
   if (facts.trap) return trapped(cell, facts);
-  return facts.first === null ? reachedNothing(cell) : didNotReturn(cell, facts);
+  return facts.first === null ? emptyEnding(cell, facts) : didNotReturn(cell, facts);
 }
 /** The indicator W-45 measured the least: the note says how much, so a pass is not a bare word. */
 function noteOf(cells: readonly FocusCell[]): string {
   const pixels = cells.flatMap((cell) => (cell.focus?.elements ?? []).map((one) => one.pixels));
-  return `${String(pixels.length)} keyboard-reachable element(s), the least indicator ${String(Math.min(...pixels))} px`;
+  return pixels.length === 0
+    ? "no keyboard-reachable controls on page"
+    : `${String(pixels.length)} keyboard-reachable element(s), the least indicator ${String(Math.min(...pixels))} px`;
 }
 /**
  * W-45 over the rig's report: every element the keyboard reaches must change visibly when it is focused, which the walk

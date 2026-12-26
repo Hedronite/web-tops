@@ -228,6 +228,8 @@ export interface HygieneSettings {
   readonly formatTool?: "prettier" | "biome";
   /** `gates.hygiene.audit.fail_on`. */
   readonly auditFailOn: AuditLevel;
+  /** Workspace root directory when running a member gate, used to inherit root .prettierignore. */
+  readonly workspaceRootDir?: string;
 }
 
 export interface CoverageExclusion {

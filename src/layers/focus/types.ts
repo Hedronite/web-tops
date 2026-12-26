@@ -21,6 +21,8 @@ export interface FocusFacts {
   readonly tabs: number;
   /** The element the traversal started from, or null when the page reached none. */
   readonly first: string | null;
+  /** Count of visible keyboard-reachable controls recorded when first is null; 0 confirms a static page. */
+  readonly interactiveCount?: number;
   /** The element a trap holds, when there is one. */
   readonly trapAt?: string;
   /** The walk index of the element a trap holds, so the judge filters the right element. */
